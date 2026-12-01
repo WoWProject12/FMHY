@@ -63,6 +63,9 @@ final class CharacterSearch
      * Forever has no Battle.net character-search API. Use the official armory
      * HTML results, then fall back to exact slug probes.
      *
+     * Multi-word typos like "Endora wtf" (meant "Endora Ftw") fall back to a
+     * first-name armory search, then rank by surname similarity.
+     *
      * @return list<array<string,mixed>>
      */
     private function searchForever(string $query, string $region, int $limit): array
@@ -72,8 +75,120 @@ final class CharacterSearch
             return $rows;
         }
 
+        $parts = $this->foreverNameParts($query);
+        if (count($parts) >= 2) {
+            $first = $parts[0];
+            $surnameHint = $parts[1];
+            $firstRows = $this->searchForeverArmory($first, $region, max($limit, 24));
+            if ($firstRows === []) {
+                $firstRows = $this->searchForeverExactSlugs($first . '-' . $surnameHint, $region, $limit);
+            }
+            if ($firstRows !== []) {
+                return $this->rankForeverBySurname($firstRows, $first, $surnameHint, $limit);
+            }
+        }
+
         // Fallback: exact slug / hyphen-split probes when the website is down.
         return $this->searchForeverExactSlugs($query, $region, $limit);
+    }
+
+    /**
+     * Split "Endora Ftw" / "endora-ftw" / "endoraftw" into first + surname hints.
+     *
+     * @return list<string>
+     */
+    private function foreverNameParts(string $query): array
+    {
+        $q = trim(preg_replace('/\s+/u', ' ', $query) ?? $query);
+        if ($q === '') {
+            return [];
+        }
+        if (preg_match('/^(.+?)[\s\-_]+(.+)$/u', $q, $m)) {
+            $a = self::fold((string) $m[1]);
+            $b = self::fold((string) $m[2]);
+            return ($a !== '' && $b !== '') ? [$a, $b] : [];
+        }
+        // Compact compound with no separator: prefer first-name lengths 3–8.
+        $compact = self::fold($q);
+        if (strlen($compact) < 5) {
+            return [];
+        }
+        // Only useful as a hint when exact armory already failed — return empty
+        // here so slug-candidate fallback handles unspaced forms.
+        return [];
+    }
+
+    /**
+     * Prefer surnames close to the typed hint (typos / swaps like wtf↔ftw).
+     *
+     * @param list<array<string,mixed>> $rows
+     * @return list<array<string,mixed>>
+     */
+    private function rankForeverBySurname(array $rows, string $firstFold, string $surnameHint, int $limit): array
+    {
+        $hint = self::fold($surnameHint);
+        $hintLen = strlen($hint);
+        foreach ($rows as &$row) {
+            $name = (string) ($row['name'] ?? '');
+            $slug = (string) ($row['slug'] ?? '');
+            $surname = '';
+            if (str_contains($name, ' ')) {
+                $bits = preg_split('/\s+/u', $name) ?: [];
+                $surname = self::fold((string) end($bits));
+            } elseif (str_contains($slug, '-')) {
+                $bits = explode('-', $slug, 2);
+                $surname = self::fold((string) ($bits[1] ?? ''));
+            }
+            $bonus = 0;
+            if ($surname !== '' && $hint !== '') {
+                if ($surname === $hint) {
+                    $bonus = 80;
+                } elseif (str_starts_with($surname, $hint) || str_starts_with($hint, $surname)) {
+                    $bonus = 55;
+                } else {
+                    $dist = levenshtein(
+                        $hint,
+                        substr($surname, 0, max($hintLen, 1))
+                    );
+                    // Full-string distance for short surnames (wtf vs ftw = 2).
+                    $fullDist = levenshtein($hint, $surname);
+                    $best = min($dist, $fullDist);
+                    if ($best <= 1) {
+                        $bonus = 70;
+                    } elseif ($best <= 2) {
+                        $bonus = 50;
+                    } elseif ($best <= 3 && max($hintLen, strlen($surname)) <= 6) {
+                        $bonus = 30;
+                    }
+                    // Anagram / same letters (wtf ↔ ftw).
+                    if ($bonus < 60) {
+                        $a = str_split($hint);
+                        $b = str_split($surname);
+                        sort($a);
+                        sort($b);
+                        if ($a === $b) {
+                            $bonus = max($bonus, 65);
+                        }
+                    }
+                }
+            }
+            // Keep first-name matches visible even with a bad surname typo.
+            if ($bonus === 0 && $firstFold !== '' && str_starts_with(self::fold($name), $firstFold)) {
+                $bonus = 15;
+            }
+            $row['score'] = (int) ($row['score'] ?? 0) + $bonus;
+        }
+        unset($row);
+
+        usort($rows, static function (array $a, array $b): int {
+            $sc = ((int) ($b['score'] ?? 0)) <=> ((int) ($a['score'] ?? 0));
+            if ($sc !== 0) {
+                return $sc;
+            }
+            return strcasecmp((string) ($a['name'] ?? ''), (string) ($b['name'] ?? ''));
+        });
+
+        return array_slice($rows, 0, $limit);
     }
 
     /**
