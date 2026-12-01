@@ -1,93 +1,96 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
   <defs>
-    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#1a120c"/>
-      <stop offset="55%" stop-color="#0d0906"/>
-      <stop offset="100%" stop-color="#050302"/>
+    <linearGradient id="room" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1c1a18"/>
+      <stop offset="40%" stop-color="#121110"/>
+      <stop offset="100%" stop-color="#070706"/>
     </linearGradient>
-    <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#3a2a1c"/>
-      <stop offset="45%" stop-color="#2a1d13"/>
-      <stop offset="100%" stop-color="#16100a"/>
+    <linearGradient id="wallShade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2a2622" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#0e0d0c" stop-opacity="0.95"/>
     </linearGradient>
-    <linearGradient id="stone" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#4a3a2a"/>
-      <stop offset="50%" stop-color="#2e2418"/>
-      <stop offset="100%" stop-color="#1a140e"/>
+    <linearGradient id="counter" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#3a322a"/>
+      <stop offset="35%" stop-color="#2a241e"/>
+      <stop offset="100%" stop-color="#161310"/>
     </linearGradient>
-    <linearGradient id="wood" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#6a4a28"/>
-      <stop offset="40%" stop-color="#4a321c"/>
-      <stop offset="100%" stop-color="#2a1a0e"/>
-    </linearGradient>
-    <linearGradient id="lamp" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#ffe9a8"/>
-      <stop offset="100%" stop-color="#c46818"/>
-    </linearGradient>
-    <radialGradient id="glow" cx="50%" cy="35%" r="55%">
-      <stop offset="0%" stop-color="#f0c050" stop-opacity="0.28"/>
-      <stop offset="45%" stop-color="#a06020" stop-opacity="0.1"/>
+    <radialGradient id="lampSoft" cx="50%" cy="30%" r="50%">
+      <stop offset="0%" stop-color="#c4a574" stop-opacity="0.14"/>
+      <stop offset="40%" stop-color="#6a5a40" stop-opacity="0.06"/>
       <stop offset="100%" stop-color="#000" stop-opacity="0"/>
     </radialGradient>
-    <pattern id="bricks" width="120" height="56" patternUnits="userSpaceOnUse">
-      <rect width="120" height="56" fill="#2a1f16"/>
-      <rect x="1" y="1" width="57" height="25" fill="#3d2f22" stroke="#1a120c" stroke-width="2"/>
-      <rect x="61" y="1" width="57" height="25" fill="#34271c" stroke="#1a120c" stroke-width="2"/>
-      <rect x="-29" y="29" width="57" height="25" fill="#372a1e" stroke="#1a120c" stroke-width="2"/>
-      <rect x="31" y="29" width="57" height="25" fill="#403125" stroke="#1a120c" stroke-width="2"/>
-      <rect x="91" y="29" width="57" height="25" fill="#32251a" stroke="#1a120c" stroke-width="2"/>
+    <pattern id="stone" width="140" height="64" patternUnits="userSpaceOnUse">
+      <rect width="140" height="64" fill="#1a1816"/>
+      <rect x="1" y="1" width="67" height="29" fill="#2c2925" stroke="#0c0b0a" stroke-width="2"/>
+      <rect x="71" y="1" width="67" height="29" fill="#262320" stroke="#0c0b0a" stroke-width="2"/>
+      <rect x="-34" y="33" width="67" height="29" fill="#292622" stroke="#0c0b0a" stroke-width="2"/>
+      <rect x="36" y="33" width="67" height="29" fill="#302c28" stroke="#0c0b0a" stroke-width="2"/>
+      <rect x="106" y="33" width="67" height="29" fill="#24211e" stroke="#0c0b0a" stroke-width="2"/>
     </pattern>
-    <pattern id="planks" width="64" height="180" patternUnits="userSpaceOnUse">
-      <rect width="64" height="180" fill="#2a1a0e"/>
-      <rect x="1" y="0" width="30" height="180" fill="#3a2818" stroke="#120c08" stroke-width="2"/>
-      <rect x="33" y="0" width="30" height="180" fill="#322214" stroke="#120c08" stroke-width="2"/>
-      <path d="M8 20h16M40 70h16M12 120h14" stroke="#1a1008" stroke-width="1" opacity="0.45"/>
+    <pattern id="floor" width="72" height="200" patternUnits="userSpaceOnUse">
+      <rect width="72" height="200" fill="#141210"/>
+      <rect x="1" y="0" width="34" height="200" fill="#1e1b18" stroke="#080706" stroke-width="2"/>
+      <rect x="37" y="0" width="34" height="200" fill="#1a1714" stroke="#080706" stroke-width="2"/>
+      <path d="M8 24h18M44 88h16M10 150h20" stroke="#0a0908" stroke-width="1" opacity="0.55"/>
     </pattern>
   </defs>
 
-  <rect width="1920" height="1080" fill="url(#sky)"/>
-  <rect width="1920" height="1080" fill="url(#glow)"/>
+  <rect width="1920" height="1080" fill="url(#room)"/>
 
-  <!-- far stone wall -->
-  <rect x="0" y="80" width="1920" height="620" fill="url(#bricks)"/>
-  <rect x="0" y="80" width="1920" height="620" fill="url(#wall)" opacity="0.35"/>
+  <!-- stone wall -->
+  <rect x="0" y="60" width="1920" height="640" fill="url(#stone)"/>
+  <rect x="0" y="60" width="1920" height="640" fill="url(#wallShade)"/>
 
-  <!-- arched alcoves -->
-  <g fill="#120c08" opacity="0.55">
-    <path d="M180 700 V320 Q180 180 320 180 Q460 180 460 320 V700 Z"/>
-    <path d="M760 700 V300 Q760 150 960 150 Q1160 150 1160 300 V700 Z"/>
-    <path d="M1460 700 V320 Q1460 180 1600 180 Q1740 180 1740 320 V700 Z"/>
+  <!-- deep recessed arches (Stormwind/Orgrimmar AH hall feel) -->
+  <g fill="#080706">
+    <path d="M160 700 V300 Q160 170 310 170 Q460 170 460 300 V700 Z"/>
+    <path d="M730 700 V270 Q730 130 960 130 Q1190 130 1190 270 V700 Z"/>
+    <path d="M1460 700 V300 Q1460 170 1610 170 Q1760 170 1760 300 V700 Z"/>
   </g>
-  <g fill="none" stroke="#8a6a32" stroke-width="6" opacity="0.55">
-    <path d="M180 700 V320 Q180 180 320 180 Q460 180 460 320 V700"/>
-    <path d="M760 700 V300 Q760 150 960 150 Q1160 150 1160 300 V700"/>
-    <path d="M1460 700 V320 Q1460 180 1600 180 Q1740 180 1740 320 V700"/>
+  <g fill="none" stroke="#4a4338" stroke-width="5" opacity="0.55">
+    <path d="M160 700 V300 Q160 170 310 170 Q460 170 460 300 V700"/>
+    <path d="M730 700 V270 Q730 130 960 130 Q1190 130 1190 270 V700"/>
+    <path d="M1460 700 V300 Q1460 170 1610 170 Q1760 170 1760 300 V700"/>
+  </g>
+  <g fill="none" stroke="#2a2620" stroke-width="10" opacity="0.5">
+    <path d="M150 700 V295 Q150 160 310 160 Q470 160 470 295 V700"/>
+    <path d="M720 700 V265 Q720 120 960 120 Q1200 120 1200 265 V700"/>
+    <path d="M1450 700 V295 Q1450 160 1610 160 Q1770 160 1770 295 V700"/>
   </g>
 
-  <!-- hanging lanterns -->
+  <!-- muted sconces (no yellow flood) -->
   <g>
-    <line x1="320" y1="120" x2="320" y2="210" stroke="#5a4224" stroke-width="4"/>
-    <circle cx="320" cy="240" r="28" fill="url(#lamp)" opacity="0.9"/>
-    <circle cx="320" cy="240" r="48" fill="#f0c050" opacity="0.12"/>
-    <line x1="960" y1="90" x2="960" y2="170" stroke="#5a4224" stroke-width="4"/>
-    <circle cx="960" cy="200" r="34" fill="url(#lamp)"/>
-    <circle cx="960" cy="200" r="70" fill="#f0c050" opacity="0.14"/>
-    <line x1="1600" y1="120" x2="1600" y2="210" stroke="#5a4224" stroke-width="4"/>
-    <circle cx="1600" cy="240" r="28" fill="url(#lamp)" opacity="0.9"/>
-    <circle cx="1600" cy="240" r="48" fill="#f0c050" opacity="0.12"/>
+    <rect x="300" y="210" width="20" height="54" rx="3" fill="#2a2622"/>
+    <circle cx="310" cy="270" r="16" fill="#b8a078" opacity="0.35"/>
+    <circle cx="310" cy="270" r="40" fill="#8a7860" opacity="0.06"/>
+
+    <rect x="950" y="175" width="20" height="54" rx="3" fill="#2a2622"/>
+    <circle cx="960" cy="235" r="18" fill="#b8a078" opacity="0.32"/>
+    <circle cx="960" cy="235" r="55" fill="#8a7860" opacity="0.07"/>
+
+    <rect x="1600" y="210" width="20" height="54" rx="3" fill="#2a2622"/>
+    <circle cx="1610" cy="270" r="16" fill="#b8a078" opacity="0.35"/>
+    <circle cx="1610" cy="270" r="40" fill="#8a7860" opacity="0.06"/>
   </g>
 
-  <!-- wooden counter / desk -->
-  <rect x="0" y="680" width="1920" height="220" fill="url(#wood)"/>
-  <rect x="0" y="680" width="1920" height="28" fill="#7a5630"/>
-  <rect x="0" y="700" width="1920" height="8" fill="#d4b05a" opacity="0.35"/>
-  <rect x="0" y="860" width="1920" height="14" fill="#1a1008"/>
+  <!-- soft room light -->
+  <rect width="1920" height="1080" fill="url(#lampSoft)"/>
 
-  <!-- floor planks -->
-  <rect x="0" y="900" width="1920" height="180" fill="url(#planks)"/>
-  <rect x="0" y="900" width="1920" height="180" fill="#000" opacity="0.28"/>
+  <!-- auction counter -->
+  <rect x="0" y="690" width="1920" height="210" fill="url(#counter)"/>
+  <rect x="0" y="690" width="1920" height="18" fill="#4a4338"/>
+  <rect x="0" y="704" width="1920" height="4" fill="#6a6254" opacity="0.35"/>
+  <rect x="0" y="860" width="1920" height="12" fill="#0a0908"/>
+
+  <!-- dark floor -->
+  <rect x="0" y="900" width="1920" height="180" fill="url(#floor)"/>
+  <rect x="0" y="900" width="1920" height="180" fill="#000" opacity="0.35"/>
 
   <!-- vignette -->
-  <rect width="1920" height="1080" fill="url(#glow)" opacity="0.65"/>
-  <rect width="1920" height="1080" fill="#000" opacity="0.22"/>
+  <rect width="1920" height="1080" fill="#000" opacity="0.28"/>
+  <radialGradient id="vig" cx="50%" cy="40%" r="70%">
+    <stop offset="55%" stop-color="#000" stop-opacity="0"/>
+    <stop offset="100%" stop-color="#000" stop-opacity="0.55"/>
+  </radialGradient>
+  <rect width="1920" height="1080" fill="url(#vig)"/>
 </svg>

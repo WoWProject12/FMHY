@@ -2003,16 +2003,16 @@ body.is-leaving .footer {
 /* ——— Auction House (in-game style, per-client skins) ——— */
 body.page-ah {
   background:
-    linear-gradient(180deg, rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0.62)),
-    var(--ah-hall, #0a0705);
-  background-color: #0a0705;
+    linear-gradient(180deg, rgba(0, 0, 0, 0.45), rgba(0, 0, 0, 0.72)),
+    var(--ah-hall, #0c0b0a);
+  background-color: #0c0b0a;
   background-size: cover;
-  background-position: center top;
+  background-position: center 28%;
   background-attachment: fixed;
 }
 body.page-ah .site-header--ah {
-  background: rgba(12, 9, 6, 0.82);
-  border-bottom-color: rgba(201, 161, 74, 0.28);
+  background: rgba(10, 9, 8, 0.88);
+  border-bottom-color: rgba(120, 110, 90, 0.28);
 }
 .wrap--ah {
   width: min(1180px, 100%);
@@ -2122,17 +2122,17 @@ body.page-ah .site-header--ah {
   inset: 0;
   background-image: var(--ah-hall);
   background-size: cover;
-  background-position: center 30%;
+  background-position: center 28%;
   background-repeat: no-repeat;
-  filter: saturate(1.05) contrast(1.05);
-  transform: scale(1.04);
+  filter: saturate(0.85) contrast(1.08) brightness(0.92);
+  transform: scale(1.03);
 }
 .AhStage-shade {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(ellipse 75% 60% at 50% 35%, transparent 20%, rgba(0, 0, 0, 0.45) 100%),
-    linear-gradient(180deg, rgba(0, 0, 0, 0.2) 0%, rgba(0, 0, 0, 0.15) 40%, rgba(0, 0, 0, 0.55) 100%);
+    radial-gradient(ellipse 70% 55% at 50% 32%, transparent 25%, rgba(0, 0, 0, 0.55) 100%),
+    linear-gradient(180deg, rgba(0, 0, 0, 0.28) 0%, rgba(0, 0, 0, 0.18) 42%, rgba(0, 0, 0, 0.62) 100%);
 }
 .AhPage--retail {
   --ah-accent: #f2d484;
