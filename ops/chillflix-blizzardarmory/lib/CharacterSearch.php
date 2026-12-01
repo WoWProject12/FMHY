@@ -127,7 +127,6 @@ final class CharacterSearch
     private function rankForeverBySurname(array $rows, string $firstFold, string $surnameHint, int $limit): array
     {
         $hint = self::fold($surnameHint);
-        $hintLen = strlen($hint);
         foreach ($rows as &$row) {
             $name = (string) ($row['name'] ?? '');
             $slug = (string) ($row['slug'] ?? '');
@@ -143,42 +142,36 @@ final class CharacterSearch
             if ($surname !== '' && $hint !== '') {
                 if ($surname === $hint) {
                     $bonus = 80;
-                } elseif (str_starts_with($surname, $hint) || str_starts_with($hint, $surname)) {
-                    $bonus = 55;
                 } else {
-                    $dist = levenshtein(
-                        $hint,
-                        substr($surname, 0, max($hintLen, 1))
-                    );
-                    // Full-string distance for short surnames (wtf vs ftw = 2).
                     $fullDist = levenshtein($hint, $surname);
-                    $best = min($dist, $fullDist);
-                    if ($best <= 1) {
+                    if ($fullDist <= 1) {
                         $bonus = 70;
-                    } elseif ($best <= 2) {
-                        $bonus = 50;
-                    } elseif ($best <= 3 && max($hintLen, strlen($surname)) <= 6) {
-                        $bonus = 30;
+                    } elseif ($fullDist <= 2 && max(strlen($hint), strlen($surname)) <= 8) {
+                        $bonus = 55;
                     }
                     // Anagram / same letters (wtf ↔ ftw).
-                    if ($bonus < 60) {
-                        $a = str_split($hint);
-                        $b = str_split($surname);
-                        sort($a);
-                        sort($b);
-                        if ($a === $b) {
-                            $bonus = max($bonus, 65);
-                        }
+                    $a = str_split($hint);
+                    $b = str_split($surname);
+                    sort($a);
+                    sort($b);
+                    if ($a === $b) {
+                        $bonus = max($bonus, 65);
                     }
                 }
             }
-            // Keep first-name matches visible even with a bad surname typo.
-            if ($bonus === 0 && $firstFold !== '' && str_starts_with(self::fold($name), $firstFold)) {
-                $bonus = 15;
-            }
+            $row['_surname_bonus'] = $bonus;
             $row['score'] = (int) ($row['score'] ?? 0) + $bonus;
         }
         unset($row);
+
+        // If any surname is close, hide weak first-name-only noise.
+        $close = array_values(array_filter(
+            $rows,
+            static fn (array $r): bool => ((int) ($r['_surname_bonus'] ?? 0)) >= 55
+        ));
+        if ($close !== []) {
+            $rows = $close;
+        }
 
         usort($rows, static function (array $a, array $b): int {
             $sc = ((int) ($b['score'] ?? 0)) <=> ((int) ($a['score'] ?? 0));
@@ -187,6 +180,11 @@ final class CharacterSearch
             }
             return strcasecmp((string) ($a['name'] ?? ''), (string) ($b['name'] ?? ''));
         });
+
+        foreach ($rows as &$row) {
+            unset($row['_surname_bonus']);
+        }
+        unset($row);
 
         return array_slice($rows, 0, $limit);
     }
