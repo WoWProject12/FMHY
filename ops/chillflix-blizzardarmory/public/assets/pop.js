@@ -230,6 +230,10 @@
     var parts = data.parts || {};
     var detail = "";
     if (parts.pvp || parts.wcl) {
+      var cov = parts.wcl_coverage || {};
+      var covBits = [];
+      if (cov.encounters) covBits.push(cov.encounters + " bosses");
+      if (cov.pages_fetched) covBits.push(fmt(cov.pages_fetched) + " ranking pages");
       detail =
         " Breakdown: " +
         fmt(parts.pvp || 0) +
@@ -238,9 +242,10 @@
           ? ", " +
             fmt(parts.wcl) +
             " new from WCL" +
-            (parts.wcl_zone ? " (" + parts.wcl_zone + ")" : "")
+            (parts.wcl_zone ? " (" + parts.wcl_zone + ")" : "") +
+            (covBits.length ? " [" + covBits.join(" · ") + "]" : "")
           : "") +
-        ".";
+        ". Not every WCL upload — V1 only exposes ranked parse pages.";
     }
     var base =
       "Not total Retail population. " +

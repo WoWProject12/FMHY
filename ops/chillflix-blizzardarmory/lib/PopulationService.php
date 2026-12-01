@@ -319,9 +319,10 @@ final class PopulationService
 
         // ——— Raid half (Warcraft Logs) ———
         if ($hasWcl) {
-            // Up to 12 ranking pages × 8 bosses; cached ~6h in WarcraftLogsClient.
-            $wclSnap = $this->wcl->retailRaidActives($regions, 12, 8);
+            // Max V1 window: all bosses × dps/hps × N/H/M × ≤20 pages (cached ~6h).
+            $wclSnap = $this->wcl->retailRaidActives($regions, 20, 0);
             $wclZone = $wclSnap['zone_name'] ?? null;
+            $wclCoverage = is_array($wclSnap['coverage'] ?? null) ? $wclSnap['coverage'] : [];
             foreach (is_array($wclSnap['characters'] ?? null) ? $wclSnap['characters'] : [] as $ch) {
                 if (!is_array($ch)) {
                     continue;
@@ -335,6 +336,8 @@ final class PopulationService
                     $wclCount++;
                 }
             }
+        } else {
+            $wclCoverage = [];
         }
 
         if ($bySlug === []) {
@@ -387,11 +390,17 @@ final class PopulationService
 
         $notice = 'Still a sample of ladder + raid-logging actives — not total Retail players and not live online counts.';
         if ($wclCount > 0 && $wclZone) {
-            $notice = 'Merged Blizzard PvP ladders with Warcraft Logs rankings for '
+            $pages = (int) ($wclCoverage['pages_fetched'] ?? 0);
+            $encs = (int) ($wclCoverage['encounters'] ?? 0);
+            $notice = 'Merged Blizzard PvP ladders with the full WCL V1 ranking window for '
                 . $wclZone
-                . ' (+'
+                . ' ('
+                . $encs
+                . ' bosses × dps/hps × N/H/M, '
+                . number_format($pages)
+                . ' pages; +'
                 . number_format($wclCount)
-                . ' raid-logging chars). '
+                . ' new raid chars). V1 cannot list every logged report — only ranked parses. '
                 . $notice;
         } elseif (!$hasWcl) {
             $notice = 'PvP-ladder sample only — configure a Warcraft Logs API key for the raid half. ' . $notice;
@@ -404,7 +413,7 @@ final class PopulationService
             'has_live_counts' => true,
             'source' => $source,
             'methodology' => $source === 'blizzard-pvp+wcl'
-                ? 'Unique characters from Blizzard Retail PvP ladders + Warcraft Logs current-tier raid rankings (Ironforge-style). Sample of ladder/logging actives only — alts count separately; non-logging players are missing.'
+                ? 'Unique characters from Blizzard Retail PvP ladders + max Warcraft Logs V1 current-tier rankings (all bosses, dps/hps, N/H/M, ≤20 pages each). Still ranked/logging actives only — not live online and not every WCL upload.'
                 : $empty['methodology'],
             'week' => $seasonId,
             'as_of' => gmdate('c', $asOfTs),
@@ -418,6 +427,7 @@ final class PopulationService
                 'pvp' => $pvpCount,
                 'wcl' => $wclCount,
                 'wcl_zone' => $wclZone,
+                'wcl_coverage' => $wclCoverage,
             ],
         ];
 
