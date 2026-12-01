@@ -150,30 +150,7 @@ $clientSkin = match ($activeGame) {
     <?php require $viewFile; ?>
   </main>
 
-  <nav class="ha-dock" aria-label="Mobile navigation">
-    <div
-      class="ha-dock-mode<?= $isAh ? ' is-ah' : ' is-armory' ?>"
-      role="group"
-      aria-label="Site mode"
-      data-armory-href="<?= ba_e($homeUrl . '?game=' . rawurlencode($activeGame)) ?>"
-      data-ah-href="<?= ba_e($ahUrl . '?game=' . rawurlencode($ahGame)) ?>"
-    >
-      <a class="ha-dock-mode-label<?= !$isAh ? ' is-on' : '' ?>" href="<?= ba_e($homeUrl . '?game=' . rawurlencode($activeGame)) ?>" data-mode="armory">Armory</a>
-      <button
-        type="button"
-        class="ha-mode-toggle ha-mode-toggle--dock"
-        id="ba-mode-toggle-dock"
-        role="switch"
-        aria-checked="<?= $isAh ? 'true' : 'false' ?>"
-        aria-label="<?= $isAh ? 'Switch to Armory' : 'Switch to Auction House' ?>"
-        data-mode="<?= ba_e($mode) ?>"
-      >
-        <span class="ha-mode-track" aria-hidden="true">
-          <span class="ha-mode-knob"></span>
-        </span>
-      </button>
-      <a class="ha-dock-mode-label<?= $isAh ? ' is-on' : '' ?>" href="<?= ba_e($ahUrl . '?game=' . rawurlencode($ahGame)) ?>" data-mode="ah">AH</a>
-    </div>
+  <nav class="ha-dock" aria-label="Mobile game navigation">
     <?php foreach ($games as $id => $meta): ?>
       <?php
         $supportsAh = ArmoryGames::supportsAuctionHouse($id);

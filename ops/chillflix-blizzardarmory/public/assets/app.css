@@ -210,7 +210,8 @@ body.is-leaving .footer {
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
-  margin-left: 0.95rem;
+  margin-left: 0.55rem;
+  margin-right: auto;
   padding: 0.28rem 0.45rem;
   border-radius: 999px;
   border: 1px solid rgba(248, 183, 0, 0.32);
@@ -386,8 +387,14 @@ body.is-leaving .footer {
 .ha-dock a.is-disabled { opacity: 0.42; }
 
 @media (max-width: 900px) {
-  :root { --dock-h: 3.35rem; }
-  .ha-nav, .ha-mode { display: none; }
+  :root { --dock-h: 2.85rem; }
+  /* Keep Armory/AH toggle in the top header; only game pills stay in the dock */
+  .ha-nav { display: none; }
+  .ha-mode {
+    display: inline-flex;
+    margin-left: auto;
+    margin-right: 0;
+  }
   .ha-dock { display: flex; }
   body {
     padding-bottom: calc(var(--dock-h) + env(safe-area-inset-bottom));
@@ -400,6 +407,26 @@ body.is-leaving .footer {
 }
 @media (max-width: 520px) {
   .brand-text { font-size: 0.88rem; }
+  .ha-mode {
+    gap: 0.3rem;
+    padding: 0.22rem 0.38rem;
+  }
+  .ha-mode-label {
+    font-size: 0.64rem;
+    letter-spacing: 0.04em;
+  }
+  .ha-mode-track {
+    width: 2.25rem;
+    height: 1.15rem;
+  }
+  .ha-mode-knob {
+    width: 0.82rem;
+    height: 0.82rem;
+  }
+  .ha-mode.is-ah .ha-mode-knob,
+  .ha-mode-toggle[aria-checked="true"] .ha-mode-knob {
+    transform: translateX(1rem);
+  }
 }
 
 .wrap { width: min(1100px, 100%); margin: 0 auto; padding: 0 0 2rem; }
@@ -2121,7 +2148,6 @@ body.page-ah .footer {
     padding: 0.3rem;
     gap: 0.15rem;
   }
-  .ha-dock-mode { flex: 0 0 auto; }
   .ha-dock a[data-game] {
     padding: 0.5rem 0.55rem;
     font-size: 0.68rem;
