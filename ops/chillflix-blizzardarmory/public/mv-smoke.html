@@ -1,0 +1,23 @@
+<!doctype html>
+<html><body style="margin:0;background:#000">
+<div id="stage" style="position:relative;width:390px;height:640px;margin:0 auto;overflow:hidden;background:#102010">
+  <div id="model_3d" style="position:absolute;inset:0"></div>
+  <div id="label" style="position:absolute;left:8px;top:8px;color:#fff;z-index:5;background:#000a;padding:4px 8px"></div>
+</div>
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script src="https://wow.zamimg.com/modelviewer/live/viewer/viewer.min.js"></script>
+<script type="module">
+window.CONTENT_PATH = '/mv/modelviewer/live/';
+window.WOTLK_TO_RETAIL_DISPLAY_ID_API = 'https://wotlk.murlocvillage.com/api/items';
+window.WH = {debug(){}, defaultAnimation:'Stand', WebP:{getImageExtension:()=>'.webp',supported:true}, Wow:{Item:{}}};
+const mod = await import('https://cdn.jsdelivr.net/npm/wow-model-viewer@1.5.3/+esm');
+const char = {"skin":2,"face":1,"hairStyle":2,"hairColor":1,"facialStyle":1,"race":5,"gender":0,"items":[[16,26962],[5,9695],[8,27771],[10,27778],[1,16084],[7,28438],[4,9182],[3,4869],[6,7807],[21,22217],[9,18294]]};
+const params = new URLSearchParams(location.search);
+const aspect = parseFloat(params.get('a')||'2.5');
+const dist = parseFloat(params.get('d')||'2.2');
+const v = await mod.generateModels(aspect, '#model_3d', char, 'live');
+v.setDistance(dist);
+document.getElementById('label').textContent = 'a='+aspect+' d='+dist+' cur='+v.renderer.distance;
+document.title = 'a'+aspect+'d'+dist;
+</script>
+</body></html>

@@ -1,0 +1,143 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Separated Blizzard profile “armories” that share the same Forever UI.
+ */
+final class ArmoryGames
+{
+    /**
+     * @return array<string, array{
+     *   id:string,label:string,short:string,requires_realm:bool,
+     *   profile:string,static:string,render:string,viewer:string
+     * }>
+     */
+    public static function all(): array
+    {
+        return [
+            'forever' => [
+                'id' => 'forever',
+                'label' => 'Forever',
+                'short' => 'Forever',
+                'requires_realm' => false,
+                'profile' => 'profile-forever',
+                'static' => 'static-forever',
+                'render' => 'forever',
+                'viewer' => 'live',
+            ],
+            'retail' => [
+                'id' => 'retail',
+                'label' => 'Retail',
+                'short' => 'Retail',
+                'requires_realm' => true,
+                'profile' => 'profile',
+                'static' => 'static',
+                'render' => '',
+                'viewer' => 'live',
+            ],
+            'classic' => [
+                'id' => 'classic',
+                'label' => 'Classic Era',
+                'short' => 'Era',
+                'requires_realm' => true,
+                'profile' => 'profile-classic1x',
+                'static' => 'static-classic1x',
+                'render' => 'classic',
+                'viewer' => 'classic',
+            ],
+            'mop' => [
+                'id' => 'mop',
+                'label' => 'Classic',
+                'short' => 'Classic',
+                'requires_realm' => true,
+                'profile' => 'profile-classic',
+                'static' => 'static-classic',
+                'render' => 'classic',
+                'viewer' => 'classic',
+            ],
+            'anniversary' => [
+                'id' => 'anniversary',
+                'label' => 'Anniversary',
+                'short' => 'Anniv.',
+                'requires_realm' => true,
+                'profile' => 'profile-classicann',
+                'static' => 'static-classicann',
+                'render' => 'classic',
+                'viewer' => 'classic',
+            ],
+        ];
+    }
+
+    public static function get(string $id): ?array
+    {
+        $id = strtolower(trim($id));
+        $all = self::all();
+        return $all[$id] ?? null;
+    }
+
+    public static function normalize(string $raw): string
+    {
+        $id = strtolower(trim($raw));
+        return self::get($id) !== null ? $id : 'forever';
+    }
+
+    public static function profileNamespace(string $game, string $region): string
+    {
+        $g = self::get(self::normalize($game));
+        $prefix = (string) ($g['profile'] ?? 'profile-forever');
+        return $prefix === 'profile' ? 'profile-' . $region : $prefix . '-' . $region;
+    }
+
+    public static function staticNamespace(string $game, string $region): string
+    {
+        $g = self::get(self::normalize($game));
+        $prefix = (string) ($g['static'] ?? 'static-forever');
+        return $prefix === 'static' ? 'static-' . $region : $prefix . '-' . $region;
+    }
+
+    public static function requiresRealm(string $game): bool
+    {
+        $g = self::get(self::normalize($game));
+        return !empty($g['requires_realm']);
+    }
+
+    public static function viewerEnv(string $game): string
+    {
+        $g = self::get(self::normalize($game));
+        return (string) ($g['viewer'] ?? 'live');
+    }
+
+    /** CDN folder prefix used in render.worldofwarcraft.com/{prefix}-{region}/… */
+    public static function renderPrefix(string $game, string $region): string
+    {
+        $g = self::get(self::normalize($game));
+        $kind = (string) ($g['render'] ?? 'forever');
+        if ($kind === '') {
+            return $region;
+        }
+        return $kind . '-' . $region;
+    }
+
+    public static function characterPath(string $game, string $region, string $nameOrSlug, string $realm = ''): string
+    {
+        $game = self::normalize($game);
+        if (!self::requiresRealm($game)) {
+            return '/profile/wow/character/' . rawurlencode($nameOrSlug);
+        }
+        $realm = ba_realm_slug($realm);
+        $name = ba_character_name($nameOrSlug);
+        return '/profile/wow/character/' . rawurlencode($realm) . '/' . rawurlencode($name);
+    }
+
+    public static function characterUrl(string $game, string $region, string $nameOrSlug, string $realm = ''): string
+    {
+        $game = self::normalize($game);
+        $region = ba_region($region);
+        if (!self::requiresRealm($game)) {
+            return ba_url('/' . $game . '/' . $region . '/' . ba_character_slug($nameOrSlug));
+        }
+        return ba_url(
+            '/' . $game . '/' . $region . '/' . ba_realm_slug($realm) . '/' . ba_character_name($nameOrSlug)
+        );
+    }
+}

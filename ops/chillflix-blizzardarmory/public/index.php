@@ -1,0 +1,254 @@
+<?php
+declare(strict_types=1);
+
+require_once dirname(__DIR__) . '/lib/helpers.php';
+require_once dirname(__DIR__) . '/lib/CharacterService.php';
+require_once dirname(__DIR__) . '/lib/CharacterSearch.php';
+
+$config = ba_config();
+$client = new BlizzardClient($config);
+$service = new CharacterService($client);
+$search = new CharacterSearch($client);
+
+$uri = $_SERVER['REQUEST_URI'] ?? '/';
+$path = parse_url($uri, PHP_URL_PATH) ?: '/';
+$base = ba_base();
+if ($base !== '' && str_starts_with($path, $base)) {
+    $path = substr($path, strlen($base)) ?: '/';
+}
+$path = '/' . trim($path, '/');
+if ($path === '//') {
+    $path = '/';
+}
+
+$gameIds = implode('|', array_map('preg_quote', array_keys(ArmoryGames::all())));
+
+// Routes:
+//   /                                      home / search
+//   /forever/{region}/{slug}               Forever character (realmless)
+//   /character/{region}/{slug}             Forever alias
+//   /{game}/{region}/{realm}/{name}        Retail / Classic / …
+//   /api/character/...                     JSON
+
+// Same-origin proxy for Wowhead Zam model-viewer assets (avoids CORS)
+if (preg_match('#^/mv/(modelviewer/(?:classic|live|wrath)/.+)$#', $path, $m)) {
+    ba_proxy_zamimg($m[1]);
+    exit;
+}
+
+// Fuzzy character search → list of matches (realm optional)
+if (preg_match('#^/api/search/?$#', $path)) {
+    $q = trim((string) ($_GET['q'] ?? ''));
+    $region = ba_region((string) ($_GET['region'] ?? $config['default_region'] ?? 'eu'));
+    $game = ArmoryGames::normalize((string) ($_GET['game'] ?? 'retail'));
+    $limit = (int) ($_GET['limit'] ?? 24);
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: public, max-age=30');
+    echo json_encode([
+        'query' => $q,
+        'region' => $region,
+        'game' => $game,
+        'results' => $q === '' ? [] : $search->search($q, $region, $game, $limit),
+    ], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+    exit;
+}
+
+if (preg_match('#^/api/character/(?:(' . $gameIds . ')/)?([a-zA-Z]{2})/([^/]+)(?:/([^/]+))?/?$#', $path, $m)) {
+    $game = ArmoryGames::normalize($m[1] !== '' ? $m[1] : 'forever');
+    $region = ba_region($m[2]);
+    $locale = ba_locale_for_region($region);
+    if (ArmoryGames::requiresRealm($game)) {
+        $realm = (string) ($m[3] ?? '');
+        $name = (string) ($m[4] ?? '');
+        $result = $service->load($region, $name, $locale, $game, $realm);
+    } else {
+        $slug = ba_character_slug((string) ($m[3] ?? ''));
+        $result = $service->load($region, $slug, $locale, $game);
+    }
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: public, max-age=60');
+    echo json_encode($result, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+    exit;
+}
+
+/**
+ * Missed exact lookup → home search results (fuzzy list), never a dead-end 404.
+ *
+ * @param list<array<string,mixed>> $results
+ */
+$renderSearchHome = static function (
+    string $q,
+    string $region,
+    string $game,
+    string $realm,
+    array $results,
+    ?string $notice = null
+) use ($client, $config): void {
+    ba_render('home', [
+        'title' => (string) ($config['site_name'] ?? 'HiddenArmory'),
+        'has_credentials' => $client->hasCredentials(),
+        'default_region' => $region,
+        'default_game' => $game,
+        'search_query' => $q,
+        'search_realm' => $realm,
+        'search_results' => $results,
+        'search_notice' => $notice,
+    ]);
+};
+
+// Forever realmless (and legacy /character alias)
+if (preg_match('#^/(?:forever|character)/([a-zA-Z]{2})/([^/]+)/?$#', $path, $m)) {
+    $region = ba_region($m[1]);
+    $slug = ba_character_slug($m[2]);
+    $locale = ba_locale_for_region($region);
+    $result = $service->load($region, $slug, $locale, 'forever');
+    if (empty($result['character'])) {
+        $q = ba_display_name_from_slug($slug);
+        $results = $search->search($q, $region, 'forever', 24);
+        $renderSearchHome(
+            $q,
+            $region,
+            'forever',
+            '',
+            $results,
+            'No exact Forever character for “' . $q . '”. Pick a match below or try another spelling.'
+        );
+        exit;
+    }
+    header('Cache-Control: private, max-age=30');
+    ba_render('character', [
+        'title' => $result['character']['name'] . ' — Forever',
+        'character' => $result['character'],
+        'source' => $result['source'],
+        'error' => $result['error'],
+        'has_credentials' => $client->hasCredentials(),
+        'region' => $region,
+        'slug' => $slug,
+        'game' => 'forever',
+        'realm' => '',
+    ]);
+    exit;
+}
+
+// Realm-based games: /retail|classic|mop|anniversary/{region}/{realm}/{name}
+if (preg_match('#^/(' . $gameIds . ')/([a-zA-Z]{2})/([^/]+)/([^/]+)/?$#', $path, $m)) {
+    $game = ArmoryGames::normalize($m[1]);
+    if (!ArmoryGames::requiresRealm($game)) {
+        // e.g. mistaken /forever/eu/realm/name — treat last two as ignored realm + slug
+        $region = ba_region($m[2]);
+        $slug = ba_character_slug($m[4]);
+        header('Location: ' . ArmoryGames::characterUrl('forever', $region, $slug), true, 302);
+        exit;
+    }
+    $region = ba_region($m[2]);
+    $realm = ba_realm_slug($m[3]);
+    $name = ba_character_name($m[4]);
+    $locale = ba_locale_for_region($region);
+    $result = $service->load($region, $name, $locale, $game, $realm);
+    $label = (string) (ArmoryGames::get($game)['label'] ?? $game);
+    if (empty($result['character'])) {
+        // Fuzzy list instead of hard 404 — wrong realm/typo still shows lookalikes.
+        $results = $search->search($name, $region, $game, 24);
+        $notice = 'No exact character for “' . $name . '”'
+            . ($realm !== '' ? ' on ' . $realm : '')
+            . '. Pick a match below.';
+        $renderSearchHome($name, $region, $game, $realm, $results, $notice);
+        exit;
+    }
+    header('Cache-Control: private, max-age=30');
+    ba_render('character', [
+        'title' => $result['character']['name'] . ' — ' . $label,
+        'character' => $result['character'],
+        'source' => $result['source'],
+        'error' => $result['error'],
+        'has_credentials' => $client->hasCredentials(),
+        'region' => $region,
+        'slug' => $name,
+        'game' => $game,
+        'realm' => $realm,
+    ]);
+    exit;
+}
+
+// /retail/eu/endoraftw  (name only, realm missing) → search list
+if (preg_match('#^/(' . $gameIds . ')/([a-zA-Z]{2})/([^/]+)/?$#', $path, $m)) {
+    $game = ArmoryGames::normalize($m[1]);
+    $region = ba_region($m[2]);
+    $maybe = rawurldecode((string) $m[3]);
+    if (ArmoryGames::requiresRealm($game)) {
+        $results = $search->search($maybe, $region, $game, 24);
+        if (count($results) === 1 && !empty($results[0]['url'])) {
+            $exact = CharacterSearch::fold((string) ($results[0]['name'] ?? '')) === CharacterSearch::fold($maybe);
+            if ($exact) {
+                header('Location: ' . (string) $results[0]['url'], true, 302);
+                exit;
+            }
+        }
+        $renderSearchHome(
+            $maybe,
+            $region,
+            $game,
+            '',
+            $results,
+            'Pick a realm match for “' . $maybe . '”.'
+        );
+        exit;
+    }
+}
+
+if ($path === '/' || $path === '/index.php') {
+    $q = trim((string) ($_GET['q'] ?? ''));
+    $region = ba_region((string) ($_GET['region'] ?? $config['default_region'] ?? 'eu'));
+    $game = ArmoryGames::normalize((string) ($_GET['game'] ?? 'forever'));
+    $realm = trim((string) ($_GET['realm'] ?? ''));
+    $results = [];
+    $notice = isset($_GET['notice']) ? trim((string) $_GET['notice']) : null;
+
+    if ($q !== '') {
+        // Realm provided: try exact open, but fall back to fuzzy list on miss.
+        if (ArmoryGames::requiresRealm($game) && $realm !== '') {
+            $locale = ba_locale_for_region($region);
+            $direct = $service->load($region, ba_character_name($q), $locale, $game, ba_realm_slug($realm));
+            if (!empty($direct['character'])) {
+                header('Location: ' . ArmoryGames::characterUrl($game, $region, $q, $realm));
+                exit;
+            }
+            $results = $search->search($q, $region, $game, 24);
+            $notice = 'No exact hit for “' . $q . '” on ' . $realm . '. Showing close matches.';
+            $renderSearchHome($q, $region, $game, $realm, $results, $notice);
+            exit;
+        }
+        if (!ArmoryGames::requiresRealm($game) && !isset($_GET['list'])) {
+            // Forever: try direct slug first; if found go there, else show list.
+            $direct = $service->load($region, ba_character_slug($q), ba_locale_for_region($region), 'forever');
+            if (!empty($direct['character'])) {
+                header('Location: ' . ArmoryGames::characterUrl('forever', $region, $q));
+                exit;
+            }
+        }
+        $results = $search->search($q, $region, $game, 24);
+        // Only auto-open an exact same-game name match (never a similar/prefix or cross-game fill-in).
+        if (count($results) === 1 && !empty($results[0]['url'])) {
+            $hit = $results[0];
+            $exact = CharacterSearch::fold((string) ($hit['name'] ?? '')) === CharacterSearch::fold($q);
+            $sameGame = ArmoryGames::normalize((string) ($hit['game'] ?? $game)) === $game;
+            if ($exact && $sameGame) {
+                header('Location: ' . (string) $hit['url'], true, 302);
+                exit;
+            }
+        }
+        if ($q !== '' && $results !== [] && $notice === null) {
+            $notice = 'Similar names for “' . $q . '”. Pick a match below.';
+        }
+    }
+
+    $renderSearchHome($q, $region, $game, $realm, $results, $notice);
+    exit;
+}
+
+http_response_code(404);
+ba_render('error', [
+    'title' => 'Not found',
+    'message' => 'That page does not exist.',
+    'has_credentials' => $client->hasCredentials(),
+]);

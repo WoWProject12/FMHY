@@ -1,0 +1,336 @@
+/**
+ * Global header game tabs + polished hero search suggest + page transitions.
+ */
+(function () {
+  var form = document.getElementById("ba-home-search");
+  var gameInput = document.getElementById("ba-home-game");
+  var realmWrap = document.getElementById("ba-home-realm-wrap");
+  var realmInput = document.getElementById("ba-home-realm");
+  var qInput = document.getElementById("ba-home-q");
+  var gameLabel = document.getElementById("ba-search-game-label");
+  var spinner = document.getElementById("ba-search-spinner");
+  var navLinks = document.querySelectorAll(".ha-nav-link, .ha-dock a[data-game]");
+  var isCharacter = document.body.classList.contains("page-character");
+  var pageLoader = document.getElementById("ba-page-loader");
+  var leaving = false;
+
+  function showPageLoader() {
+    if (leaving) return;
+    leaving = true;
+    document.body.classList.add("is-leaving");
+    document.body.classList.remove("is-ready", "is-entering");
+    if (pageLoader) {
+      pageLoader.hidden = false;
+      pageLoader.setAttribute("aria-hidden", "false");
+    }
+  }
+
+  function hidePageLoader() {
+    leaving = false;
+    document.body.classList.remove("is-leaving");
+    if (pageLoader) {
+      pageLoader.hidden = true;
+      pageLoader.setAttribute("aria-hidden", "true");
+    }
+  }
+
+  function markReady() {
+    hidePageLoader();
+    document.body.classList.remove("is-entering");
+    // Next frame so CSS enter transition can play.
+    requestAnimationFrame(function () {
+      document.body.classList.add("is-ready");
+    });
+  }
+
+  function sameOriginNav(href) {
+    if (!href || href.charAt(0) === "#") return false;
+    try {
+      var url = new URL(href, window.location.href);
+      if (url.origin !== window.location.origin) return false;
+      if (url.href.split("#")[0] === window.location.href.split("#")[0]) return false;
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function shouldInterceptClick(ev, a) {
+    if (!a || ev.defaultPrevented) return false;
+    if (ev.button !== 0) return false;
+    if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return false;
+    if (a.target && a.target !== "" && a.target !== "_self") return false;
+    if (a.hasAttribute("download")) return false;
+    if (a.getAttribute("data-no-loader") === "1") return false;
+    return sameOriginNav(a.href);
+  }
+
+  document.addEventListener(
+    "click",
+    function (ev) {
+      var a = ev.target && ev.target.closest ? ev.target.closest("a[href]") : null;
+      if (!shouldInterceptClick(ev, a)) return;
+      // Home game tabs stay in-page — header handler already preventDefaults them.
+      if (!isCharacter && a.matches(".ha-nav-link, .ha-dock a[data-game]")) return;
+      showPageLoader();
+    },
+    true
+  );
+
+  document.addEventListener(
+    "submit",
+    function (ev) {
+      var f = ev.target;
+      if (!f || f.tagName !== "FORM") return;
+      if (f.getAttribute("data-no-loader") === "1") return;
+      var action = f.getAttribute("action") || window.location.href;
+      if (!sameOriginNav(action) && action.indexOf("#") === 0) return;
+      showPageLoader();
+    },
+    true
+  );
+
+  window.addEventListener("pageshow", function (ev) {
+    // bfcache restore / back-forward: clear any stuck overlay.
+    if (ev.persisted) hidePageLoader();
+    markReady();
+  });
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", markReady);
+  } else {
+    markReady();
+  }
+
+  function setGame(game, needsRealm, shortLabel) {
+    game = game || "forever";
+    needsRealm = !!needsRealm;
+    if (gameInput) gameInput.value = game;
+    if (form) form.classList.toggle("is-with-realm", needsRealm);
+    if (realmWrap && realmInput) {
+      realmWrap.hidden = !needsRealm;
+      realmInput.required = false;
+      if (!needsRealm) realmInput.value = "";
+    }
+    if (qInput) {
+      qInput.placeholder = needsRealm
+        ? "Start typing a character name…"
+        : "Character name…";
+    }
+    if (gameLabel) {
+      gameLabel.textContent =
+        shortLabel ||
+        (document.querySelector('.ha-nav-link[data-game="' + game + '"]') || {})
+          .textContent ||
+        game;
+    }
+    navLinks.forEach(function (link) {
+      var on = link.getAttribute("data-game") === game;
+      link.classList.toggle("is-on", on);
+      if (link.hasAttribute("aria-selected")) {
+        link.setAttribute("aria-selected", on ? "true" : "false");
+      }
+    });
+    document.body.setAttribute("data-active-game", game);
+    if (qInput && (qInput.value || "").trim().length >= 2) {
+      qInput.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  }
+
+  navLinks.forEach(function (link) {
+    link.addEventListener("click", function (ev) {
+      if (isCharacter) return;
+      ev.preventDefault();
+      setGame(
+        link.getAttribute("data-game") || "forever",
+        link.getAttribute("data-requires-realm") === "1",
+        (link.textContent || "").trim()
+      );
+      if (qInput) qInput.focus();
+    });
+  });
+
+  /* Live similar-name suggestions */
+  (function () {
+    var input = qInput;
+    var list = document.getElementById("ba-home-suggest");
+    var regionEl = form && form.querySelector('select[name="region"]');
+    if (!input || !list || !form) return;
+    var timer = null;
+    var seq = 0;
+    var active = -1;
+    var apiBase = form.getAttribute("data-suggest-api") || "";
+
+    function setSpinner(on) {
+      if (!spinner) return;
+      spinner.hidden = !on;
+      form.classList.toggle("is-loading", !!on);
+    }
+
+    function hide() {
+      list.hidden = true;
+      list.innerHTML = "";
+      active = -1;
+      input.setAttribute("aria-expanded", "false");
+      input.removeAttribute("aria-activedescendant");
+      setSpinner(false);
+    }
+
+    function paintActive() {
+      var items = list.querySelectorAll(".HomeSuggest-item");
+      items.forEach(function (el, idx) {
+        var on = idx === active;
+        el.classList.toggle("is-active", on);
+        el.setAttribute("aria-selected", on ? "true" : "false");
+        if (on) {
+          input.setAttribute("aria-activedescendant", el.id);
+          try {
+            el.scrollIntoView({ block: "nearest" });
+          } catch (e) {}
+        }
+      });
+      if (active < 0) input.removeAttribute("aria-activedescendant");
+    }
+
+    function showStatus(text, kind) {
+      list.innerHTML = "";
+      var li = document.createElement("li");
+      li.className = "HomeSuggest-status" + (kind ? " HomeSuggest-status--" + kind : "");
+      li.setAttribute("role", "presentation");
+      li.textContent = text;
+      list.appendChild(li);
+      list.hidden = false;
+      input.setAttribute("aria-expanded", "true");
+      active = -1;
+    }
+
+    function showRows(rows) {
+      list.innerHTML = "";
+      active = -1;
+      if (!rows || !rows.length) {
+        showStatus("No characters matched — try another spelling or region", "empty");
+        return;
+      }
+      rows.slice(0, 8).forEach(function (row, idx) {
+        var li = document.createElement("li");
+        li.className = "HomeSuggest-item";
+        li.setAttribute("role", "option");
+        li.id = "ba-suggest-" + idx;
+        li.setAttribute("aria-selected", "false");
+        var a = document.createElement("a");
+        a.className = "HomeSuggest-link";
+        a.href = row.url || "#";
+        a.tabIndex = -1;
+        var thumb = row.thumbnail || "";
+        var meta = [
+          row.realm,
+          String(row.region || "").toUpperCase(),
+          row.level ? "Lvl " + row.level : "",
+          row.class,
+          row.faction,
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        a.innerHTML =
+          (thumb
+            ? '<img class="HomeSuggest-thumb" alt="" width="36" height="36" loading="lazy" referrerpolicy="no-referrer" decoding="async">'
+            : '<span class="HomeSuggest-thumb HomeSuggest-thumb--empty" aria-hidden="true"></span>') +
+          '<span class="HomeSuggest-text">' +
+          '<span class="HomeSuggest-name"></span>' +
+          '<span class="HomeSuggest-meta"></span>' +
+          "</span>";
+        if (thumb) a.querySelector(".HomeSuggest-thumb").src = thumb;
+        a.querySelector(".HomeSuggest-name").textContent = row.name || "";
+        a.querySelector(".HomeSuggest-meta").textContent = meta;
+        li.appendChild(a);
+        list.appendChild(li);
+      });
+      list.hidden = false;
+      input.setAttribute("aria-expanded", "true");
+    }
+
+    function fetchSuggest() {
+      var q = (input.value || "").trim();
+      if (q.length < 2) {
+        hide();
+        return;
+      }
+      var my = ++seq;
+      setSpinner(true);
+      var game = (gameInput && gameInput.value) || "retail";
+      var region = (regionEl && regionEl.value) || "eu";
+      var url =
+        apiBase +
+        "?q=" +
+        encodeURIComponent(q) +
+        "&region=" +
+        encodeURIComponent(region) +
+        "&game=" +
+        encodeURIComponent(game) +
+        "&limit=8";
+      fetch(url, { headers: { Accept: "application/json" } })
+        .then(function (r) {
+          return r.json();
+        })
+        .then(function (data) {
+          if (my !== seq) return;
+          setSpinner(false);
+          showRows((data && data.results) || []);
+        })
+        .catch(function () {
+          if (my !== seq) return;
+          setSpinner(false);
+          showStatus("Couldn’t reach search — try again", "error");
+        });
+    }
+
+    function openActive() {
+      var items = list.querySelectorAll(".HomeSuggest-link");
+      if (active >= 0 && items[active]) {
+        showPageLoader();
+        window.location.href = items[active].href;
+        return true;
+      }
+      return false;
+    }
+
+    input.addEventListener("input", function () {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(fetchSuggest, 180);
+    });
+    input.addEventListener("focus", function () {
+      if ((input.value || "").trim().length >= 2) fetchSuggest();
+    });
+    if (regionEl) {
+      regionEl.addEventListener("change", function () {
+        if ((input.value || "").trim().length >= 2) fetchSuggest();
+      });
+    }
+    document.addEventListener("click", function (ev) {
+      if (!form.contains(ev.target)) hide();
+    });
+    input.addEventListener("keydown", function (ev) {
+      var items = list.querySelectorAll(".HomeSuggest-item");
+      var open = !list.hidden && items.length > 0;
+      if (ev.key === "Escape") {
+        hide();
+        return;
+      }
+      if (ev.key === "ArrowDown" && open) {
+        ev.preventDefault();
+        active = active < items.length - 1 ? active + 1 : 0;
+        paintActive();
+        return;
+      }
+      if (ev.key === "ArrowUp" && open) {
+        ev.preventDefault();
+        active = active > 0 ? active - 1 : items.length - 1;
+        paintActive();
+        return;
+      }
+      if (ev.key === "Enter" && open && active >= 0) {
+        ev.preventDefault();
+        openActive();
+      }
+    });
+  })();
+})();
