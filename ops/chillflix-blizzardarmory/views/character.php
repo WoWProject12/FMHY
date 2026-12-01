@@ -132,7 +132,7 @@ if (!function_exists('ba_profile_item')) {
 $tabs = [
     'character' => 'Character',
     'collections' => 'Collections',
-    'pvp' => 'PvP',
+    'pvp' => 'Player vs Player',
     'reputation' => 'Reputation',
 ];
 
@@ -156,16 +156,7 @@ if ($overview === [] && !empty($c['stats'])) {
 <link rel="stylesheet" href="<?= ba_e(ba_asset('armory-overrides.css')) ?>">
 <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
 
-<?php
-  $armoryClient = match (ArmoryGames::normalize((string) ($game ?? $c['game'] ?? 'forever'))) {
-      'retail' => 'retail',
-      'mop' => 'mop',
-      'classic', 'anniversary' => 'classic',
-      default => 'forever',
-  };
-?>
-<div class="Pane CharacterProfileApp CharacterProfileApp--mounted CharacterProfileApp--backgroundLoaded ProfilePage Pane--full ArmoryClient ArmoryClient--<?= ba_e($armoryClient) ?>"
-     data-armory-client="<?= ba_e($armoryClient) ?>"
+<div class="Pane CharacterProfileApp CharacterProfileApp--mounted CharacterProfileApp--backgroundLoaded ProfilePage Pane--full"
      style="--class: <?= ba_e($classColor) ?>; --armory-bg: <?= $bgUrl !== '' ? 'url(' . ba_e($bgUrl) . ')' : 'none' ?>">
   <div class="Pane-bg" <?= $bgUrl !== '' ? 'style="background-image:url(' . ba_e($bgUrl) . ')"' : '' ?> aria-hidden="true">
     <div class="Pane-overlay"></div>
@@ -179,7 +170,7 @@ if ($overview === [] && !empty($c['stats'])) {
     $faction = strtolower((string) ($c['faction'] ?? ''));
     $factionLogo = $faction === 'alliance' ? 'Logo--alliance' : ($faction === 'horde' ? 'Logo--horde' : '');
   ?>
-  <header class="CharacterHeader CharacterHeader--<?= ba_e($classEnum) ?> CharacterHeader--client-<?= ba_e($armoryClient) ?>">
+  <header class="CharacterHeader CharacterHeader--<?= ba_e($classEnum) ?>">
     <div class="CharacterHeader-character">
       <?php if ($factionLogo !== ''): ?>
         <div class="CharacterHeader-logoArea" aria-hidden="true">
@@ -191,7 +182,7 @@ if ($overview === [] && !empty($c['stats'])) {
       <div class="CharacterHeader-nameArea">
         <h1 class="CharacterHeader-name" style="color: <?= ba_e($classColor) ?>"><?= ba_e($c['name']) ?></h1>
         <div class="CharacterHeader-details">
-          <span class="CharacterHeader-detail CharacterHeader-clientPill"><?= ba_e((string) ($gameMeta['label'] ?? 'Forever')) ?></span>
+          <span class="CharacterHeader-detail"><?= ba_e((string) ($gameMeta['label'] ?? 'Forever')) ?></span>
           <span class="CharacterHeader-detail"><?= ba_e((string) ($c['realm'] ?? '')) ?></span>
           <span class="CharacterHeader-detail"><?= ba_e($levelClass) ?></span>
           <?php if (!empty($c['guild'])): ?>
@@ -200,9 +191,9 @@ if ($overview === [] && !empty($c['stats'])) {
         </div>
       </div>
     </div>
-    <nav class="CharacterHeader-links ArmoryTabs ArmoryTabs--<?= ba_e($armoryClient) ?>" role="tablist" aria-label="Armory sections">
+    <nav class="CharacterHeader-links" role="tablist" aria-label="Armory sections">
       <?php foreach ($tabs as $id => $label): ?>
-        <button type="button" class="ArmoryTab List-item<?= $id === 'character' ? ' is-active' : '' ?>" data-tab="<?= ba_e($id) ?>" role="tab" aria-selected="<?= $id === 'character' ? 'true' : 'false' ?>"><?= ba_e($label) ?></button>
+        <button type="button" class="List-item<?= $id === 'character' ? ' is-active' : '' ?>" data-tab="<?= ba_e($id) ?>"><?= ba_e($label) ?></button>
       <?php endforeach; ?>
     </nav>
   </header>

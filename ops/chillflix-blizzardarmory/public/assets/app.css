@@ -1284,119 +1284,31 @@ body.is-leaving .footer {
   object-fit: cover;
   flex-shrink: 0;
 }
-.CharacterHeader-clientPill {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.12rem 0.45rem;
-  border-radius: 0.25rem;
-  border: 1px solid rgba(248, 183, 0, 0.35);
-  background: rgba(248, 183, 0, 0.1);
-  color: #ffe9a8 !important;
-  font-size: 0.72rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-.ArmoryTabs,
 .CharacterHeader-links {
   display: flex;
-  gap: 0.2rem;
-  margin-top: 0.95rem;
+  gap: 1.1rem;
+  margin-top: 0.85rem;
   overflow-x: auto;
-  padding: 0.35rem 0.35rem 0;
-  border: 2px solid rgba(248, 183, 0, 0.32);
-  border-bottom: 0;
-  border-radius: 0.55rem 0.55rem 0 0;
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.05), transparent 55%),
-    linear-gradient(90deg, rgba(248, 183, 0, 0.06), transparent 40%),
-    rgba(8, 6, 4, 0.72);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  border-bottom: 1px solid #1c1c1c;
 }
-.ArmoryTabs button,
 .CharacterHeader-links button {
   appearance: none;
-  position: relative;
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.04), transparent 40%),
-    rgba(0, 0, 0, 0.35);
-  border: 1px solid rgba(180, 150, 90, 0.18);
-  border-bottom: 0;
-  color: rgba(244, 239, 230, 0.58);
+  background: none;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  color: var(--wow-gold);
   font: inherit;
   font-weight: 800;
-  font-size: 0.72rem;
-  letter-spacing: 0.08em;
+  font-size: 0.78rem;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
-  padding: 0.72rem 1rem 0.78rem;
+  padding: 0.55rem 0 0.7rem;
   white-space: nowrap;
   cursor: pointer;
-  border-radius: 0.4rem 0.4rem 0 0;
-  transition: color 0.12s ease, background 0.12s ease, border-color 0.12s ease;
 }
-.ArmoryTabs button:hover,
-.CharacterHeader-links button:hover {
-  color: #fff7e8;
-  background: rgba(248, 183, 0, 0.1);
-  border-color: rgba(248, 183, 0, 0.35);
-}
-.ArmoryTabs button.is-active,
-.ArmoryTabs button.active,
 .CharacterHeader-links button.is-active,
 .CharacterHeader-links button.active {
-  color: #1a1208;
-  background: linear-gradient(180deg, #ffe9a8 0%, #f0c24a 55%, var(--wow-gold) 100%);
-  border-color: rgba(248, 183, 0, 0.65);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.45),
-    0 0 0 1px rgba(120, 80, 10, 0.25);
-  z-index: 1;
-}
-.ArmoryTabs--retail {
-  border-color: rgba(90, 150, 210, 0.42);
-  background:
-    linear-gradient(180deg, rgba(90, 140, 200, 0.18), transparent 60%),
-    rgba(8, 10, 16, 0.78);
-}
-.ArmoryTabs--retail button.is-active,
-.ArmoryTabs--retail button.active {
-  background: linear-gradient(180deg, #e8f1ff, #9ec0ea 60%, #6f9fd6);
-  color: #102038;
-  border-color: rgba(140, 180, 230, 0.7);
-}
-.ArmoryTabs--mop {
-  border-color: rgba(140, 190, 90, 0.42);
-  background:
-    linear-gradient(180deg, rgba(120, 170, 80, 0.16), transparent 60%),
-    rgba(8, 12, 6, 0.78);
-}
-.ArmoryTabs--mop button.is-active,
-.ArmoryTabs--mop button.active {
-  background: linear-gradient(180deg, #f0f8c8, #b5d46a 60%, #8fb440);
-  color: #1a2410;
-  border-color: rgba(170, 210, 100, 0.7);
-}
-.ArmoryTabs--classic {
-  border-color: rgba(210, 170, 90, 0.48);
-  background:
-    linear-gradient(180deg, rgba(230, 192, 116, 0.14), transparent 60%),
-    rgba(12, 8, 4, 0.78);
-}
-.ArmoryTabs--forever {
-  border-color: rgba(248, 183, 0, 0.38);
-}
-.CharacterHeader--client-retail .CharacterHeader-clientPill {
-  border-color: rgba(90, 150, 210, 0.45);
-  background: rgba(70, 120, 180, 0.18);
-  color: #cfe0ff !important;
-}
-.CharacterHeader--client-mop .CharacterHeader-clientPill {
-  border-color: rgba(140, 190, 90, 0.45);
-  background: rgba(120, 170, 80, 0.16);
-  color: #d8ef9a !important;
-}
-.CharacterHeader--client-classic .CharacterHeader-clientPill {
-  border-color: rgba(210, 170, 90, 0.45);
-  background: rgba(230, 192, 116, 0.14);
+  border-bottom-color: var(--wow-gold);
 }
 
 /* —— CharacterProfile paperdoll —— */
