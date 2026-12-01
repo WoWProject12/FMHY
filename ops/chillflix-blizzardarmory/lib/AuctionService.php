@@ -174,7 +174,8 @@ final class AuctionService
         string $locale,
         ?int $houseId = null,
         string $mode = 'auctions',
-        int $limit = 40
+        int $limit = 40,
+        string $quality = ''
     ): array {
         $game = ArmoryGames::normalize($game);
         $region = ba_region($region);
@@ -184,6 +185,10 @@ final class AuctionService
         $query = trim($query);
         $limit = max(1, min(60, $limit));
         $mode = $mode === 'commodities' ? 'commodities' : 'auctions';
+        $quality = strtoupper(trim($quality));
+        if (!in_array($quality, ['POOR', 'COMMON', 'UNCOMMON', 'RARE', 'EPIC', 'LEGENDARY', 'ARTIFACT', 'HEIRLOOM'], true)) {
+            $quality = '';
+        }
 
         $empty = [
             'game' => $game,
@@ -192,6 +197,8 @@ final class AuctionService
             'house_id' => $houseId,
             'mode' => $mode,
             'query' => $query,
+            'quality' => $quality,
+            'client' => self::clientProfile($game),
             'total_auctions' => 0,
             'unique_items' => 0,
             'available' => false,
@@ -251,44 +258,18 @@ final class AuctionService
         $results = [];
         foreach ($itemIds as $itemId) {
             $agg = $byItem[(string) $itemId] ?? $byItem[$itemId] ?? null;
+            $meta = $this->itemMeta($game, $region, $itemId, $locale);
+            if ($quality !== '' && ($meta['quality'] ?? '') !== $quality) {
+                continue;
+            }
             if (!is_array($agg)) {
                 // Name suggest hit with no AH listings — still show a stub so the user knows.
                 if ($query !== '') {
-                    $meta = $this->itemMeta($game, $region, $itemId, $locale);
-                    $results[] = [
-                        'item_id' => $itemId,
-                        'name' => $meta['name'],
-                        'quality' => $meta['quality'],
-                        'quality_class' => $meta['quality_class'],
-                        'icon_url' => $meta['icon_url'],
-                        'quantity' => 0,
-                        'auctions' => 0,
-                        'min_buyout' => null,
-                        'min_unit' => null,
-                        'min_buyout_text' => '',
-                        'min_unit_text' => '',
-                        'on_ah' => false,
-                    ];
+                    $results[] = $this->resultRow($itemId, $meta, null);
                 }
                 continue;
             }
-            $meta = $this->itemMeta($game, $region, $itemId, $locale);
-            $minBuy = isset($agg['min_buyout']) ? (int) $agg['min_buyout'] : null;
-            $minUnit = isset($agg['min_unit']) ? (int) $agg['min_unit'] : null;
-            $results[] = [
-                'item_id' => $itemId,
-                'name' => $meta['name'],
-                'quality' => $meta['quality'],
-                'quality_class' => $meta['quality_class'],
-                'icon_url' => $meta['icon_url'],
-                'quantity' => (int) ($agg['quantity'] ?? 0),
-                'auctions' => (int) ($agg['auctions'] ?? 0),
-                'min_buyout' => $minBuy,
-                'min_unit' => $minUnit,
-                'min_buyout_text' => $minBuy !== null ? self::formatCopper($minBuy) : '',
-                'min_unit_text' => $minUnit !== null ? self::formatCopper($minUnit) : '',
-                'on_ah' => true,
-            ];
+            $results[] = $this->resultRow($itemId, $meta, $agg);
         }
 
         usort($results, static function (array $a, array $b): int {
@@ -306,10 +287,140 @@ final class AuctionService
         });
 
         $empty['results'] = array_slice($results, 0, $limit);
-        if ($empty['results'] === [] && $query === '') {
+        if ($empty['results'] === [] && $query === '' && $quality === '') {
             $empty['notice'] = 'No auctions found on this house.';
+        } elseif ($empty['results'] === [] && $quality !== '') {
+            $empty['notice'] = 'No ' . ucfirst(strtolower($quality)) . ' items matched.';
         }
         return $empty;
+    }
+
+    /**
+     * Per-client AH chrome / copy for the UI.
+     *
+     * @return array{id:string,skin:string,title:string,subtitle:string,browse_label:string,has_commodities:bool,has_faction_houses:bool,money_label:string}
+     */
+    public static function clientProfile(string $game): array
+    {
+        $game = ArmoryGames::normalize($game);
+        return match ($game) {
+            'retail' => [
+                'id' => 'retail',
+                'skin' => 'retail',
+                'title' => 'Auction House',
+                'subtitle' => 'Connected-realm buyouts · region commodities',
+                'browse_label' => 'Browse',
+                'has_commodities' => true,
+                'has_faction_houses' => false,
+                'money_label' => 'Buyout',
+            ],
+            'mop' => [
+                'id' => 'mop',
+                'skin' => 'mop',
+                'title' => 'Auction House',
+                'subtitle' => 'MoP Classic · shared connected-realm AH',
+                'browse_label' => 'Browse',
+                'has_commodities' => false,
+                'has_faction_houses' => false,
+                'money_label' => 'Buyout',
+            ],
+            'anniversary' => [
+                'id' => 'anniversary',
+                'skin' => 'classic',
+                'title' => 'Auction House',
+                'subtitle' => 'Anniversary realms · Alliance / Horde / Blackwater',
+                'browse_label' => 'Browse',
+                'has_commodities' => false,
+                'has_faction_houses' => true,
+                'money_label' => 'Buyout',
+            ],
+            default => [
+                'id' => 'classic',
+                'skin' => 'classic',
+                'title' => 'Auction House',
+                'subtitle' => 'Classic Era · Alliance / Horde / Blackwater',
+                'browse_label' => 'Browse',
+                'has_commodities' => false,
+                'has_faction_houses' => true,
+                'money_label' => 'Buyout',
+            ],
+        };
+    }
+
+    /**
+     * @param array<string,mixed> $meta
+     * @param array<string,mixed>|null $agg
+     * @return array<string,mixed>
+     */
+    private function resultRow(int $itemId, array $meta, ?array $agg): array
+    {
+        $minBuy = is_array($agg) && isset($agg['min_buyout']) ? (int) $agg['min_buyout'] : null;
+        $minUnit = is_array($agg) && isset($agg['min_unit']) ? (int) $agg['min_unit'] : null;
+        $samples = [];
+        if (is_array($agg) && isset($agg['samples']) && is_array($agg['samples'])) {
+            foreach ($agg['samples'] as $sample) {
+                if (!is_array($sample)) {
+                    continue;
+                }
+                $buy = isset($sample['buyout']) ? (int) $sample['buyout'] : null;
+                $unit = isset($sample['unit']) ? (int) $sample['unit'] : null;
+                $samples[] = [
+                    'quantity' => (int) ($sample['quantity'] ?? 1),
+                    'buyout' => $buy,
+                    'unit' => $unit,
+                    'buyout_parts' => $buy !== null ? self::moneyParts($buy) : null,
+                    'unit_parts' => $unit !== null ? self::moneyParts($unit) : null,
+                    'time_left' => (string) ($sample['time_left'] ?? ''),
+                    'time_left_label' => self::timeLeftLabel((string) ($sample['time_left'] ?? '')),
+                ];
+            }
+        }
+
+        return [
+            'item_id' => $itemId,
+            'name' => $meta['name'],
+            'quality' => $meta['quality'],
+            'quality_class' => $meta['quality_class'],
+            'icon_url' => $meta['icon_url'],
+            'item_class' => $meta['item_class'],
+            'item_subclass' => $meta['item_subclass'],
+            'level' => $meta['level'],
+            'required_level' => $meta['required_level'],
+            'quantity' => is_array($agg) ? (int) ($agg['quantity'] ?? 0) : 0,
+            'auctions' => is_array($agg) ? (int) ($agg['auctions'] ?? 0) : 0,
+            'min_buyout' => $minBuy,
+            'min_unit' => $minUnit,
+            'min_buyout_text' => $minBuy !== null ? self::formatCopper($minBuy) : '',
+            'min_unit_text' => $minUnit !== null ? self::formatCopper($minUnit) : '',
+            'min_buyout_parts' => $minBuy !== null ? self::moneyParts($minBuy) : null,
+            'min_unit_parts' => $minUnit !== null ? self::moneyParts($minUnit) : null,
+            'time_left' => is_array($agg) ? (string) ($agg['soonest'] ?? '') : '',
+            'time_left_label' => self::timeLeftLabel(is_array($agg) ? (string) ($agg['soonest'] ?? '') : ''),
+            'samples' => $samples,
+            'on_ah' => is_array($agg),
+        ];
+    }
+
+    /** @return array{gold:int,silver:int,copper:int} */
+    public static function moneyParts(int $copper): array
+    {
+        $copper = max(0, $copper);
+        return [
+            'gold' => intdiv($copper, 10000),
+            'silver' => intdiv($copper % 10000, 100),
+            'copper' => $copper % 100,
+        ];
+    }
+
+    public static function timeLeftLabel(string $code): string
+    {
+        return match (strtoupper($code)) {
+            'SHORT' => 'Short',
+            'MEDIUM' => 'Medium',
+            'LONG' => 'Long',
+            'VERY_LONG' => 'Very Long',
+            default => $code !== '' ? ucwords(strtolower(str_replace('_', ' ', $code))) : '—',
+        };
     }
 
     /**
@@ -380,7 +491,7 @@ final class AuctionService
         ?int $houseId
     ): ?array {
         $houseKey = $houseId !== null && $houseId > 0 ? (string) $houseId : 'main';
-        $cacheKey = $this->cacheDir . '/snap_' . $game . '_' . $region . '_' . $connectedRealmId . '_' . $houseKey . '.json';
+        $cacheKey = $this->cacheDir . '/snap_v2_' . $game . '_' . $region . '_' . $connectedRealmId . '_' . $houseKey . '.json';
         $cached = $this->readCacheFile($cacheKey);
         if (is_array($cached) && isset($cached['by_item']) && is_array($cached['by_item'])) {
             return [
@@ -418,7 +529,7 @@ final class AuctionService
      */
     private function commoditySnapshot(string $game, string $region, string $locale): ?array
     {
-        $cacheKey = $this->cacheDir . '/commodities_' . $game . '_' . $region . '.json';
+        $cacheKey = $this->cacheDir . '/commodities_v2_' . $game . '_' . $region . '.json';
         $cached = $this->readCacheFile($cacheKey);
         if (is_array($cached) && isset($cached['by_item']) && is_array($cached['by_item'])) {
             return [
@@ -438,12 +549,13 @@ final class AuctionService
 
     /**
      * @param list<mixed> $auctions
-     * @return array{total:int,by_item:array<string,array{quantity:int,auctions:int,min_buyout:?int,min_unit:?int}>}
+     * @return array{total:int,by_item:array<string,array<string,mixed>>}
      */
     private function summarizeAuctions(array $auctions): array
     {
         $byItem = [];
         $total = 0;
+        $timeRank = ['SHORT' => 1, 'MEDIUM' => 2, 'LONG' => 3, 'VERY_LONG' => 4];
         foreach ($auctions as $row) {
             if (!is_array($row)) {
                 continue;
@@ -472,6 +584,7 @@ final class AuctionService
                 continue;
             }
 
+            $timeLeft = strtoupper((string) ($row['time_left'] ?? ''));
             $key = (string) $itemId;
             if (!isset($byItem[$key])) {
                 $byItem[$key] = [
@@ -479,6 +592,8 @@ final class AuctionService
                     'auctions' => 0,
                     'min_buyout' => null,
                     'min_unit' => null,
+                    'soonest' => '',
+                    'samples' => [],
                 ];
             }
             $byItem[$key]['quantity'] += $qty;
@@ -495,6 +610,30 @@ final class AuctionService
                     $byItem[$key]['min_unit'] = $unit;
                 }
             }
+            if ($timeLeft !== '') {
+                $cur = (string) ($byItem[$key]['soonest'] ?? '');
+                $curRank = $timeRank[$cur] ?? 99;
+                $newRank = $timeRank[$timeLeft] ?? 99;
+                if ($newRank < $curRank) {
+                    $byItem[$key]['soonest'] = $timeLeft;
+                }
+            }
+
+            // Keep a few cheapest unit samples for the in-game style detail pane.
+            $sample = [
+                'quantity' => $qty,
+                'buyout' => $buyout,
+                'unit' => $unit,
+                'time_left' => $timeLeft,
+            ];
+            $samples = $byItem[$key]['samples'];
+            $samples[] = $sample;
+            usort($samples, static function (array $a, array $b): int {
+                $au = (int) ($a['unit'] ?? PHP_INT_MAX);
+                $bu = (int) ($b['unit'] ?? PHP_INT_MAX);
+                return $au <=> $bu;
+            });
+            $byItem[$key]['samples'] = array_slice($samples, 0, 5);
             $total++;
         }
 
@@ -502,13 +641,20 @@ final class AuctionService
     }
 
     /**
-     * @return array{name:string,quality:string,quality_class:string,icon_url:?string}
+     * @return array{
+     *   name:string,quality:string,quality_class:string,icon_url:?string,
+     *   item_class:string,item_subclass:string,level:?int,required_level:?int
+     * }
      */
     private function itemMeta(string $game, string $region, int $itemId, string $locale): array
     {
         $name = 'Item #' . $itemId;
         $quality = 'COMMON';
         $icon = null;
+        $itemClass = '';
+        $itemSubclass = '';
+        $level = null;
+        $reqLevel = null;
 
         $item = $this->client->getItem($game, $region, $itemId, $locale);
         if (is_array($item)) {
@@ -521,6 +667,14 @@ final class AuctionService
                 $name = $n;
             }
             $quality = strtoupper((string) ($item['quality']['type'] ?? $quality));
+            $itemClass = trim((string) ($item['item_class']['name'] ?? ''));
+            $itemSubclass = trim((string) ($item['item_subclass']['name'] ?? ''));
+            if (isset($item['level']) && is_numeric($item['level'])) {
+                $level = (int) $item['level'];
+            }
+            if (isset($item['required_level']) && is_numeric($item['required_level'])) {
+                $reqLevel = (int) $item['required_level'];
+            }
         }
 
         $media = $this->client->getItemMedia($game, $region, $itemId, $locale);
@@ -548,6 +702,10 @@ final class AuctionService
             'quality' => $quality,
             'quality_class' => ba_quality_class($quality),
             'icon_url' => $icon,
+            'item_class' => $itemClass,
+            'item_subclass' => $itemSubclass,
+            'level' => $level,
+            'required_level' => $reqLevel,
         ];
     }
 

@@ -1,5 +1,5 @@
 /**
- * Auction House page — realms, houses, item search.
+ * In-game style Auction House — per-client skins, faction houses, coin money.
  */
 (function () {
   var root = document.getElementById("ba-ah");
@@ -9,22 +9,63 @@
   var gameEl = document.getElementById("ba-ah-game");
   var regionEl = document.getElementById("ba-ah-region");
   var realmEl = document.getElementById("ba-ah-realm");
+  var realmWrap = document.getElementById("ba-ah-realm-wrap");
   var houseWrap = document.getElementById("ba-ah-house-wrap");
   var houseEl = document.getElementById("ba-ah-house");
+  var factionEl = document.getElementById("ba-ah-faction");
   var qEl = document.getElementById("ba-ah-q");
+  var qualityEl = document.getElementById("ba-ah-quality");
   var modeWrap = document.getElementById("ba-ah-mode-wrap");
   var modeInput = document.getElementById("ba-ah-mode");
   var statusEl = document.getElementById("ba-ah-status");
-  var table = document.getElementById("ba-ah-table");
-  var body = document.getElementById("ba-ah-body");
+  var metaEl = document.getElementById("ba-ah-meta");
+  var listEl = document.getElementById("ba-ah-list");
+  var emptyEl = document.getElementById("ba-ah-empty");
+  var emptyTitle = document.getElementById("ba-ah-empty-title");
+  var emptyBody = document.getElementById("ba-ah-empty-body");
   var submitBtn = document.getElementById("ba-ah-submit");
+  var resetBtn = document.getElementById("ba-ah-reset");
+  var titleEl = document.getElementById("ba-ah-title");
+  var subEl = document.getElementById("ba-ah-sub");
+  var hintEl = document.getElementById("ba-ah-client-hint");
+  var detail = document.getElementById("ba-ah-detail");
+  var detailIcon = document.getElementById("ba-ah-detail-icon");
+  var detailName = document.getElementById("ba-ah-detail-name");
+  var detailSub = document.getElementById("ba-ah-detail-sub");
+  var detailStats = document.getElementById("ba-ah-detail-stats");
+  var detailSamples = document.getElementById("ba-ah-detail-samples");
+  var commoditiesTab = document.getElementById("ba-ah-tab-auctions");
 
   var apiRealms = root.getAttribute("data-api-realms") || "";
   var apiHouses = root.getAttribute("data-api-houses") || "";
   var apiSearch = root.getAttribute("data-api-search") || "";
+  var clients = [];
+  try {
+    clients = JSON.parse(root.getAttribute("data-clients") || "[]") || [];
+  } catch (e) {
+    clients = [];
+  }
+
   var realmAbort = null;
   var searchAbort = null;
   var searchTimer = null;
+  var lastResults = [];
+  var selectedId = null;
+  var housesCache = [];
+
+  function clientFor(game) {
+    for (var i = 0; i < clients.length; i++) {
+      if (clients[i] && clients[i].id === game) return clients[i];
+    }
+    return {
+      id: game,
+      skin: game === "retail" ? "retail" : game === "mop" ? "mop" : "classic",
+      title: "Auction House",
+      subtitle: "",
+      has_commodities: game === "retail",
+      has_faction_houses: game === "classic" || game === "anniversary",
+    };
+  }
 
   function setStatus(text) {
     if (statusEl) statusEl.textContent = text || "";
@@ -34,20 +75,85 @@
     return modeInput && modeInput.value === "commodities" ? "commodities" : "auctions";
   }
 
-  function syncModeUi() {
+  function moneyHtml(parts) {
+    if (!parts) return '<span class="AhMoney is-empty">—</span>';
+    var html = '<span class="AhMoney">';
+    if (parts.gold > 0) {
+      html +=
+        '<span class="AhCoin AhCoin--gold"><b>' +
+        Number(parts.gold).toLocaleString() +
+        '</b><i></i></span>';
+    }
+    if (parts.silver > 0 || parts.gold > 0) {
+      html +=
+        '<span class="AhCoin AhCoin--silver"><b>' +
+        parts.silver +
+        '</b><i></i></span>';
+    }
+    html +=
+      '<span class="AhCoin AhCoin--copper"><b>' +
+      parts.copper +
+      '</b><i></i></span></span>';
+    return html;
+  }
+
+  function applyClientSkin() {
     var game = gameEl ? gameEl.value : "retail";
-    var retail = game === "retail";
-    if (modeWrap) modeWrap.hidden = !retail;
-    if (!retail && modeInput) modeInput.value = "auctions";
+    var client = clientFor(game);
+    root.className =
+      "AhPage AhPage--" +
+      (client.skin || "classic") +
+      (currentMode() === "commodities" ? " is-commodities" : "");
+    root.setAttribute("data-game", game);
+    if (titleEl) titleEl.textContent = client.title || "Auction House";
+    if (subEl) subEl.textContent = client.subtitle || "";
+    if (modeWrap) modeWrap.hidden = !client.has_commodities;
+    if (!client.has_commodities && modeInput) modeInput.value = "auctions";
+    if (commoditiesTab) {
+      commoditiesTab.hidden = !client.has_commodities;
+      commoditiesTab.textContent = "Commodities";
+    }
+    if (hintEl) {
+      if (client.has_faction_houses) {
+        hintEl.textContent =
+          "Classic-style faction houses. Alliance, Horde, and Blackwater each have their own book.";
+      } else if (client.has_commodities) {
+        hintEl.textContent =
+          "Retail splits gear auctions per connected realm from region-wide commodities.";
+      } else {
+        hintEl.textContent =
+          "MoP Classic uses one shared auction house per connected realm.";
+      }
+    }
+    document.body.setAttribute("data-active-game", game);
+    document.querySelectorAll(".ha-nav-link[data-game], .ha-dock a[data-game]").forEach(function (x) {
+      var on = x.getAttribute("data-game") === game;
+      x.classList.toggle("is-on", on);
+      if (x.hasAttribute("aria-selected")) x.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    syncModeUi();
+  }
+
+  function syncModeUi() {
     var mode = currentMode();
+    root.classList.toggle("is-commodities", mode === "commodities");
     root.querySelectorAll(".AhMode-btn").forEach(function (btn) {
       btn.classList.toggle("is-on", btn.getAttribute("data-mode") === mode);
     });
-    if (realmEl) {
-      realmEl.disabled = mode === "commodities";
+    if (realmEl) realmEl.disabled = mode === "commodities" || realmEl.options.length <= 1;
+    if (realmWrap) realmWrap.classList.toggle("is-disabled", mode === "commodities");
+    if (mode === "commodities") {
+      if (houseWrap) houseWrap.hidden = true;
+      if (factionEl) factionEl.hidden = true;
     }
-    if (houseWrap && mode === "commodities") {
-      houseWrap.hidden = true;
+    if (commoditiesTab) {
+      commoditiesTab.classList.toggle("is-on", mode === "commodities");
+      commoditiesTab.setAttribute("aria-selected", mode === "commodities" ? "true" : "false");
+    }
+    var browseTab = document.getElementById("ba-ah-tab-browse");
+    if (browseTab) {
+      browseTab.classList.toggle("is-on", mode !== "commodities");
+      browseTab.setAttribute("aria-selected", mode !== "commodities" ? "true" : "false");
     }
   }
 
@@ -75,10 +181,43 @@
     realmEl.disabled = currentMode() === "commodities";
   }
 
+  function houseFactionClass(name) {
+    var n = (name || "").toLowerCase();
+    if (n.indexOf("alliance") >= 0) return "is-alliance";
+    if (n.indexOf("horde") >= 0) return "is-horde";
+    return "is-neutral";
+  }
+
+  function renderFactionTabs(houses, multi) {
+    if (!factionEl) return;
+    factionEl.innerHTML = "";
+    if (!multi || !houses || houses.length < 2) {
+      factionEl.hidden = true;
+      return;
+    }
+    factionEl.hidden = false;
+    houses.forEach(function (h, idx) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "AhFaction-btn " + houseFactionClass(h.name) + (idx === 0 ? " is-on" : "");
+      btn.setAttribute("data-house", String(h.id));
+      btn.textContent = h.name.replace(/ Auction House$/i, "");
+      btn.addEventListener("click", function () {
+        factionEl.querySelectorAll(".AhFaction-btn").forEach(function (b) {
+          b.classList.toggle("is-on", b === btn);
+        });
+        if (houseEl) houseEl.value = String(h.id);
+        runSearch();
+      });
+      factionEl.appendChild(btn);
+    });
+  }
+
   function loadRealms() {
     if (!apiRealms || !gameEl || !regionEl) return;
     if (realmAbort) realmAbort.abort();
     realmAbort = new AbortController();
+    applyClientSkin();
     realmEl.disabled = true;
     realmEl.innerHTML = "";
     var loading = document.createElement("option");
@@ -86,7 +225,9 @@
     loading.textContent = "Loading realms…";
     realmEl.appendChild(loading);
     if (houseWrap) houseWrap.hidden = true;
-    setStatus("Loading connected realms…");
+    if (factionEl) factionEl.hidden = true;
+    setStatus("Consulting the realm ledger…");
+    showEmpty("Opening auction house", "Loading connected realms for this client.");
 
     var url =
       apiRealms +
@@ -100,20 +241,22 @@
       })
       .then(function (data) {
         fillRealms((data && data.realms) || []);
-        setStatus("Pick a realm, then search an item (or leave blank to browse).");
+        setStatus("Select a realm, then browse or search the auction book.");
         syncModeUi();
       })
       .catch(function (err) {
         if (err && err.name === "AbortError") return;
         fillRealms([]);
         setStatus("Could not load realms.");
+        showEmpty("Realm list failed", "Blizzard did not return connected realms for this region.");
       });
   }
 
   function loadHouses() {
     if (!apiHouses || !realmEl || !realmEl.value) {
       if (houseWrap) houseWrap.hidden = true;
-      return;
+      if (factionEl) factionEl.hidden = true;
+      return Promise.resolve();
     }
     var url =
       apiHouses +
@@ -123,91 +266,203 @@
       encodeURIComponent(regionEl.value) +
       "&cr=" +
       encodeURIComponent(realmEl.value);
-    fetch(url, { headers: { Accept: "application/json" } })
+    return fetch(url, { headers: { Accept: "application/json" } })
       .then(function (r) {
         return r.json();
       })
       .then(function (data) {
-        var houses = (data && data.houses) || [];
+        housesCache = (data && data.houses) || [];
         var multi = !!(data && data.multi);
         if (!houseEl || !houseWrap) return;
         houseEl.innerHTML = "";
-        if (!multi || houses.length <= 1) {
-          houseWrap.hidden = true;
-          if (houses[0]) {
-            var opt = document.createElement("option");
-            opt.value = String(houses[0].id || "");
-            opt.textContent = houses[0].name || "Auction House";
-            houseEl.appendChild(opt);
-          }
-          return;
-        }
-        houses.forEach(function (h) {
+        housesCache.forEach(function (h) {
           var opt = document.createElement("option");
           opt.value = String(h.id);
           opt.textContent = h.name;
           houseEl.appendChild(opt);
         });
-        houseWrap.hidden = false;
+        houseWrap.hidden = true; // faction strip replaces dropdown for classic
+        renderFactionTabs(housesCache, multi);
+        if (!multi) {
+          houseWrap.hidden = true;
+        }
       })
       .catch(function () {
+        housesCache = [];
         if (houseWrap) houseWrap.hidden = true;
+        if (factionEl) factionEl.hidden = true;
       });
   }
 
+  function showEmpty(title, body) {
+    if (emptyEl) emptyEl.hidden = false;
+    if (listEl) listEl.innerHTML = "";
+    if (emptyTitle) emptyTitle.textContent = title || "No auctions";
+    if (emptyBody) emptyBody.textContent = body || "";
+    if (detail) detail.hidden = true;
+  }
+
   function renderRows(rows) {
-    if (!body || !table) return;
-    body.innerHTML = "";
+    lastResults = rows || [];
+    if (!listEl) return;
+    listEl.innerHTML = "";
     if (!rows || !rows.length) {
-      table.hidden = true;
+      showEmpty(
+        "No matching auctions",
+        "Try another search, rarity, realm, or house."
+      );
       return;
     }
-    table.hidden = false;
-    rows.forEach(function (row) {
-      var tr = document.createElement("tr");
-      if (!row.on_ah) tr.className = "is-missing";
+    if (emptyEl) emptyEl.hidden = true;
+    rows.forEach(function (row, idx) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "AhRow" + (row.on_ah ? "" : " is-missing");
+      btn.setAttribute("role", "option");
+      btn.setAttribute("data-id", String(row.item_id));
+      if (selectedId === row.item_id) btn.classList.add("is-selected");
 
-      var itemTd = document.createElement("td");
-      itemTd.className = "AhItem";
+      var item = document.createElement("span");
+      item.className = "AhCol AhCol--item";
       if (row.icon_url) {
         var img = document.createElement("img");
         img.src = row.icon_url;
         img.alt = "";
-        img.width = 36;
-        img.height = 36;
+        img.width = 40;
+        img.height = 40;
         img.loading = "lazy";
-        itemTd.appendChild(img);
+        item.appendChild(img);
+      } else {
+        var ph = document.createElement("span");
+        ph.className = "AhIconPh";
+        item.appendChild(ph);
       }
-      var meta = document.createElement("div");
-      var name = document.createElement("div");
-      name.className = "AhItem-name " + (row.quality_class || "q1");
+      var meta = document.createElement("span");
+      meta.className = "AhItemMeta";
+      var name = document.createElement("span");
+      name.className = "AhItemName " + (row.quality_class || "q1");
       name.textContent = row.name || "Item #" + row.item_id;
       meta.appendChild(name);
-      var idLine = document.createElement("div");
-      idLine.className = "AhItem-id";
-      idLine.textContent = "#" + row.item_id + (row.on_ah ? "" : " · not on AH");
-      meta.appendChild(idLine);
-      itemTd.appendChild(meta);
-      tr.appendChild(itemTd);
+      var sub = document.createElement("span");
+      sub.className = "AhItemSub";
+      var bits = [];
+      if (row.item_subclass) bits.push(row.item_subclass);
+      else if (row.item_class) bits.push(row.item_class);
+      bits.push("#" + row.item_id);
+      if (!row.on_ah) bits.push("not listed");
+      sub.textContent = bits.join(" · ");
+      meta.appendChild(sub);
+      item.appendChild(meta);
+      btn.appendChild(item);
 
-      ["quantity", "auctions"].forEach(function (key) {
-        var td = document.createElement("td");
-        td.textContent = row.on_ah ? String(row[key] || 0) : "—";
-        tr.appendChild(td);
+      var lvl = document.createElement("span");
+      lvl.className = "AhCol AhCol--lvl";
+      lvl.textContent = row.level ? String(row.level) : "—";
+      btn.appendChild(lvl);
+
+      var qty = document.createElement("span");
+      qty.className = "AhCol AhCol--qty";
+      qty.textContent = row.on_ah ? String(row.quantity || 0) : "—";
+      btn.appendChild(qty);
+
+      var time = document.createElement("span");
+      time.className = "AhCol AhCol--time";
+      time.textContent = row.time_left_label || "—";
+      btn.appendChild(time);
+
+      var unit = document.createElement("span");
+      unit.className = "AhCol AhCol--unit";
+      unit.innerHTML = moneyHtml(row.min_unit_parts);
+      btn.appendChild(unit);
+
+      var buy = document.createElement("span");
+      buy.className = "AhCol AhCol--buy";
+      buy.innerHTML = moneyHtml(row.min_buyout_parts);
+      btn.appendChild(buy);
+
+      btn.addEventListener("click", function () {
+        selectRow(row.item_id);
       });
-
-      var buy = document.createElement("td");
-      buy.className = "AhMoney";
-      buy.textContent = row.min_buyout_text || "—";
-      tr.appendChild(buy);
-
-      var unit = document.createElement("td");
-      unit.className = "AhMoney";
-      unit.textContent = row.min_unit_text || "—";
-      tr.appendChild(unit);
-
-      body.appendChild(tr);
+      listEl.appendChild(btn);
+      if (idx === 0 && selectedId == null) {
+        selectedId = row.item_id;
+      }
     });
+    if (selectedId != null) selectRow(selectedId);
+  }
+
+  function selectRow(itemId) {
+    selectedId = itemId;
+    if (!listEl) return;
+    listEl.querySelectorAll(".AhRow").forEach(function (row) {
+      row.classList.toggle("is-selected", row.getAttribute("data-id") === String(itemId));
+    });
+    var found = null;
+    for (var i = 0; i < lastResults.length; i++) {
+      if (lastResults[i].item_id === itemId) {
+        found = lastResults[i];
+        break;
+      }
+    }
+    if (!found || !detail) {
+      if (detail) detail.hidden = true;
+      return;
+    }
+    detail.hidden = false;
+    if (detailIcon) {
+      if (found.icon_url) {
+        detailIcon.hidden = false;
+        detailIcon.src = found.icon_url;
+      } else {
+        detailIcon.hidden = true;
+      }
+    }
+    if (detailName) {
+      detailName.className = "AhDetail-name " + (found.quality_class || "q1");
+      detailName.textContent = found.name || "Item #" + found.item_id;
+    }
+    if (detailSub) {
+      var bits = [];
+      if (found.quality) bits.push(found.quality.charAt(0) + found.quality.slice(1).toLowerCase());
+      if (found.item_class) bits.push(found.item_class);
+      if (found.item_subclass) bits.push(found.item_subclass);
+      if (found.level) bits.push("Item Level " + found.level);
+      if (found.required_level) bits.push("Requires " + found.required_level);
+      detailSub.textContent = bits.join(" · ");
+    }
+    if (detailStats) {
+      detailStats.innerHTML =
+        '<div><span>Listings</span><strong>' +
+        (found.auctions || 0) +
+        '</strong></div><div><span>Total qty</span><strong>' +
+        (found.quantity || 0) +
+        '</strong></div><div><span>Soonest</span><strong>' +
+        (found.time_left_label || "—") +
+        '</strong></div><div><span>Min unit</span>' +
+        moneyHtml(found.min_unit_parts) +
+        "</div>";
+    }
+    if (detailSamples) {
+      detailSamples.innerHTML = "";
+      var samples = found.samples || [];
+      if (!samples.length) {
+        detailSamples.innerHTML = '<p class="AhDetail-none">No listing breakdown for this item.</p>';
+      } else {
+        samples.forEach(function (s) {
+          var row = document.createElement("div");
+          row.className = "AhSample";
+          row.innerHTML =
+            '<span class="AhSample-qty">×' +
+            (s.quantity || 1) +
+            '</span><span class="AhSample-time">' +
+            (s.time_left_label || "—") +
+            '</span><span class="AhSample-money">' +
+            moneyHtml(s.buyout_parts || s.unit_parts) +
+            "</span>";
+          detailSamples.appendChild(row);
+        });
+      }
+    }
   }
 
   function runSearch() {
@@ -216,12 +471,12 @@
     searchAbort = new AbortController();
     var mode = currentMode();
     if (mode === "auctions" && (!realmEl || !realmEl.value)) {
-      setStatus("Pick a connected realm first.");
-      renderRows([]);
+      setStatus("Select a connected realm first.");
+      showEmpty("Choose a realm", "The auction book opens after you pick a connected realm.");
       return;
     }
     if (submitBtn) submitBtn.disabled = true;
-    setStatus("Loading auction data…");
+    setStatus("Scanning auction snapshots…");
 
     var url =
       apiSearch +
@@ -232,12 +487,12 @@
       "&mode=" +
       encodeURIComponent(mode) +
       "&q=" +
-      encodeURIComponent(qEl ? qEl.value.trim() : "");
+      encodeURIComponent(qEl ? qEl.value.trim() : "") +
+      "&quality=" +
+      encodeURIComponent(qualityEl ? qualityEl.value : "");
     if (mode === "auctions") {
       url += "&cr=" + encodeURIComponent(realmEl.value);
-      if (houseEl && houseEl.value) {
-        url += "&house=" + encodeURIComponent(houseEl.value);
-      }
+      if (houseEl && houseEl.value) url += "&house=" + encodeURIComponent(houseEl.value);
     }
 
     fetch(url, { signal: searchAbort.signal, headers: { Accept: "application/json" } })
@@ -246,23 +501,40 @@
       })
       .then(function (data) {
         var results = (data && data.results) || [];
+        selectedId = null;
         renderRows(results);
+        if (metaEl) {
+          if (data && (data.total_auctions || data.unique_items)) {
+            metaEl.hidden = false;
+            metaEl.textContent =
+              Number(data.total_auctions || 0).toLocaleString() +
+              " auctions · " +
+              Number(data.unique_items || 0).toLocaleString() +
+              " items";
+          } else {
+            metaEl.hidden = true;
+          }
+        }
         if (data && data.notice) {
           setStatus(data.notice);
+          if (!results.length) {
+            showEmpty(data.available ? "Empty auction book" : "No snapshot", data.notice);
+          }
         } else if (!results.length) {
           setStatus("No matching auctions.");
         } else {
-          var bits = [];
-          if (data.total_auctions) bits.push(data.total_auctions.toLocaleString() + " auctions");
-          if (data.unique_items) bits.push(data.unique_items.toLocaleString() + " items");
-          bits.push(results.length + " shown");
-          setStatus(bits.join(" · "));
+          setStatus(
+            results.length +
+              " result" +
+              (results.length === 1 ? "" : "s") +
+              (qEl && qEl.value.trim() ? " for “" + qEl.value.trim() + "”" : " on browse")
+          );
         }
       })
       .catch(function (err) {
         if (err && err.name === "AbortError") return;
         setStatus("Search failed.");
-        renderRows([]);
+        showEmpty("Search failed", "The auction snapshot could not be loaded.");
       })
       .finally(function () {
         if (submitBtn) submitBtn.disabled = false;
@@ -275,33 +547,38 @@
       runSearch();
     });
   }
+  if (resetBtn) {
+    resetBtn.addEventListener("click", function () {
+      if (qEl) qEl.value = "";
+      if (qualityEl) qualityEl.value = "";
+      selectedId = null;
+      runSearch();
+    });
+  }
   if (gameEl) {
     gameEl.addEventListener("change", function () {
-      syncModeUi();
+      if (modeInput) modeInput.value = "auctions";
       loadRealms();
     });
   }
-  if (regionEl) {
-    regionEl.addEventListener("change", loadRealms);
-  }
+  if (regionEl) regionEl.addEventListener("change", loadRealms);
   if (realmEl) {
     realmEl.addEventListener("change", function () {
-      loadHouses();
-      if (realmEl.value) runSearch();
+      loadHouses().then(function () {
+        if (realmEl.value) runSearch();
+      });
     });
   }
-  if (houseEl) {
-    houseEl.addEventListener("change", runSearch);
-  }
+  if (houseEl) houseEl.addEventListener("change", runSearch);
+  if (qualityEl) qualityEl.addEventListener("change", runSearch);
   if (qEl) {
     qEl.addEventListener("input", function () {
       if (searchTimer) clearTimeout(searchTimer);
       searchTimer = setTimeout(function () {
         if (!realmEl.value && currentMode() !== "commodities") return;
-        if (qEl.value.trim().length === 0 || qEl.value.trim().length >= 2 || /^\d+$/.test(qEl.value.trim())) {
-          runSearch();
-        }
-      }, 350);
+        var v = qEl.value.trim();
+        if (v.length === 0 || v.length >= 2 || /^\d+$/.test(v)) runSearch();
+      }, 320);
     });
   }
   root.querySelectorAll(".AhMode-btn").forEach(function (btn) {
@@ -312,8 +589,24 @@
       runSearch();
     });
   });
+  if (commoditiesTab) {
+    commoditiesTab.addEventListener("click", function () {
+      if (!modeInput || commoditiesTab.hidden) return;
+      modeInput.value = "commodities";
+      syncModeUi();
+      runSearch();
+    });
+  }
+  var browseTab = document.getElementById("ba-ah-tab-browse");
+  if (browseTab) {
+    browseTab.addEventListener("click", function () {
+      if (!modeInput) return;
+      modeInput.value = "auctions";
+      syncModeUi();
+      if (realmEl && realmEl.value) runSearch();
+    });
+  }
 
-  // Home game tabs on AH page → change game select
   document.querySelectorAll(".ha-nav-link[data-game], .ha-dock a[data-game]").forEach(function (a) {
     a.addEventListener("click", function (ev) {
       var g = a.getAttribute("data-game");
@@ -321,20 +614,14 @@
       var opt = Array.prototype.find.call(gameEl.options, function (o) {
         return o.value === g;
       });
-      if (!opt) return; // Forever etc.
+      if (!opt) return;
       ev.preventDefault();
       gameEl.value = g;
-      document.querySelectorAll(".ha-nav-link, .ha-dock a[data-game]").forEach(function (x) {
-        var on = x.getAttribute("data-game") === g;
-        x.classList.toggle("is-on", on);
-        if (x.hasAttribute("aria-selected")) x.setAttribute("aria-selected", on ? "true" : "false");
-      });
-      document.body.setAttribute("data-active-game", g);
-      syncModeUi();
+      if (modeInput) modeInput.value = "auctions";
       loadRealms();
     });
   });
 
-  syncModeUi();
+  applyClientSkin();
   loadRealms();
 })();

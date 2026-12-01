@@ -15,78 +15,156 @@ $ahGames = array_filter(
 if (!isset($ahGames[$defaultGame])) {
     $defaultGame = 'retail';
 }
+$client = AuctionService::clientProfile($defaultGame);
+$clientJson = json_encode(
+    array_map(
+        static fn (string $id): array => AuctionService::clientProfile($id),
+        array_keys($ahGames)
+    ),
+    JSON_UNESCAPED_UNICODE
+);
 ?>
-<section class="AhPage" id="ba-ah"
+<section
+  class="AhPage AhPage--<?= ba_e((string) $client['skin']) ?>"
+  id="ba-ah"
+  data-game="<?= ba_e($defaultGame) ?>"
   data-api-realms="<?= ba_e(ba_url('/api/ah/realms')) ?>"
   data-api-houses="<?= ba_e(ba_url('/api/ah/houses')) ?>"
   data-api-search="<?= ba_e(ba_url('/api/ah/search')) ?>"
-  data-supports-commodities="<?= ArmoryGames::hasCommodities($defaultGame) ? '1' : '0' ?>"
+  data-clients="<?= ba_e((string) $clientJson) ?>"
 >
-  <header class="AhHero">
-    <p class="AhHero-kicker">Hidden Armory</p>
-    <h1 class="AhHero-title">Auction House</h1>
-    <p class="AhHero-lead">Live Blizzard AH snapshots — pick a game, realm, then search by item name or ID.</p>
-  </header>
-
-  <form class="AhFilters" id="ba-ah-form" autocomplete="off" data-no-loader="1">
-    <label class="AhField">
-      <span>Game</span>
-      <select name="game" id="ba-ah-game">
-        <?php foreach ($ahGames as $id => $meta): ?>
-          <option value="<?= ba_e($id) ?>" <?= $defaultGame === $id ? 'selected' : '' ?>><?= ba_e((string) $meta['label']) ?></option>
-        <?php endforeach; ?>
-      </select>
-    </label>
-    <label class="AhField">
-      <span>Region</span>
-      <select name="region" id="ba-ah-region">
-        <?php foreach (['eu' => 'EU', 'us' => 'US', 'kr' => 'KR', 'tw' => 'TW'] as $val => $label): ?>
-          <option value="<?= ba_e($val) ?>" <?= $defaultRegion === $val ? 'selected' : '' ?>><?= ba_e($label) ?></option>
-        <?php endforeach; ?>
-      </select>
-    </label>
-    <label class="AhField AhField--grow">
-      <span>Connected realm</span>
-      <select name="cr" id="ba-ah-realm" disabled>
-        <option value="">Loading realms…</option>
-      </select>
-    </label>
-    <label class="AhField" id="ba-ah-house-wrap" hidden>
-      <span>House</span>
-      <select name="house" id="ba-ah-house">
-        <option value="">—</option>
-      </select>
-    </label>
-    <label class="AhField AhField--grow">
-      <span>Item</span>
-      <input type="search" name="q" id="ba-ah-q" placeholder="Name or item ID" enterkeyhint="search">
-    </label>
-    <div class="AhField AhField--mode" id="ba-ah-mode-wrap" <?= ArmoryGames::hasCommodities($defaultGame) ? '' : 'hidden' ?>>
-      <span>Source</span>
-      <div class="AhMode" role="group" aria-label="Auction source">
-        <button type="button" class="AhMode-btn is-on" data-mode="auctions">Realm AH</button>
-        <button type="button" class="AhMode-btn" data-mode="commodities">Commodities</button>
-      </div>
-      <input type="hidden" name="mode" id="ba-ah-mode" value="auctions">
+  <div class="AhFrame" id="ba-ah-frame">
+    <div class="AhFrame-titlebar">
+      <span class="AhFrame-orb" aria-hidden="true"></span>
+      <h1 class="AhFrame-title" id="ba-ah-title"><?= ba_e((string) $client['title']) ?></h1>
+      <p class="AhFrame-sub" id="ba-ah-sub"><?= ba_e((string) $client['subtitle']) ?></p>
     </div>
-    <button type="submit" class="AhSubmit" id="ba-ah-submit">Search</button>
-  </form>
 
-  <p class="AhStatus" id="ba-ah-status" role="status" aria-live="polite">Pick a realm to load auctions.</p>
+    <div class="AhFrame-tabs" role="tablist" aria-label="Auction panels">
+      <button type="button" class="AhTab is-on" role="tab" aria-selected="true" data-panel="browse" id="ba-ah-tab-browse">Browse</button>
+      <button type="button" class="AhTab" role="tab" aria-selected="false" data-panel="auctions" id="ba-ah-tab-auctions" hidden>Commodities</button>
+      <span class="AhFrame-tabsFill" aria-hidden="true"></span>
+      <label class="AhMiniField AhMiniField--region">
+        <span>Region</span>
+        <select id="ba-ah-region" name="region" aria-label="Region">
+          <?php foreach (['eu' => 'EU', 'us' => 'US', 'kr' => 'KR', 'tw' => 'TW'] as $val => $label): ?>
+            <option value="<?= ba_e($val) ?>" <?= $defaultRegion === $val ? 'selected' : '' ?>><?= ba_e($label) ?></option>
+          <?php endforeach; ?>
+        </select>
+      </label>
+      <label class="AhMiniField AhMiniField--game">
+        <span>Client</span>
+        <select id="ba-ah-game" name="game" aria-label="Game client">
+          <?php foreach ($ahGames as $id => $meta): ?>
+            <option value="<?= ba_e($id) ?>" <?= $defaultGame === $id ? 'selected' : '' ?>><?= ba_e((string) $meta['label']) ?></option>
+          <?php endforeach; ?>
+        </select>
+      </label>
+    </div>
 
-  <div class="AhTableWrap">
-    <table class="AhTable" id="ba-ah-table" hidden>
-      <thead>
-        <tr>
-          <th scope="col">Item</th>
-          <th scope="col">Qty</th>
-          <th scope="col">Listings</th>
-          <th scope="col">Min buyout</th>
-          <th scope="col">Min / unit</th>
-        </tr>
-      </thead>
-      <tbody id="ba-ah-body"></tbody>
-    </table>
+    <div class="AhFaction" id="ba-ah-faction" hidden role="tablist" aria-label="Auction house">
+      <!-- filled by ah.js for Era / Anniversary -->
+    </div>
+
+    <form class="AhBody" id="ba-ah-form" autocomplete="off" data-no-loader="1">
+      <aside class="AhSidebar">
+        <div class="AhPanel">
+          <h2 class="AhPanel-title">Filters</h2>
+
+          <label class="AhField" id="ba-ah-realm-wrap">
+            <span id="ba-ah-realm-label">Realm</span>
+            <select name="cr" id="ba-ah-realm" disabled>
+              <option value="">Loading realms…</option>
+            </select>
+          </label>
+
+          <label class="AhField" id="ba-ah-house-wrap" hidden>
+            <span>House</span>
+            <select name="house" id="ba-ah-house">
+              <option value="">—</option>
+            </select>
+          </label>
+
+          <label class="AhField">
+            <span>Name / item ID</span>
+            <input type="search" name="q" id="ba-ah-q" placeholder="Search…" enterkeyhint="search">
+          </label>
+
+          <label class="AhField">
+            <span>Rarity</span>
+            <select name="quality" id="ba-ah-quality">
+              <option value="">Any</option>
+              <option value="POOR">Poor</option>
+              <option value="COMMON">Common</option>
+              <option value="UNCOMMON">Uncommon</option>
+              <option value="RARE">Rare</option>
+              <option value="EPIC">Epic</option>
+              <option value="LEGENDARY">Legendary</option>
+            </select>
+          </label>
+
+          <div class="AhField" id="ba-ah-mode-wrap" <?= !empty($client['has_commodities']) ? '' : 'hidden' ?>>
+            <span>Catalog</span>
+            <div class="AhMode" role="group" aria-label="Auction catalog">
+              <button type="button" class="AhMode-btn is-on" data-mode="auctions">Equipment</button>
+              <button type="button" class="AhMode-btn" data-mode="commodities">Commodities</button>
+            </div>
+            <input type="hidden" name="mode" id="ba-ah-mode" value="auctions">
+          </div>
+
+          <button type="submit" class="AhSubmit" id="ba-ah-submit">Search</button>
+          <button type="button" class="AhGhost" id="ba-ah-reset">Reset</button>
+        </div>
+
+        <div class="AhPanel AhPanel--hint">
+          <p class="AhHint" id="ba-ah-client-hint">
+            <?= !empty($client['has_faction_houses'])
+              ? 'Classic-style faction houses. Alliance, Horde, and Blackwater each have their own book.'
+              : (!empty($client['has_commodities'])
+                ? 'Retail splits gear auctions per connected realm from region-wide commodities.'
+                : 'MoP Classic uses one shared auction house per connected realm.') ?>
+          </p>
+        </div>
+      </aside>
+
+      <div class="AhMain">
+        <div class="AhStatusBar">
+          <p class="AhStatus" id="ba-ah-status" role="status" aria-live="polite">Select a realm to open the auction book.</p>
+          <div class="AhStatusMeta" id="ba-ah-meta" hidden></div>
+        </div>
+
+        <div class="AhBrowse" id="ba-ah-browse">
+          <div class="AhListHead" aria-hidden="true">
+            <span class="AhCol AhCol--item">Item</span>
+            <span class="AhCol AhCol--lvl">ilvl</span>
+            <span class="AhCol AhCol--qty">Qty</span>
+            <span class="AhCol AhCol--time">Time</span>
+            <span class="AhCol AhCol--unit">Unit</span>
+            <span class="AhCol AhCol--buy">Buyout</span>
+          </div>
+          <div class="AhList" id="ba-ah-list" role="listbox" aria-label="Auction results"></div>
+          <div class="AhEmpty" id="ba-ah-empty">
+            <div class="AhEmpty-frame">
+              <strong id="ba-ah-empty-title">No auctions loaded</strong>
+              <p id="ba-ah-empty-body">Choose a realm on the left, then search or browse the current snapshot.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="AhDetail" id="ba-ah-detail" hidden>
+          <div class="AhDetail-head">
+            <img class="AhDetail-icon" id="ba-ah-detail-icon" alt="" width="56" height="56" hidden>
+            <div>
+              <h3 class="AhDetail-name q1" id="ba-ah-detail-name">Item</h3>
+              <p class="AhDetail-sub" id="ba-ah-detail-sub"></p>
+            </div>
+          </div>
+          <div class="AhDetail-stats" id="ba-ah-detail-stats"></div>
+          <h4 class="AhDetail-section">Cheapest listings</h4>
+          <div class="AhDetail-samples" id="ba-ah-detail-samples"></div>
+        </div>
+      </div>
+    </form>
   </div>
 </section>
 <script src="<?= ba_e(ba_asset('ah.js')) ?>" defer></script>
