@@ -135,6 +135,7 @@ $tabs = [
     'pvp' => 'PvP',
     'reputation' => 'Reputation',
 ];
+// Keep labels short on narrow screens via CSS; ids stay stable for armory.js.
 
 $overview = $c['stats_overview'] ?? [];
 if ($overview === [] && !empty($c['stats'])) {

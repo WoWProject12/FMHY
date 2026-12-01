@@ -1351,52 +1351,18 @@ body.is-leaving .footer {
     0 0 0 1px rgba(120, 80, 10, 0.25);
   z-index: 1;
 }
-.ArmoryTabs--retail {
-  border-color: rgba(90, 150, 210, 0.42);
-  background:
-    linear-gradient(180deg, rgba(90, 140, 200, 0.18), transparent 60%),
-    rgba(8, 10, 16, 0.78);
-}
-.ArmoryTabs--retail button.is-active,
-.ArmoryTabs--retail button.active {
-  background: linear-gradient(180deg, #e8f1ff, #9ec0ea 60%, #6f9fd6);
-  color: #102038;
-  border-color: rgba(140, 180, 230, 0.7);
-}
-.ArmoryTabs--mop {
-  border-color: rgba(140, 190, 90, 0.42);
-  background:
-    linear-gradient(180deg, rgba(120, 170, 80, 0.16), transparent 60%),
-    rgba(8, 12, 6, 0.78);
-}
-.ArmoryTabs--mop button.is-active,
-.ArmoryTabs--mop button.active {
-  background: linear-gradient(180deg, #f0f8c8, #b5d46a 60%, #8fb440);
-  color: #1a2410;
-  border-color: rgba(170, 210, 100, 0.7);
-}
-.ArmoryTabs--classic {
-  border-color: rgba(210, 170, 90, 0.48);
-  background:
-    linear-gradient(180deg, rgba(230, 192, 116, 0.14), transparent 60%),
-    rgba(12, 8, 4, 0.78);
-}
+.ArmoryTabs--retail,
+.ArmoryTabs--mop,
+.ArmoryTabs--classic,
 .ArmoryTabs--forever {
-  border-color: rgba(248, 183, 0, 0.38);
+  border-color: #8a6a32;
 }
-.CharacterHeader--client-retail .CharacterHeader-clientPill {
-  border-color: rgba(90, 150, 210, 0.45);
-  background: rgba(70, 120, 180, 0.18);
-  color: #cfe0ff !important;
-}
-.CharacterHeader--client-mop .CharacterHeader-clientPill {
-  border-color: rgba(140, 190, 90, 0.45);
-  background: rgba(120, 170, 80, 0.16);
-  color: #d8ef9a !important;
-}
+.CharacterHeader--client-retail .CharacterHeader-clientPill,
+.CharacterHeader--client-mop .CharacterHeader-clientPill,
 .CharacterHeader--client-classic .CharacterHeader-clientPill {
-  border-color: rgba(210, 170, 90, 0.45);
-  background: rgba(230, 192, 116, 0.14);
+  border-color: rgba(212, 176, 90, 0.45);
+  background: rgba(248, 183, 0, 0.1);
+  color: #ffe9a8 !important;
 }
 
 /* —— CharacterProfile paperdoll —— */
@@ -1549,20 +1515,7 @@ body.is-leaving .footer {
   cursor: grab;
 }
 
-/* Protect armory chrome from vendored Blizzard CSS side-effects */
-.page-character .CharacterHeader-links {
-  display: flex !important;
-  flex-direction: row !important;
-  flex-wrap: nowrap !important;
-  gap: 1.1rem;
-  overflow-x: auto;
-  border-bottom: 1px solid #1c1c1c;
-}
-.page-character .CharacterHeader-links button,
-.page-character .CharacterHeader-links .List-item {
-  display: inline-block !important;
-  white-space: nowrap;
-}
+/* Tab chrome lives in armory-overrides.css (beats Forever underline styles). */
 .CharacterProfile-model.is-ready:active { cursor: grabbing; }
 .CharacterProfile-model canvas {
   width: 100% !important;
@@ -2093,6 +2046,56 @@ body.is-leaving .footer {
   width: min(1180px, 100%);
   margin: 0 auto;
   padding: 1rem 0.85rem 3.5rem;
+}
+@media (max-width: 720px) {
+  .wrap--ah {
+    padding: 0.55rem 0.45rem calc(4.75rem + env(safe-area-inset-bottom));
+  }
+  .AhPage { padding: 0.25rem 0 0.5rem; }
+  .AhFrame {
+    border-width: 2px;
+    border-radius: 0.15rem;
+  }
+  .AhFrame-title {
+    font-size: 1.25rem;
+  }
+  .AhFrame-sub {
+    font-size: 0.74rem;
+  }
+  .AhFrame-tabs {
+    padding: 0.45rem 0.45rem 0;
+    gap: 0.15rem;
+  }
+  .AhTab {
+    flex: 1 1 auto;
+    text-align: center;
+    padding: 0.65rem 0.55rem 0.55rem;
+    font-size: 0.7rem;
+  }
+  .AhMiniField {
+    width: 100%;
+    margin: 0 0 0.45rem;
+  }
+  .AhBody { min-height: 0; }
+  .AhSidebar {
+    padding: 0.65rem;
+  }
+  .AhMain {
+    min-height: 22rem;
+  }
+  .ha-dock {
+    width: calc(100vw - 0.75rem);
+    justify-content: flex-start;
+    padding: 0.3rem;
+    gap: 0.15rem;
+  }
+  .ha-dock-mode {
+    flex: 0 0 auto;
+  }
+  .ha-dock a[data-game] {
+    padding: 0.5rem 0.55rem;
+    font-size: 0.68rem;
+  }
 }
 .site-header--ah {
   position: sticky;
@@ -2685,9 +2688,16 @@ body.is-leaving .footer {
   .AhBody { grid-template-columns: 1fr; }
   .AhSidebar {
     border-right: 0;
-    border-bottom: 1px solid var(--ah-border-soft);
+    border-bottom: 2px solid #6a522c;
   }
   .AhDetail-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .AhPanel {
+    border-radius: 0.15rem;
+  }
+  .AhSubmit,
+  .AhGhost {
+    min-height: 2.75rem;
+  }
 }
 @media (max-width: 720px) {
   .AhListHead { display: none; }

@@ -21,43 +21,80 @@ body.page-character .wow-panel {
   width: 100%;
 }
 
-.page-character .CharacterHeader-links {
+/* In-game armory section tabs (must beat vendored Forever underline chrome) */
+.page-character .CharacterHeader-links,
+.page-character .ArmoryTabs {
   display: flex !important;
   flex-direction: row !important;
   flex-wrap: nowrap !important;
-  align-items: flex-end;
-  gap: 1.1rem;
-  overflow-x: auto;
+  align-items: stretch !important;
+  gap: 0.2rem !important;
+  overflow-x: auto !important;
+  -webkit-overflow-scrolling: touch;
   margin: 0.85rem 0 0 !important;
-  padding: 0;
-  border-bottom: 1px solid #1c1c1c;
-  font-size: 0.78rem !important;
-  line-height: 1.2 !important;
-  color: #f8b700;
+  padding: 0.35rem 0.35rem 0 !important;
+  border: 2px solid #8a6a32 !important;
+  border-bottom: 0 !important;
+  border-radius: 0.35rem 0.35rem 0 0 !important;
+  background:
+    linear-gradient(180deg, rgba(255, 220, 140, 0.08), transparent 55%),
+    linear-gradient(180deg, #3a2c1d, #1a140e) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 230, 160, 0.12),
+    0 0 0 1px rgba(212, 176, 90, 0.18) !important;
+  font-size: 0.72rem !important;
+  line-height: 1.1 !important;
+  color: #f3e6c8 !important;
+  scrollbar-width: thin;
 }
 
 .page-character .CharacterHeader-links > *,
 .page-character .CharacterHeader-links button,
-.page-character .CharacterHeader-links .List-item {
-  display: inline-block !important;
+.page-character .CharacterHeader-links .List-item,
+.page-character .ArmoryTabs button {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
   vertical-align: bottom;
-  white-space: nowrap;
+  white-space: nowrap !important;
   height: auto !important;
-  padding: 0.55rem 0 0.7rem !important;
-  background: none;
-  border: 0;
-  border-bottom: 3px solid transparent;
-  color: #f8b700;
-  font: inherit;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  min-height: 2.55rem !important;
+  padding: 0.65rem 0.95rem !important;
+  margin: 0 !important;
+  background:
+    linear-gradient(180deg, #3a2d20, #241a12) !important;
+  border: 1px solid #7a5f30 !important;
+  border-bottom: 0 !important;
+  border-radius: 0.3rem 0.3rem 0 0 !important;
+  color: rgba(243, 230, 200, 0.72) !important;
+  font: inherit !important;
+  font-weight: 800 !important;
+  font-size: 0.72rem !important;
+  letter-spacing: 0.07em !important;
+  text-transform: uppercase !important;
   cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 230, 160, 0.08) !important;
+  flex: 0 0 auto !important;
+}
+
+.page-character .CharacterHeader-links button:hover,
+.page-character .CharacterHeader-links .List-item:hover,
+.page-character .ArmoryTabs button:hover {
+  color: #ffe9a8 !important;
+  background: linear-gradient(180deg, #463625, #2a1f15) !important;
+  border-color: #c9a14a !important;
 }
 
 .page-character .CharacterHeader-links button.is-active,
-.page-character .CharacterHeader-links .List-item.is-active {
-  border-bottom-color: #f8b700;
+.page-character .CharacterHeader-links .List-item.is-active,
+.page-character .ArmoryTabs button.is-active,
+.page-character .ArmoryTabs button.active {
+  color: #1a1208 !important;
+  background: linear-gradient(180deg, #ffe9a8 0%, #f0c24a 55%, #d4a017 100%) !important;
+  border-color: #d4b05a !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    0 0 0 1px rgba(120, 80, 10, 0.25) !important;
 }
 
 .page-character .CharacterProfile-itemIcon,
@@ -378,8 +415,15 @@ body.page-character .wow-panel {
     grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
     gap: 1.5rem 1rem !important;
   }
-  .page-character .CharacterHeader-links {
-    font-size: 0.85rem !important;
+  .page-character .CharacterHeader-links,
+  .page-character .ArmoryTabs {
+    font-size: 0.8rem !important;
+  }
+  .page-character .CharacterHeader-links button,
+  .page-character .ArmoryTabs button {
+    font-size: 0.78rem !important;
+    min-height: 2.7rem !important;
+    padding: 0.7rem 1.15rem !important;
   }
 }
 .page-character .CharacterStat-grid--overview > .Grid-1of4 {
@@ -539,9 +583,9 @@ body.page-character .wow-panel {
   background: rgba(0, 0, 0, 0.72) !important;
 }
 
-/* Animated race/class backdrop behind the paperdoll */
+/* Official-style race/class armory backdrop (clear art, light vignette only) */
 .page-character .CharacterProfile {
-  background-color: #0a0908 !important;
+  background-color: #000 !important;
   background-image: none !important;
   isolation: isolate;
 }
@@ -553,66 +597,33 @@ body.page-character .wow-panel {
   display: block !important;
   overflow: hidden !important;
   pointer-events: none !important;
-  background: #050403 !important;
+  background: #000 !important;
 }
 .page-character .CharacterProfile-bgArt {
   position: absolute;
-  inset: -8%;
-  background-image:
-    var(--armory-bg),
-    radial-gradient(ellipse 80% 60% at 50% 35%, rgba(80, 60, 30, 0.35), #050403 72%);
-  background-size: cover, cover;
-  background-position: center 32%, center;
+  inset: 0;
+  background-image: var(--armory-bg);
+  background-size: cover;
+  background-position: center 28%;
   background-repeat: no-repeat;
   transform-origin: 50% 40%;
-  animation: baBgDrift 28s ease-in-out infinite alternate;
+  animation: baBgDrift 36s ease-in-out infinite alternate;
   will-change: transform;
-  filter: brightness(0.92) saturate(1.08) contrast(1.06);
+  filter: none;
 }
 .page-character .CharacterProfile-bgShade {
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(180deg, rgba(0, 0, 0, 0.16) 0%, rgba(0, 0, 0, 0.28) 48%, rgba(0, 0, 0, 0.72) 100%),
-    radial-gradient(ellipse 70% 55% at 50% 28%, rgba(255, 196, 110, 0.14), transparent 68%);
-  animation: baBgShade 11s ease-in-out infinite alternate;
+    linear-gradient(180deg, rgba(0, 0, 0, 0.08) 0%, rgba(0, 0, 0, 0.12) 45%, rgba(0, 0, 0, 0.55) 100%),
+    radial-gradient(ellipse 65% 55% at 50% 30%, transparent 40%, rgba(0, 0, 0, 0.35) 100%);
+  animation: none;
 }
 .page-character .CharacterProfile-bgFog {
-  position: absolute;
-  inset: -10%;
-  pointer-events: none;
-  filter: blur(18px);
-  opacity: 0.55;
-}
-.page-character .CharacterProfile-bgFog--a {
-  background:
-    radial-gradient(ellipse 42% 28% at 28% 72%, rgba(230, 210, 170, 0.16), transparent 70%),
-    radial-gradient(ellipse 36% 24% at 78% 36%, rgba(255, 200, 120, 0.1), transparent 70%);
-  animation: baBgFogA 18s ease-in-out infinite alternate;
-}
-.page-character .CharacterProfile-bgFog--b {
-  background:
-    radial-gradient(ellipse 48% 30% at 62% 78%, rgba(180, 140, 80, 0.12), transparent 72%),
-    radial-gradient(ellipse 30% 22% at 18% 30%, rgba(255, 220, 150, 0.08), transparent 70%);
-  animation: baBgFogB 22s ease-in-out infinite alternate;
+  display: none !important;
 }
 .page-character .CharacterProfile-bgEmbers {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-}
-.page-character .CharacterProfile-bgEmbers span {
-  position: absolute;
-  bottom: -4%;
-  left: calc(8% + (var(--i) * 7.2%));
-  width: 3px;
-  height: 3px;
-  border-radius: 50%;
-  background: #ffd27a;
-  box-shadow: 0 0 6px rgba(255, 200, 100, 0.75);
-  opacity: 0;
-  animation: baBgEmber calc(7s + var(--i) * 0.55s) linear infinite;
-  animation-delay: calc(var(--i) * -0.7s);
+  display: none !important;
 }
 @keyframes baBgDrift {
   from { transform: scale(1.04) translate3d(-1.2%, 0.6%, 0); }
@@ -652,15 +663,21 @@ body.page-character .wow-panel {
   }
 }
 .page-character .CharacterProfileApp > .Pane-bg {
-  opacity: 0.4 !important;
-  filter: blur(5px) !important;
+  opacity: 0.55 !important;
+  filter: none !important;
   background-image: var(--armory-bg) !important;
   background-repeat: no-repeat !important;
+  background-size: cover !important;
+  background-position: center top !important;
 }
 .page-character .CharacterProfileApp--backgroundLoaded > .Pane-bg {
-  /* Keep a soft page backdrop (Forever fades it fully; we keep a hint for tabs) */
-  opacity: 0.28 !important;
-  filter: blur(6px) !important;
+  /* Keep race art visible behind header + tabs like official armory */
+  opacity: 0.42 !important;
+  filter: none !important;
+}
+.page-character .CharacterProfileApp > .Pane-overlay {
+  background:
+    linear-gradient(180deg, rgba(0, 0, 0, 0.35) 0%, rgba(0, 0, 0, 0.55) 35%, rgba(0, 0, 0, 0.82) 100%) !important;
 }
 
 /* Collections — Forever Pet Journal / Mounts (match official mediacards) */
@@ -918,6 +935,42 @@ html:not(.touch) .page-character .Pet--hover:hover .Pet-render {
   gap: 0.35rem;
   padding: 1rem 1rem 0;
   font-family: "Open Sans", Arial, Helvetica, sans-serif;
+  position: relative;
+  z-index: 2;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0.12) 70%, transparent);
+}
+@media (max-width: 720px) {
+  .page-character .CharacterHeader {
+    padding: 0.75rem 0.7rem 0;
+  }
+  .page-character .CharacterHeader-name {
+    font-size: clamp(1.45rem, 7vw, 2rem) !important;
+  }
+  .page-character .CharacterHeader-details {
+    font-size: 0.82rem;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.55rem;
+  }
+  .page-character .CharacterHeader-links,
+  .page-character .ArmoryTabs {
+    position: sticky;
+    top: 3.25rem;
+    z-index: 30;
+    margin-left: -0.15rem !important;
+    margin-right: -0.15rem !important;
+    padding-left: 0.35rem !important;
+    padding-right: 0.35rem !important;
+  }
+  .page-character .CharacterHeader-links button,
+  .page-character .ArmoryTabs button {
+    min-height: 2.75rem !important;
+    padding: 0.7rem 0.85rem !important;
+    font-size: 0.68rem !important;
+  }
+  .page-character .CharacterProfile {
+    min-height: 72vh !important;
+    height: min(78vh, 640px) !important;
+  }
 }
 .page-character .CharacterHeader-character {
   display: flex;
