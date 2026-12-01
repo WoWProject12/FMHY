@@ -196,7 +196,7 @@ final class CharacterSearch
      */
     private function searchForeverArmory(string $query, string $region, int $limit): array
     {
-        $cacheKey = 'forever_armory_' . md5(mb_strtolower($query, 'UTF-8') . '|' . $region . '|' . $limit);
+        $cacheKey = 'forever_armory_v2_' . md5(mb_strtolower($query, 'UTF-8') . '|' . $region . '|' . $limit);
         $cached = $this->cacheGetJson($cacheKey);
         if (is_array($cached) && isset($cached['rows']) && is_array($cached['rows'])) {
             /** @var list<array<string,mixed>> $rows */
@@ -247,26 +247,67 @@ final class CharacterSearch
         $qFold = self::fold($query);
         $rows = [];
         $seen = [];
+        $html = html_entity_decode($html, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
+        // Map slug → avatar from render CDN URLs next to character links.
+        $avatars = [];
+        if (preg_match_all(
+            '#(?:href="/forever/' . preg_quote($region, '#') . '/armory/character/([a-z0-9\-]+)/?"[^>]*>[\s\S]{0,900}?background-image:\s*url\((["\']?)(https://render\.worldofwarcraft\.com/[^)"\']+-avatar[^)"\']*)\2\)'
+            . '|background-image:\s*url\((["\']?)(https://render\.worldofwarcraft\.com/[^)"\']+-avatar[^)"\']*)\4\)[\s\S]{0,900}?href="/forever/'
+            . preg_quote($region, '#') . '/armory/character/([a-z0-9\-]+))#iu',
+            $html,
+            $avMatches,
+            PREG_SET_ORDER
+        )) {
+            foreach ($avMatches as $am) {
+                $slug = strtolower(trim((string) (($am[1] ?? '') !== '' ? $am[1] : ($am[6] ?? ''))));
+                $thumb = trim((string) (($am[3] ?? '') !== '' ? $am[3] : ($am[5] ?? '')));
+                if ($slug !== '' && $thumb !== '' && !isset($avatars[$slug])) {
+                    $avatars[$slug] = $thumb;
+                }
+            }
+        }
+        // Simpler pass: for each avatar URL, find nearest character slug in a window.
+        if ($avatars === [] && preg_match_all(
+            '#https://render\.worldofwarcraft\.com/forever-[a-z]+/character/\d+/\d+-avatar(?:-sd)?\.jpg#i',
+            $html,
+            $urlMatches,
+            PREG_OFFSET_CAPTURE
+        )) {
+            foreach ($urlMatches[0] as [$thumb, $pos]) {
+                $window = substr($html, max(0, $pos - 700), 1400);
+                if (preg_match(
+                    '#/forever/' . preg_quote($region, '#') . '/armory/character/([a-z0-9\-]+)#i',
+                    $window,
+                    $sm
+                )) {
+                    $slug = strtolower($sm[1]);
+                    if (!isset($avatars[$slug])) {
+                        $avatars[$slug] = $thumb;
+                    }
+                }
+            }
+        }
 
         // Character cards: slug + display name, with optional level/class nearby.
         $pattern = '#href="/forever/'
             . preg_quote($region, '#')
-            . '/armory/character/([a-z0-9\-]+)"[^>]*>'
-            . '[\s\S]{0,1200}?'
+            . '/armory/character/([a-z0-9\-]+)/?"[^>]*>'
+            . '[\s\S]{0,1400}?'
             . 'Character-name[^>]*>([^<]+)'
-            . '(?:[\s\S]{0,400}?Character-level[^>]*>\s*<b>(\d+)</b>\s*([^<]+))?#iu';
+            . '(?:[\s\S]{0,500}?Character-level[^>]*>\s*<b>(\d+)</b>\s*([^<]+))?#iu';
 
         if (preg_match_all($pattern, $html, $matches, PREG_SET_ORDER)) {
             foreach ($matches as $m) {
                 $slug = strtolower(trim((string) ($m[1] ?? '')));
-                $name = trim(html_entity_decode((string) ($m[2] ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+                $name = trim((string) ($m[2] ?? ''));
                 $name = preg_replace('/\s+/u', ' ', $name) ?? $name;
                 if ($slug === '' || $name === '' || isset($seen[$slug])) {
                     continue;
                 }
                 $seen[$slug] = true;
                 $level = isset($m[3]) && $m[3] !== '' ? (int) $m[3] : null;
-                $class = isset($m[4]) ? trim(html_entity_decode((string) $m[4], ENT_QUOTES | ENT_HTML5, 'UTF-8')) : '';
+                $class = isset($m[4]) ? trim((string) $m[4]) : '';
                 $class = preg_replace('/\s+/u', ' ', $class) ?? $class;
 
                 $rows[] = $this->foreverRow(
@@ -276,7 +317,8 @@ final class CharacterSearch
                     $class !== '' ? $class : null,
                     null,
                     $this->foreverScore($qFold, $name, $slug),
-                    $level
+                    $level,
+                    $avatars[$slug] ?? null
                 );
             }
         }
@@ -301,7 +343,8 @@ final class CharacterSearch
                     null,
                     null,
                     $this->foreverScore($qFold, $name, $slug),
-                    null
+                    null,
+                    $avatars[$slug] ?? null
                 );
             }
         }
@@ -399,7 +442,8 @@ final class CharacterSearch
         ?string $class,
         ?string $faction,
         int $score,
-        ?int $level
+        ?int $level,
+        ?string $thumbnail = null
     ): array {
         $row = [
             'name' => $name,
@@ -409,7 +453,7 @@ final class CharacterSearch
             'game' => 'forever',
             'class' => $class,
             'faction' => $faction,
-            'thumbnail' => null,
+            'thumbnail' => $thumbnail,
             'url' => ArmoryGames::characterUrl('forever', $region, $slug),
             'score' => $score,
             'same_region' => true,
