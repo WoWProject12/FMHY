@@ -292,9 +292,22 @@
         return r.json();
       })
       .then(function (data) {
-        fillRealms((data && data.realms) || []);
-        setStatus("Select a realm, then browse or search the auction book.");
+        var realms = (data && data.realms) || [];
+        fillRealms(realms);
         syncModeUi();
+        if (realms.length && realmEl && !realmEl.value) {
+          realmEl.selectedIndex = 1;
+          setStatus("Loading auctions for " + (realms[0].label || "realm") + "…");
+          return loadHouses().then(function () {
+            runSearch();
+          });
+        }
+        if (!realms.length) {
+          showEmpty("Realm list failed", "Blizzard did not return connected realms for this region.");
+          setStatus("Could not load realms.");
+          return;
+        }
+        setStatus("Select a realm, then browse or search the auction book.");
       })
       .catch(function (err) {
         if (err && err.name === "AbortError") return;
