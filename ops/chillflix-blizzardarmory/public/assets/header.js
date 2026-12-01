@@ -11,6 +11,7 @@
   var spinner = document.getElementById("ba-search-spinner");
   var navLinks = document.querySelectorAll(".ha-nav-link, .ha-dock a[data-game]");
   var isCharacter = document.body.classList.contains("page-character");
+  var isAh = document.body.classList.contains("page-ah");
   var pageLoader = document.getElementById("ba-page-loader");
   var leaving = false;
 
@@ -71,7 +72,15 @@
       var a = ev.target && ev.target.closest ? ev.target.closest("a[href]") : null;
       if (!shouldInterceptClick(ev, a)) return;
       // Home game tabs stay in-page — header handler already preventDefaults them.
-      if (!isCharacter && a.matches(".ha-nav-link, .ha-dock a[data-game]")) return;
+      // AH feature link and AH-page game switches navigate normally / are handled elsewhere.
+      if (
+        !isCharacter &&
+        !isAh &&
+        a.matches(".ha-nav-link[data-game], .ha-dock a[data-game]") &&
+        a.getAttribute("data-no-game") !== "1"
+      ) {
+        return;
+      }
       showPageLoader();
     },
     true
@@ -137,7 +146,9 @@
 
   navLinks.forEach(function (link) {
     link.addEventListener("click", function (ev) {
-      if (isCharacter) return;
+      if (isCharacter || isAh) return;
+      if (link.getAttribute("data-no-game") === "1") return;
+      if (!link.getAttribute("data-game")) return;
       ev.preventDefault();
       setGame(
         link.getAttribute("data-game") || "forever",

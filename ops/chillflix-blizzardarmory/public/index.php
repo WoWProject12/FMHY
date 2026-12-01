@@ -4,11 +4,13 @@ declare(strict_types=1);
 require_once dirname(__DIR__) . '/lib/helpers.php';
 require_once dirname(__DIR__) . '/lib/CharacterService.php';
 require_once dirname(__DIR__) . '/lib/CharacterSearch.php';
+require_once dirname(__DIR__) . '/lib/AuctionService.php';
 
 $config = ba_config();
 $client = new BlizzardClient($config);
 $service = new CharacterService($client);
 $search = new CharacterSearch($client);
+$auctions = new AuctionService($client, (string) ($config['cache_dir'] ?? ''));
 
 $uri = $_SERVER['REQUEST_URI'] ?? '/';
 $path = parse_url($uri, PHP_URL_PATH) ?: '/';
@@ -33,6 +35,93 @@ $gameIds = implode('|', array_map('preg_quote', array_keys(ArmoryGames::all())))
 // Same-origin proxy for Wowhead Zam model-viewer assets (avoids CORS)
 if (preg_match('#^/mv/(modelviewer/(?:classic|live|wrath)/.+)$#', $path, $m)) {
     ba_proxy_zamimg($m[1]);
+    exit;
+}
+
+// Auction House page
+if (preg_match('#^/ah/?$#', $path)) {
+    $game = ArmoryGames::normalize((string) ($_GET['game'] ?? 'retail'));
+    if (!ArmoryGames::supportsAuctionHouse($game)) {
+        $game = 'retail';
+    }
+    $region = ba_region((string) ($_GET['region'] ?? $config['default_region'] ?? 'eu'));
+    if ($region === 'all') {
+        $region = 'eu';
+    }
+    ba_render('ah', [
+        'title' => 'Auction House — ' . (string) ($config['site_name'] ?? 'HiddenArmory'),
+        'has_credentials' => $client->hasCredentials(),
+        'default_game' => $game,
+        'default_region' => $region,
+        'game' => $game,
+        'is_ah' => true,
+    ]);
+    exit;
+}
+
+// AH connected realms
+if (preg_match('#^/api/ah/realms/?$#', $path)) {
+    $game = ArmoryGames::normalize((string) ($_GET['game'] ?? 'retail'));
+    $region = ba_region((string) ($_GET['region'] ?? 'eu'));
+    if ($region === 'all') {
+        $region = 'eu';
+    }
+    $locale = ba_locale_for_region($region);
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: public, max-age=300');
+    echo json_encode([
+        'game' => $game,
+        'region' => $region,
+        'supports' => ArmoryGames::supportsAuctionHouse($game),
+        'commodities' => ArmoryGames::hasCommodities($game),
+        'multi_house' => ArmoryGames::hasFactionAuctionHouses($game),
+        'realms' => ArmoryGames::supportsAuctionHouse($game)
+            ? $auctions->listConnectedRealms($game, $region, $locale)
+            : [],
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+// AH faction houses (Era / Anniversary)
+if (preg_match('#^/api/ah/houses/?$#', $path)) {
+    $game = ArmoryGames::normalize((string) ($_GET['game'] ?? 'classic'));
+    $region = ba_region((string) ($_GET['region'] ?? 'eu'));
+    if ($region === 'all') {
+        $region = 'eu';
+    }
+    $cr = (int) ($_GET['cr'] ?? 0);
+    $locale = ba_locale_for_region($region);
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: public, max-age=300');
+    echo json_encode([
+        'game' => $game,
+        'region' => $region,
+        'connected_realm_id' => $cr,
+        'multi' => ArmoryGames::hasFactionAuctionHouses($game),
+        'houses' => $cr > 0 ? $auctions->listAuctionHouses($game, $region, $cr, $locale) : [],
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+// AH item search / browse
+if (preg_match('#^/api/ah/search/?$#', $path)) {
+    $game = ArmoryGames::normalize((string) ($_GET['game'] ?? 'retail'));
+    $region = ba_region((string) ($_GET['region'] ?? 'eu'));
+    if ($region === 'all') {
+        $region = 'eu';
+    }
+    $locale = ba_locale_for_region($region);
+    $cr = (int) ($_GET['cr'] ?? 0);
+    $house = isset($_GET['house']) && $_GET['house'] !== '' ? (int) $_GET['house'] : null;
+    $q = trim((string) ($_GET['q'] ?? ''));
+    $mode = (string) ($_GET['mode'] ?? 'auctions');
+    $limit = (int) ($_GET['limit'] ?? 40);
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: public, max-age=60');
+    echo json_encode(
+        $auctions->search($game, $region, $cr, $q, $locale, $house, $mode, $limit),
+        JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT
+    );
     exit;
 }
 

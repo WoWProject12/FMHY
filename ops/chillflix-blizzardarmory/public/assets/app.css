@@ -218,6 +218,10 @@ body.is-leaving .footer {
   background: rgba(248, 183, 0, 0.1);
   font-weight: 650;
 }
+.ha-nav-link--ah {
+  margin-left: 0.35rem;
+  border: 1px solid rgba(248, 183, 0, 0.28);
+}
 
 .ha-dock {
   position: fixed;
@@ -1775,4 +1779,188 @@ body.is-leaving .footer {
   .CharacterProfile-gear--right { right: 0; }
   .CharacterProfile-gear--bottom { gap: 48px; bottom: 70px; }
   .CharacterHeader-links button { font-size: 0.85rem; }
+}
+
+/* ——— Auction House ——— */
+.wrap--ah {
+  width: min(1100px, 100%);
+  margin: 0 auto;
+  padding: 1.25rem 1rem 3rem;
+}
+.site-header--ah {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: rgba(14, 12, 10, 0.92);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(10px);
+}
+.AhPage { color: var(--wow-text); }
+.AhHero {
+  margin: 0.5rem 0 1.25rem;
+  padding: 1.1rem 0 0.2rem;
+  background:
+    radial-gradient(ellipse 80% 120% at 10% -20%, rgba(248, 183, 0, 0.12), transparent 55%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.03), transparent 70%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+.AhHero-kicker {
+  margin: 0;
+  font-family: var(--font-brand-ui);
+  font-size: 0.75rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(244, 239, 230, 0.55);
+}
+.AhHero-title {
+  margin: 0.2rem 0 0.35rem;
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: clamp(2rem, 4vw, 2.75rem);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: #fff7e8;
+}
+.AhHero-lead {
+  margin: 0 0 0.85rem;
+  max-width: 38rem;
+  color: rgba(244, 239, 230, 0.7);
+  font-size: 0.95rem;
+  line-height: 1.45;
+}
+.AhFilters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem 0.75rem;
+  align-items: end;
+  margin: 1rem 0 0.85rem;
+}
+.AhField {
+  display: grid;
+  gap: 0.28rem;
+  min-width: 7.5rem;
+}
+.AhField--grow { flex: 1 1 12rem; min-width: 12rem; }
+.AhField span {
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(244, 239, 230, 0.55);
+}
+.AhField select,
+.AhField input[type="search"] {
+  appearance: none;
+  background: #16130f;
+  color: #f4efe6;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 0.45rem;
+  padding: 0.55rem 0.7rem;
+  font: inherit;
+  font-size: 0.92rem;
+  min-height: 2.5rem;
+}
+.AhField select:focus,
+.AhField input[type="search"]:focus {
+  outline: none;
+  border-color: rgba(248, 183, 0, 0.55);
+  box-shadow: 0 0 0 2px rgba(248, 183, 0, 0.12);
+}
+.AhMode {
+  display: inline-flex;
+  gap: 0.25rem;
+  padding: 0.2rem;
+  border-radius: 0.5rem;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.AhMode-btn {
+  border: 0;
+  background: transparent;
+  color: rgba(244, 239, 230, 0.65);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  padding: 0.4rem 0.7rem;
+  border-radius: 0.35rem;
+  cursor: pointer;
+}
+.AhMode-btn.is-on {
+  background: rgba(248, 183, 0, 0.16);
+  color: #ffe9a8;
+}
+.AhSubmit {
+  border: 0;
+  border-radius: 0.45rem;
+  background: var(--wow-gold);
+  color: #1a1200;
+  font: inherit;
+  font-weight: 700;
+  padding: 0.55rem 1.1rem;
+  min-height: 2.5rem;
+  cursor: pointer;
+}
+.AhSubmit:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+.AhStatus {
+  margin: 0 0 0.85rem;
+  color: rgba(244, 239, 230, 0.62);
+  font-size: 0.88rem;
+}
+.AhTableWrap {
+  overflow-x: auto;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 0.55rem;
+  background: rgba(10, 9, 8, 0.55);
+}
+.AhTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+.AhTable th {
+  text-align: left;
+  padding: 0.7rem 0.85rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(244, 239, 230, 0.5);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  white-space: nowrap;
+}
+.AhTable td {
+  padding: 0.65rem 0.85rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  vertical-align: middle;
+}
+.AhTable tr:last-child td { border-bottom: 0; }
+.AhTable tr.is-missing { opacity: 0.55; }
+.AhItem {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-width: 14rem;
+}
+.AhItem img {
+  width: 36px;
+  height: 36px;
+  border-radius: 0.3rem;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #0c0b0a;
+}
+.AhItem-name { font-weight: 700; line-height: 1.2; }
+.AhItem-id {
+  margin-top: 0.15rem;
+  font-size: 0.75rem;
+  color: rgba(244, 239, 230, 0.45);
+}
+.AhMoney {
+  font-variant-numeric: tabular-nums;
+  color: #f0d48a;
+  white-space: nowrap;
+}
+@media (max-width: 720px) {
+  .AhFilters { gap: 0.55rem; }
+  .AhField, .AhField--grow { min-width: calc(50% - 0.4rem); flex: 1 1 calc(50% - 0.4rem); }
+  .AhSubmit { width: 100%; }
 }

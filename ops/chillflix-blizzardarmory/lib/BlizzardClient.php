@@ -192,7 +192,7 @@ final class BlizzardClient
     /**
      * Parallel Blizzard GETs. Keys are preserved; missing/failed entries are null.
      *
-     * @param array<string, array{region:string,path:string,namespace:string,locale:string,ttl?:int}> $requests
+     * @param array<string, array{region:string,path:string,namespace:string,locale:string,ttl?:int,timeout?:int}> $requests
      * @return array<string, ?array>
      */
     public function getMany(array $requests): array
@@ -210,6 +210,7 @@ final class BlizzardClient
             $namespace = (string) ($req['namespace'] ?? '');
             $locale = (string) ($req['locale'] ?? 'en_US');
             $ttl = isset($req['ttl']) ? (int) $req['ttl'] : null;
+            $timeout = isset($req['timeout']) ? max(4, min(90, (int) $req['timeout'])) : 10;
             if ($path === '' || $namespace === '') {
                 $results[$key] = null;
                 continue;
@@ -238,6 +239,7 @@ final class BlizzardClient
                 'token' => $token,
                 'cache_key' => $cacheKey,
                 'ttl' => $ttl,
+                'timeout' => $timeout,
             ];
         }
 
@@ -250,7 +252,7 @@ final class BlizzardClient
                 $raw = $this->http('GET', $job['url'], [
                     'Authorization: Bearer ' . $job['token'],
                     'Accept: application/json',
-                ]);
+                ], null, (int) $job['timeout']);
                 $results[$key] = $this->storeHttpJson($job['cache_key'], $raw, $job['ttl']);
             }
             return $results;
@@ -266,7 +268,7 @@ final class BlizzardClient
                     'Authorization: Bearer ' . $job['token'],
                     'Accept: application/json',
                 ],
-                CURLOPT_TIMEOUT => 10,
+                CURLOPT_TIMEOUT => (int) $job['timeout'],
                 CURLOPT_CONNECTTIMEOUT => 4,
                 CURLOPT_FOLLOWLOCATION => true,
             ]);
@@ -318,6 +320,72 @@ final class BlizzardClient
     {
         $ns = ArmoryGames::staticNamespace($game, $region);
         return $this->get($region, "/data/wow/item/{$itemId}", $ns, $locale);
+    }
+
+    public function getConnectedRealmIndex(string $game, string $region, string $locale): ?array
+    {
+        $ns = ArmoryGames::dynamicNamespace($game, $region);
+        return $this->get($region, '/data/wow/connected-realm/index', $ns, $locale, 86400, 20);
+    }
+
+    public function getConnectedRealm(string $game, string $region, int $connectedRealmId, string $locale): ?array
+    {
+        if ($connectedRealmId <= 0) {
+            return null;
+        }
+        $ns = ArmoryGames::dynamicNamespace($game, $region);
+        return $this->get(
+            $region,
+            '/data/wow/connected-realm/' . $connectedRealmId,
+            $ns,
+            $locale,
+            86400,
+            20
+        );
+    }
+
+    public function getAuctionHousesIndex(string $game, string $region, int $connectedRealmId, string $locale): ?array
+    {
+        if ($connectedRealmId <= 0) {
+            return null;
+        }
+        $ns = ArmoryGames::dynamicNamespace($game, $region);
+        return $this->get(
+            $region,
+            '/data/wow/connected-realm/' . $connectedRealmId . '/auctions/index',
+            $ns,
+            $locale,
+            3600,
+            20
+        );
+    }
+
+    public function getAuctions(
+        string $game,
+        string $region,
+        int $connectedRealmId,
+        string $locale,
+        ?int $auctionHouseId = null
+    ): ?array {
+        if ($connectedRealmId <= 0) {
+            return null;
+        }
+        $ns = ArmoryGames::dynamicNamespace($game, $region);
+        $path = '/data/wow/connected-realm/' . $connectedRealmId . '/auctions';
+        if ($auctionHouseId !== null && $auctionHouseId > 0) {
+            $path .= '/' . $auctionHouseId;
+        }
+        // AH payloads are large; cache ~15m (Blizzard refreshes about hourly).
+        return $this->get($region, $path, $ns, $locale, 900, 45);
+    }
+
+    public function getCommodities(string $game, string $region, string $locale): ?array
+    {
+        if (!ArmoryGames::hasCommodities($game)) {
+            return null;
+        }
+        $ns = ArmoryGames::dynamicNamespace($game, $region);
+        return $this->get($region, '/data/wow/auctions/commodities', $ns, $locale, 900, 60);
     }
 
     public function getMount(string $game, string $region, int $mountId, string $locale): ?array
@@ -456,7 +524,8 @@ final class BlizzardClient
         string $path,
         string $namespace,
         string $locale,
-        ?int $ttl = null
+        ?int $ttl = null,
+        int $timeout = 10
     ): ?array {
         $token = $this->token($region);
         if ($token === null) {
@@ -479,7 +548,7 @@ final class BlizzardClient
         $raw = $this->http('GET', $url, [
             'Authorization: Bearer ' . $token,
             'Accept: application/json',
-        ]);
+        ], null, $timeout);
         return $this->storeHttpJson($cacheKey, $raw, $ttl);
     }
 
@@ -556,15 +625,21 @@ final class BlizzardClient
         return 'oauth.battle.net';
     }
 
-    private function http(string $method, string $url, array $headers, ?string $body = null): ?string
-    {
+    private function http(
+        string $method,
+        string $url,
+        array $headers,
+        ?string $body = null,
+        int $timeout = 10
+    ): ?string {
+        $timeout = max(4, min(90, $timeout));
         if (function_exists('curl_init')) {
             $ch = curl_init($url);
             curl_setopt_array($ch, [
                 CURLOPT_RETURNTRANSFER => true,
                 CURLOPT_CUSTOMREQUEST => $method,
                 CURLOPT_HTTPHEADER => $headers,
-                CURLOPT_TIMEOUT => 10,
+                CURLOPT_TIMEOUT => $timeout,
                 CURLOPT_CONNECTTIMEOUT => 4,
                 CURLOPT_FOLLOWLOCATION => true,
             ]);
@@ -584,7 +659,7 @@ final class BlizzardClient
             'http' => [
                 'method' => $method,
                 'header' => implode("\r\n", $headers),
-                'timeout' => 10,
+                'timeout' => $timeout,
                 'ignore_errors' => true,
             ],
         ];

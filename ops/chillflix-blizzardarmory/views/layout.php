@@ -5,9 +5,12 @@ $config = ba_config();
 $siteName = (string) ($config['site_name'] ?? 'HiddenArmory');
 $pageTitle = $title ?? $siteName;
 $isCharacter = isset($character) && is_array($character);
+$isAh = !empty($is_ah);
 $homeUrl = ba_url('/');
+$ahUrl = ba_url('/ah');
 $games = ArmoryGames::all();
 $activeGame = ArmoryGames::normalize((string) ($game ?? ($character['game'] ?? ($default_game ?? 'forever'))));
+$bodyClass = $isCharacter ? 'page-character' : ($isAh ? 'page-ah' : 'page-home');
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -50,7 +53,7 @@ $activeGame = ArmoryGames::normalize((string) ($game ?? ($character['game'] ?? (
   }
   ?>
 </head>
-<body class="<?= $isCharacter ? 'page-character' : 'page-home' ?> is-entering" data-active-game="<?= ba_e($activeGame) ?>">
+<body class="<?= ba_e($bodyClass) ?> is-entering" data-active-game="<?= ba_e($activeGame) ?>">
   <div class="PageLoader" id="ba-page-loader" hidden aria-hidden="true">
     <div class="PageLoader-veil" aria-hidden="true"></div>
     <div class="PageLoader-panel" role="status" aria-live="polite">
@@ -58,7 +61,7 @@ $activeGame = ArmoryGames::normalize((string) ($game ?? ($character['game'] ?? (
       <span class="PageLoader-label">Loading</span>
     </div>
   </div>
-  <header class="site-header <?= $isCharacter ? 'site-header--armory' : 'site-header--home' ?>" id="siteHeader">
+  <header class="site-header <?= $isCharacter ? 'site-header--armory' : ($isAh ? 'site-header--ah' : 'site-header--home') ?>" id="siteHeader">
     <div class="site-header-inner">
       <a class="brand" href="<?= ba_e($homeUrl) ?>" aria-label="<?= ba_e($siteName) ?>">
         <span class="brand-mark" aria-hidden="true">
@@ -70,9 +73,15 @@ $activeGame = ArmoryGames::normalize((string) ($game ?? ($character['game'] ?? (
       <nav class="ha-nav" aria-label="Armory game">
         <?php foreach ($games as $id => $meta): ?>
           <?php
-            $href = $isCharacter
-              ? ba_url('/?game=' . rawurlencode($id))
-              : '#game-' . rawurlencode($id);
+            if ($isAh) {
+              $href = ArmoryGames::supportsAuctionHouse($id)
+                ? ba_url('/ah?game=' . rawurlencode($id))
+                : ba_url('/?game=' . rawurlencode($id));
+            } elseif ($isCharacter) {
+              $href = ba_url('/?game=' . rawurlencode($id));
+            } else {
+              $href = '#game-' . rawurlencode($id);
+            }
           ?>
           <a
             href="<?= ba_e($href) ?>"
@@ -83,20 +92,31 @@ $activeGame = ArmoryGames::normalize((string) ($game ?? ($character['game'] ?? (
             <?= !$isCharacter ? 'aria-selected="' . ($activeGame === $id ? 'true' : 'false') . '"' : '' ?>
           ><?= ba_e($meta['short']) ?></a>
         <?php endforeach; ?>
+        <a
+          class="ha-nav-link ha-nav-link--ah<?= $isAh ? ' is-on' : '' ?>"
+          href="<?= ba_e($ahUrl . ($isAh || $isCharacter ? '?game=' . rawurlencode($activeGame) : '')) ?>"
+          data-no-game="1"
+        >AH</a>
       </nav>
     </div>
   </header>
 
-  <main class="<?= $isCharacter ? 'wrap wrap--armory' : 'wrap wrap--home' ?>">
+  <main class="<?= $isCharacter ? 'wrap wrap--armory' : ($isAh ? 'wrap wrap--ah' : 'wrap wrap--home') ?>">
     <?php require $viewFile; ?>
   </main>
 
   <nav class="ha-dock" aria-label="Mobile games">
     <?php foreach ($games as $id => $meta): ?>
       <?php
-        $href = $isCharacter
-          ? ba_url('/?game=' . rawurlencode($id))
-          : '#game-' . rawurlencode($id);
+        if ($isAh) {
+          $href = ArmoryGames::supportsAuctionHouse($id)
+            ? ba_url('/ah?game=' . rawurlencode($id))
+            : ba_url('/?game=' . rawurlencode($id));
+        } elseif ($isCharacter) {
+          $href = ba_url('/?game=' . rawurlencode($id));
+        } else {
+          $href = '#game-' . rawurlencode($id);
+        }
       ?>
       <a
         href="<?= ba_e($href) ?>"
@@ -105,6 +125,11 @@ $activeGame = ArmoryGames::normalize((string) ($game ?? ($character['game'] ?? (
         data-requires-realm="<?= !empty($meta['requires_realm']) ? '1' : '0' ?>"
       ><?= ba_e($meta['short']) ?></a>
     <?php endforeach; ?>
+    <a
+      href="<?= ba_e($ahUrl . '?game=' . rawurlencode($activeGame)) ?>"
+      class="<?= $isAh ? 'is-on' : '' ?>"
+      data-no-game="1"
+    >AH</a>
   </nav>
 
   <?php if (!$isCharacter): ?>

@@ -95,6 +95,51 @@ final class ArmoryGames
         return $prefix === 'static' ? 'static-' . $region : $prefix . '-' . $region;
     }
 
+    public static function dynamicNamespace(string $game, string $region): string
+    {
+        $region = ba_region($region);
+        if ($region === 'all') {
+            $region = 'eu';
+        }
+        return match (self::normalize($game)) {
+            'retail' => 'dynamic-' . $region,
+            'classic' => 'dynamic-classic1x-' . $region,
+            'mop' => 'dynamic-classic-' . $region,
+            'anniversary' => 'dynamic-classicann-' . $region,
+            default => 'dynamic-forever-' . $region,
+        };
+    }
+
+    /** Forever has no connected-realm AH API. */
+    public static function supportsAuctionHouse(string $game): bool
+    {
+        return in_array(self::normalize($game), ['retail', 'classic', 'mop', 'anniversary'], true);
+    }
+
+    /** Era / Anniversary expose Alliance / Horde / Blackwater houses. */
+    public static function hasFactionAuctionHouses(string $game): bool
+    {
+        return in_array(self::normalize($game), ['classic', 'anniversary'], true);
+    }
+
+    /** Retail region-wide commodity AH. */
+    public static function hasCommodities(string $game): bool
+    {
+        return self::normalize($game) === 'retail';
+    }
+
+    /** Wowhead search path prefix for item name suggestions. */
+    public static function wowheadSearchPath(string $game): string
+    {
+        return match (self::normalize($game)) {
+            'retail' => '',
+            'mop' => '/mop-classic',
+            'anniversary' => '/classic',
+            'classic' => '/classic',
+            default => '/classic',
+        };
+    }
+
     public static function requiresRealm(string $game): bool
     {
         $g = self::get(self::normalize($game));
