@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/ArmoryGames.php';
 require_once __DIR__ . '/BlizzardClient.php';
+require_once __DIR__ . '/WarcraftLogsClient.php';
 require_once __DIR__ . '/helpers.php';
 
 /**
@@ -11,16 +12,17 @@ require_once __DIR__ . '/helpers.php';
  * Classic (Era / MoP / Anniversary / Forever): Ironforge.pro public API —
  * WCL raid uploads + PvP leaderboards (same methodology as ironforge.pro).
  *
- * Retail: Ironforge does not publish Modern. Their site cites WCL + PvP for
- * Classic; for Retail we approximate the PvP half directly from Blizzard’s
- * current-season PvP leaderboards (2v2 / 3v3 / RBG / Shuffle / Blitz). A WCL
- * v2 client id/secret would add the raid half — we don’t have one configured.
+ * Retail: Ironforge does not publish Modern. We rebuild the same methodology:
+ * Blizzard current-season PvP ladders + Warcraft Logs current-tier raid rankings
+ * (V1 api_key). Still a sample of logging / ladder-active characters — not live
+ * online counts and not the full player base.
  */
 final class PopulationService
 {
     private string $cacheDir;
     private int $ttl = 3600;
     private ?BlizzardClient $blizzard;
+    private ?WarcraftLogsClient $wcl;
 
     /** Retail brackets that match Ironforge’s PvP half (arena + RBG + rated BG modes). */
     private const RETAIL_PVP_BRACKETS = [
@@ -33,9 +35,13 @@ final class PopulationService
         'blitz-overall',
     ];
 
-    public function __construct(?string $cacheDir = null, ?BlizzardClient $blizzard = null)
-    {
+    public function __construct(
+        ?string $cacheDir = null,
+        ?BlizzardClient $blizzard = null,
+        ?WarcraftLogsClient $wcl = null
+    ) {
         $this->blizzard = $blizzard;
+        $this->wcl = $wcl;
         $this->cacheDir = $cacheDir !== null && $cacheDir !== ''
             ? rtrim($cacheDir, '/') . '/population'
             : (function_exists('ba_config')
@@ -43,6 +49,14 @@ final class PopulationService
                 : sys_get_temp_dir() . '/population');
         if (!is_dir($this->cacheDir)) {
             @mkdir($this->cacheDir, 0775, true);
+        }
+
+        if ($this->wcl === null && function_exists('ba_config')) {
+            $key = (string) (ba_config()['warcraftlogs_api_key'] ?? '');
+            if ($key !== '') {
+                $base = (string) (ba_config()['cache_dir'] ?? $this->cacheDir);
+                $this->wcl = new WarcraftLogsClient($key, $base);
+            }
         }
     }
 
@@ -130,20 +144,24 @@ final class PopulationService
     }
 
     /**
-     * Retail population ≈ unique characters on current-season Blizzard PvP
-     * ladders (Ironforge’s PvP half). Raid half would need a WCL API key.
+     * Retail population ≈ unique characters from:
+     *   1) Blizzard current-season PvP ladders (Ironforge PvP half)
+     *   2) Warcraft Logs current-tier raid rankings (Ironforge raid half)
      *
      * @return array<string,mixed>
      */
     private function snapshotRetail(string $region): array
     {
+        $hasWcl = $this->wcl !== null && $this->wcl->hasKey();
         $empty = [
             'game' => 'retail',
             'ironforge_key' => null,
             'supported' => true,
             'has_live_counts' => true,
-            'source' => 'blizzard-pvp',
-            'methodology' => 'Unique characters on Blizzard’s current Retail PvP season leaderboards (2v2, 3v3, RBG, Solo Shuffle, Blitz) — the same PvP half Ironforge uses. Raid-logging half needs a Warcraft Logs API key (not configured). Not live “online” counts; ladder-active alts count separately.',
+            'source' => $hasWcl ? 'blizzard-pvp+wcl' : 'blizzard-pvp',
+            'methodology' => $hasWcl
+                ? 'Unique characters from Blizzard Retail PvP ladders + Warcraft Logs current-tier raid rankings (same Ironforge-style methodology). Still a sample of ladder/logging actives — not live “online” and not the full player base; alts count separately.'
+                : 'Unique characters on Blizzard’s current Retail PvP season leaderboards (2v2, 3v3, RBG, Solo Shuffle, Blitz). Raid-logging half needs a Warcraft Logs API key.',
             'week' => null,
             'as_of' => null,
             'as_of_ts' => null,
@@ -152,15 +170,16 @@ final class PopulationService
             'totals' => ['total' => 0, 'alliance' => 0, 'horde' => 0],
             'groups' => [],
             'realms' => [],
+            'parts' => ['pvp' => 0, 'wcl' => 0, 'wcl_zone' => null],
         ];
 
-        if ($this->blizzard === null) {
-            $empty['notice'] = 'Blizzard API client is not configured, so Retail PvP ladders cannot be read.';
+        if ($this->blizzard === null && !$hasWcl) {
+            $empty['notice'] = 'Neither Blizzard nor Warcraft Logs credentials are configured for Retail population.';
             $empty['has_live_counts'] = false;
             return $empty;
         }
 
-        $cacheFile = $this->cacheDir . '/retail-pvp-' . strtolower($region) . '.json';
+        $cacheFile = $this->cacheDir . '/retail-merged-' . strtolower($region) . '.json';
         if (is_file($cacheFile) && (time() - (int) filemtime($cacheFile)) < $this->ttl) {
             $cached = json_decode((string) file_get_contents($cacheFile), true);
             if (is_array($cached) && !empty($cached['realms'])) {
@@ -169,107 +188,159 @@ final class PopulationService
         }
 
         $regions = $region === 'ALL' ? ['US', 'EU'] : [$region];
-        $bySlug = []; // slug => [name, region, alliance, horde, characters]
+        $bySlug = []; // slug|region => row
+        $seenChars = []; // name|slug|region => faction
         $seasonId = null;
         $asOfTs = time();
+        $pvpCount = 0;
+        $wclCount = 0;
+        $wclZone = null;
+        $realmNames = []; // region => slug => name
 
-        foreach ($regions as $reg) {
-            $regLower = strtolower($reg);
-            $locale = $reg === 'EU' ? 'en_GB' : 'en_US';
+        $addChar = static function (
+            array &$bySlug,
+            array &$seenChars,
+            array &$realmNames,
+            string $name,
+            string $slug,
+            string $reg,
+            string $faction,
+            string $displayName = ''
+        ): bool {
+            $name = trim($name);
+            $slug = strtolower(trim($slug));
+            $reg = strtoupper($reg);
+            if ($name === '' || $slug === '') {
+                return false;
+            }
+            $key = strtolower($name) . '|' . $slug . '|' . $reg;
+            if (isset($seenChars[$key])) {
+                return false;
+            }
+            $seenChars[$key] = $faction;
+            $bucket = $slug . '|' . $reg;
+            if (!isset($bySlug[$bucket])) {
+                $label = $displayName !== ''
+                    ? $displayName
+                    : ($realmNames[$reg][$slug] ?? ucwords(str_replace('-', ' ', $slug)));
+                $bySlug[$bucket] = [
+                    'slug' => $slug,
+                    'name' => $label,
+                    'region' => $reg,
+                    'alliance' => 0,
+                    'horde' => 0,
+                    'total' => 0,
+                ];
+            }
+            if ($faction === 'ALLIANCE') {
+                $bySlug[$bucket]['alliance']++;
+            } elseif ($faction === 'HORDE') {
+                $bySlug[$bucket]['horde']++;
+            }
+            $bySlug[$bucket]['total']++;
+            return true;
+        };
 
-            $seasonIndex = $this->blizzard->getPvpSeasonIndex($regLower, $locale);
-            $seasons = is_array($seasonIndex['seasons'] ?? null) ? $seasonIndex['seasons'] : [];
-            $currentSeasonId = 0;
-            foreach ($seasons as $s) {
-                $id = (int) ($s['id'] ?? 0);
-                if ($id > $currentSeasonId) {
-                    $currentSeasonId = $id;
+        // ——— PvP half (Blizzard) ———
+        if ($this->blizzard !== null) {
+            foreach ($regions as $reg) {
+                $regLower = strtolower($reg);
+                $locale = $reg === 'EU' ? 'en_GB' : 'en_US';
+
+                $seasonIndex = $this->blizzard->getPvpSeasonIndex($regLower, $locale);
+                $seasons = is_array($seasonIndex['seasons'] ?? null) ? $seasonIndex['seasons'] : [];
+                $currentSeasonId = 0;
+                foreach ($seasons as $s) {
+                    $id = (int) ($s['id'] ?? 0);
+                    if ($id > $currentSeasonId) {
+                        $currentSeasonId = $id;
+                    }
                 }
-            }
-            // Prefer "current" pointer when present
-            if (isset($seasonIndex['current_season']['id'])) {
-                $currentSeasonId = (int) $seasonIndex['current_season']['id'];
-            }
-            if ($currentSeasonId <= 0) {
-                continue;
-            }
-            $seasonId = $currentSeasonId;
-
-            $realmNames = [];
-            $realmIndex = $this->blizzard->getRealmIndex('retail', $regLower, $locale);
-            foreach (is_array($realmIndex['realms'] ?? null) ? $realmIndex['realms'] : [] as $r) {
-                if (!is_array($r)) {
+                if (isset($seasonIndex['current_season']['id'])) {
+                    $currentSeasonId = (int) $seasonIndex['current_season']['id'];
+                }
+                if ($currentSeasonId <= 0) {
                     continue;
                 }
-                $slug = strtolower((string) ($r['slug'] ?? ''));
-                if ($slug === '') {
+                $seasonId = $currentSeasonId;
+
+                $realmNames[$reg] = $realmNames[$reg] ?? [];
+                $realmIndex = $this->blizzard->getRealmIndex('retail', $regLower, $locale);
+                foreach (is_array($realmIndex['realms'] ?? null) ? $realmIndex['realms'] : [] as $r) {
+                    if (!is_array($r)) {
+                        continue;
+                    }
+                    $slug = strtolower((string) ($r['slug'] ?? ''));
+                    if ($slug === '') {
+                        continue;
+                    }
+                    $nameVal = $r['name']['en_US'] ?? $r['name'] ?? $slug;
+                    if (is_array($nameVal)) {
+                        $nameVal = $nameVal['en_US'] ?? $nameVal['en_GB'] ?? reset($nameVal) ?: $slug;
+                    }
+                    $realmNames[$reg][$slug] = (string) $nameVal;
+                }
+
+                $lbIndex = $this->blizzard->getPvpLeaderboardIndex($regLower, $currentSeasonId, $locale);
+                $available = [];
+                foreach (is_array($lbIndex['leaderboards'] ?? null) ? $lbIndex['leaderboards'] : [] as $lb) {
+                    $name = strtolower((string) ($lb['name'] ?? ''));
+                    if ($name !== '') {
+                        $available[$name] = true;
+                    }
+                }
+
+                $brackets = self::RETAIL_PVP_BRACKETS;
+                if ($available !== []) {
+                    $brackets = array_values(array_filter($brackets, static fn (string $b): bool => isset($available[$b])));
+                    if ($brackets === []) {
+                        $brackets = array_keys($available);
+                    }
+                }
+
+                foreach ($brackets as $bracket) {
+                    $board = $this->blizzard->getPvpLeaderboard($regLower, $currentSeasonId, $bracket, $locale);
+                    $entries = is_array($board['entries'] ?? null) ? $board['entries'] : [];
+                    foreach ($entries as $entry) {
+                        if (!is_array($entry)) {
+                            continue;
+                        }
+                        $char = is_array($entry['character'] ?? null) ? $entry['character'] : [];
+                        $name = trim((string) ($char['name'] ?? ''));
+                        $slug = strtolower((string) ($char['realm']['slug'] ?? ''));
+                        $faction = strtoupper((string) ($entry['faction']['type'] ?? $char['faction']['type'] ?? ''));
+                        if ($addChar($bySlug, $seenChars, $realmNames, $name, $slug, $reg, $faction)) {
+                            $pvpCount++;
+                        }
+                    }
+                }
+            }
+        }
+
+        // ——— Raid half (Warcraft Logs) ———
+        if ($hasWcl) {
+            // Up to 12 ranking pages × 8 bosses; cached ~6h in WarcraftLogsClient.
+            $wclSnap = $this->wcl->retailRaidActives($regions, 12, 8);
+            $wclZone = $wclSnap['zone_name'] ?? null;
+            foreach (is_array($wclSnap['characters'] ?? null) ? $wclSnap['characters'] : [] as $ch) {
+                if (!is_array($ch)) {
                     continue;
                 }
-                $realmNames[$slug] = (string) ($r['name']['en_US'] ?? $r['name'] ?? $slug);
-            }
-
-            $lbIndex = $this->blizzard->getPvpLeaderboardIndex($regLower, $currentSeasonId, $locale);
-            $available = [];
-            foreach (is_array($lbIndex['leaderboards'] ?? null) ? $lbIndex['leaderboards'] : [] as $lb) {
-                $name = strtolower((string) ($lb['name'] ?? ''));
-                if ($name !== '') {
-                    $available[$name] = true;
-                }
-            }
-
-            $brackets = self::RETAIL_PVP_BRACKETS;
-            if ($available !== []) {
-                $brackets = array_values(array_filter($brackets, static fn (string $b): bool => isset($available[$b])));
-                if ($brackets === []) {
-                    // Fall back to whatever the index listed
-                    $brackets = array_keys($available);
-                }
-            }
-
-            $seenChars = []; // "name|slug" => faction
-
-            foreach ($brackets as $bracket) {
-                $board = $this->blizzard->getPvpLeaderboard($regLower, $currentSeasonId, $bracket, $locale);
-                $entries = is_array($board['entries'] ?? null) ? $board['entries'] : [];
-                foreach ($entries as $entry) {
-                    if (!is_array($entry)) {
-                        continue;
-                    }
-                    $char = is_array($entry['character'] ?? null) ? $entry['character'] : [];
-                    $name = trim((string) ($char['name'] ?? ''));
-                    $slug = strtolower((string) ($char['realm']['slug'] ?? ''));
-                    if ($name === '' || $slug === '') {
-                        continue;
-                    }
-                    $faction = strtoupper((string) ($entry['faction']['type'] ?? $char['faction']['type'] ?? ''));
-                    $key = $name . '|' . $slug;
-                    if (isset($seenChars[$key])) {
-                        continue;
-                    }
-                    $seenChars[$key] = $faction;
-
-                    if (!isset($bySlug[$slug])) {
-                        $bySlug[$slug] = [
-                            'slug' => $slug,
-                            'name' => $realmNames[$slug] ?? ucwords(str_replace('-', ' ', $slug)),
-                            'region' => $reg,
-                            'alliance' => 0,
-                            'horde' => 0,
-                            'total' => 0,
-                        ];
-                    }
-                    if ($faction === 'ALLIANCE') {
-                        $bySlug[$slug]['alliance']++;
-                    } elseif ($faction === 'HORDE') {
-                        $bySlug[$slug]['horde']++;
-                    }
-                    $bySlug[$slug]['total']++;
+                $name = (string) ($ch['name'] ?? '');
+                $slug = (string) ($ch['slug'] ?? '');
+                $reg = (string) ($ch['region'] ?? '');
+                $faction = (string) ($ch['faction'] ?? '');
+                $server = (string) ($ch['server'] ?? '');
+                if ($addChar($bySlug, $seenChars, $realmNames, $name, $slug, $reg, $faction, $server)) {
+                    $wclCount++;
                 }
             }
         }
 
         if ($bySlug === []) {
-            $empty['notice'] = 'Could not load Retail PvP leaderboards from Blizzard right now.';
+            $empty['notice'] = 'Could not load Retail population from Blizzard PvP'
+                . ($hasWcl ? ' or Warcraft Logs' : '')
+                . ' right now.';
             $empty['has_live_counts'] = false;
             return $empty;
         }
@@ -310,24 +381,47 @@ final class PopulationService
         unset($r);
         ksort($byRegion);
 
+        $source = ($pvpCount > 0 && $wclCount > 0)
+            ? 'blizzard-pvp+wcl'
+            : ($wclCount > 0 ? 'wcl' : 'blizzard-pvp');
+
+        $notice = 'Still a sample of ladder + raid-logging actives — not total Retail players and not live online counts.';
+        if ($wclCount > 0 && $wclZone) {
+            $notice = 'Merged Blizzard PvP ladders with Warcraft Logs rankings for '
+                . $wclZone
+                . ' (+'
+                . number_format($wclCount)
+                . ' raid-logging chars). '
+                . $notice;
+        } elseif (!$hasWcl) {
+            $notice = 'PvP-ladder sample only — configure a Warcraft Logs API key for the raid half. ' . $notice;
+        }
+
         $out = [
             'game' => 'retail',
             'ironforge_key' => null,
             'supported' => true,
             'has_live_counts' => true,
-            'source' => 'blizzard-pvp',
-            'methodology' => 'Unique characters on Blizzard’s current Retail PvP season leaderboards (2v2, 3v3, RBG, Solo Shuffle, Blitz) — the same PvP half Ironforge uses for Classic. Raid-logging (Warcraft Logs) half is not included yet — needs a WCL API key. Not live “online” counts; ladder-active alts count separately.',
+            'source' => $source,
+            'methodology' => $source === 'blizzard-pvp+wcl'
+                ? 'Unique characters from Blizzard Retail PvP ladders + Warcraft Logs current-tier raid rankings (Ironforge-style). Sample of ladder/logging actives only — alts count separately; non-logging players are missing.'
+                : $empty['methodology'],
             'week' => $seasonId,
             'as_of' => gmdate('c', $asOfTs),
             'as_of_ts' => $asOfTs,
             'region' => $region,
-            'notice' => 'This is a PvP-ladder sample, not “how many people play Retail.” Ironforge does not publish Modern totals; WCL raid logs would widen the sample but still would not equal live online players.',
+            'notice' => $notice,
             'totals' => $totals,
             'groups' => array_values($byRegion),
             'realms' => $realms,
+            'parts' => [
+                'pvp' => $pvpCount,
+                'wcl' => $wclCount,
+                'wcl_zone' => $wclZone,
+            ],
         ];
 
-        @file_put_contents($cacheFile, json_encode($out, JSON_UNESCAPED_SLASHES));
+        @file_put_contents($cacheFile, json_encode($out, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
         return $out;
     }
 

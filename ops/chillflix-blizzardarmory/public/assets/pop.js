@@ -221,12 +221,32 @@
   }
 
   function retailClarityNote(data) {
-    if (!data || data.source !== "blizzard-pvp") return data && data.notice;
+    if (!data) return null;
+    var src = data.source || "";
+    if (src !== "blizzard-pvp" && src !== "blizzard-pvp+wcl" && src !== "wcl") {
+      return data.notice || null;
+    }
     var total = Number((data.totals && data.totals.total) || 0);
+    var parts = data.parts || {};
+    var detail = "";
+    if (parts.pvp || parts.wcl) {
+      detail =
+        " Breakdown: " +
+        fmt(parts.pvp || 0) +
+        " from PvP ladders" +
+        (parts.wcl
+          ? ", " +
+            fmt(parts.wcl) +
+            " new from WCL" +
+            (parts.wcl_zone ? " (" + parts.wcl_zone + ")" : "")
+          : "") +
+        ".";
+    }
     var base =
       "Not total Retail population. " +
       fmt(total) +
-      " is unique characters currently sitting on Blizzard’s PvP ladders in this region filter — a sample of ladder-active alts, not “players online” and not the whole game.";
+      " unique ladder/logging characters in this filter — a sample, not “players online.”" +
+      detail;
     return data.notice ? base + " " + data.notice : base;
   }
 
@@ -244,7 +264,10 @@
       }
     }
     if (subEl) {
-      if (data && data.source === "blizzard-pvp") {
+      if (data && (data.source === "blizzard-pvp+wcl" || data.source === "wcl")) {
+        subEl.textContent =
+          "Retail sample = Blizzard PvP ladders + Warcraft Logs current-tier raid rankings. Not live online counts and not the full player base.";
+      } else if (data && data.source === "blizzard-pvp") {
         subEl.textContent =
           "Retail sample = unique characters on current-season PvP ladders (2v2 / 3v3 / RBG / Shuffle / Blitz). Not live online counts and not the full player base.";
       } else if (data && data.methodology) {
@@ -261,9 +284,11 @@
     if (totalEl) totalEl.textContent = fmt(total);
     if (totalLabelEl) {
       totalLabelEl.textContent =
-        data && data.source === "blizzard-pvp"
-          ? "PvP ladder chars"
-          : "Sampled chars";
+        data && (data.source === "blizzard-pvp+wcl" || data.source === "wcl")
+          ? "PvP + WCL chars"
+          : data && data.source === "blizzard-pvp"
+            ? "PvP ladder chars"
+            : "Sampled chars";
     }
     if (allianceEl) allianceEl.textContent = fmt(alliance);
     if (hordeEl) hordeEl.textContent = fmt(horde);
