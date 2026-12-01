@@ -150,33 +150,6 @@ $clientSkin = match ($activeGame) {
     <?php require $viewFile; ?>
   </main>
 
-  <nav class="ha-dock" aria-label="Mobile game navigation">
-    <?php foreach ($games as $id => $meta): ?>
-      <?php
-        $supportsAh = ArmoryGames::supportsAuctionHouse($id);
-        if ($isAh) {
-          $href = $supportsAh
-            ? ba_url('/ah?game=' . rawurlencode($id))
-            : ba_url('/?game=' . rawurlencode($id));
-          $disabled = !$supportsAh;
-        } elseif ($isCharacter) {
-          $href = ba_url('/?game=' . rawurlencode($id));
-          $disabled = false;
-        } else {
-          $href = '#game-' . rawurlencode($id);
-          $disabled = false;
-        }
-      ?>
-      <a
-        href="<?= ba_e($href) ?>"
-        class="<?= $activeGame === $id ? 'is-on' : '' ?><?= !empty($disabled) ? ' is-disabled' : '' ?>"
-        data-game="<?= ba_e($id) ?>"
-        data-requires-realm="<?= !empty($meta['requires_realm']) ? '1' : '0' ?>"
-        data-supports-ah="<?= $supportsAh ? '1' : '0' ?>"
-      ><?= ba_e($meta['short']) ?></a>
-    <?php endforeach; ?>
-  </nav>
-
   <?php if (!$isCharacter): ?>
   <footer class="footer footer--home">
     <?= ba_e($siteName) ?> · Not affiliated with Blizzard.

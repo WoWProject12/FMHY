@@ -170,6 +170,7 @@ body.is-leaving .footer {
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
+  flex-wrap: wrap;
 }
 .brand {
   display: inline-flex;
@@ -339,70 +340,51 @@ body.is-leaving .footer {
   opacity: 0.42;
 }
 
-.ha-dock {
-  position: fixed;
-  left: 50%;
-  bottom: max(8px, env(safe-area-inset-bottom));
-  transform: translateX(-50%);
-  z-index: 80;
-  display: none;
-  gap: 0.2rem;
-  padding: 0.35rem;
-  border-radius: 999px;
-  background: rgba(20, 19, 17, 0.94);
-  border: 1px solid var(--wow-border);
-  backdrop-filter: blur(12px);
-  max-width: calc(100vw - 1rem);
-  overflow-x: auto;
-  align-items: center;
-}
-.ha-dock-mode {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.2rem 0.4rem;
-  margin-right: 0.2rem;
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.35);
-  border: 1px solid rgba(248, 183, 0, 0.22);
-}
-.ha-dock-mode-label {
-  font-size: 0.62rem;
-  padding: 0;
-}
-.ha-dock a {
-  color: rgba(244, 239, 230, 0.62);
-  text-decoration: none;
-  font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  padding: 0.45rem 0.65rem;
-  border-radius: 999px;
-  white-space: nowrap;
-}
-.ha-dock a.is-on {
-  color: #1a1208;
-  background: var(--wow-gold);
-}
-.ha-dock a.is-disabled { opacity: 0.42; }
-
 @media (max-width: 900px) {
-  :root { --dock-h: 2.85rem; }
-  /* Keep Armory/AH toggle in the top header; only game pills stay in the dock */
-  .ha-nav { display: none; }
+  :root { --dock-h: 0px; }
+  .site-header-inner {
+    padding: 0.45rem 0.65rem 0.5rem;
+    gap: 0.45rem 0.55rem;
+  }
   .ha-mode {
     display: inline-flex;
     margin-left: auto;
     margin-right: 0;
   }
-  .ha-dock { display: flex; }
-  body {
-    padding-bottom: calc(var(--dock-h) + env(safe-area-inset-bottom));
+  /* Game pills sit under brand/toggle as a full-width top bar */
+  .ha-nav {
+    display: flex;
+    order: 3;
+    flex: 1 1 100%;
+    width: 100%;
+    margin-left: 0;
+    margin-right: 0;
+    gap: 0.2rem;
+    padding: 0.15rem;
+    border-radius: 0.55rem;
+    background: rgba(0, 0, 0, 0.35);
+    border: 1px solid rgba(248, 183, 0, 0.18);
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
   }
-  /* Dock replaces the legal footer on small screens — kills extra page scroll */
-  body.page-home .footer,
-  body.page-ah .footer {
-    display: none;
+  .ha-nav::-webkit-scrollbar { display: none; }
+  .ha-nav-link {
+    flex: 1 1 0;
+    text-align: center;
+    justify-content: center;
+    min-width: 3.6rem;
+    padding: 0.48rem 0.4rem;
+    font-size: 0.68rem;
+    font-weight: 650;
+    border-radius: 0.4rem;
+  }
+  .ha-nav-link.is-on {
+    color: #1a1208;
+    background: var(--wow-gold);
+  }
+  body {
+    padding-bottom: env(safe-area-inset-bottom);
   }
 }
 @media (max-width: 520px) {
@@ -426,6 +408,11 @@ body.is-leaving .footer {
   .ha-mode.is-ah .ha-mode-knob,
   .ha-mode-toggle[aria-checked="true"] .ha-mode-knob {
     transform: translateX(1rem);
+  }
+  .ha-nav-link {
+    font-size: 0.64rem;
+    padding: 0.42rem 0.28rem;
+    min-width: 3.2rem;
   }
 }
 
@@ -2141,16 +2128,6 @@ body.page-ah .footer {
   .AhFaction-btn {
     min-height: 2.6rem;
     flex: 1 1 calc(50% - 0.35rem);
-  }
-  .ha-dock {
-    width: calc(100vw - 0.75rem);
-    justify-content: flex-start;
-    padding: 0.3rem;
-    gap: 0.15rem;
-  }
-  .ha-dock a[data-game] {
-    padding: 0.5rem 0.55rem;
-    font-size: 0.68rem;
   }
 }
 .site-header--ah {
