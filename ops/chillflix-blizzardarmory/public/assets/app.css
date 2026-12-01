@@ -2156,51 +2156,44 @@ body.page-ah .site-header--ah {
 .AhFrame {
   position: relative;
   z-index: 1;
-  border: 4px solid #4a4742;
-  border-image: none;
-  border-radius: 0.15rem;
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.04), transparent 16%),
-    repeating-linear-gradient(
-      90deg,
-      rgba(255, 255, 255, 0.015) 0 1px,
-      transparent 1px 8px
-    ),
-    linear-gradient(180deg, #3a3733 0%, #242220 26%, #121110 100%);
+  border: 0;
+  border-radius: 0;
+  background: #0a0908;
   box-shadow:
-    0 0 0 1px #7a7468,
-    0 0 0 5px #2a2826,
-    0 0 0 6px #5a564e,
-    0 28px 60px rgba(0, 0, 0, 0.65),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    inset 0 -2px 0 rgba(0, 0, 0, 0.5);
+    0 0 0 1px #2a2824,
+    0 24px 50px rgba(0, 0, 0, 0.7);
   overflow: hidden;
+  isolation: isolate;
 }
-.AhFrame-corner {
+/* Real Classic Browse chrome: Interface\AuctionFrame\UI-AuctionFrame-Browse-* */
+.AhFrame-skin {
   position: absolute;
-  width: 1.35rem;
-  height: 1.35rem;
-  z-index: 5;
+  inset: 0;
+  z-index: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.15fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
   pointer-events: none;
-  background:
-    linear-gradient(135deg, #c8c0b0 0%, #7a7468 45%, #3a3733 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
 }
-.AhFrame-corner--tl { top: -0.15rem; left: -0.15rem; clip-path: polygon(0 0, 100% 0, 0 100%); }
-.AhFrame-corner--tr { top: -0.15rem; right: -0.15rem; clip-path: polygon(0 0, 100% 0, 100% 100%); }
-.AhFrame-corner--bl { bottom: -0.15rem; left: -0.15rem; clip-path: polygon(0 0, 0 100%, 100% 100%); }
-.AhFrame-corner--br { bottom: -0.15rem; right: -0.15rem; clip-path: polygon(100% 0, 0 100%, 100% 100%); }
+.AhFrame-tile {
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  background-position: center;
+}
+.AhFrame-tile--tl { background-image: var(--ah-tile-tl); }
+.AhFrame-tile--t { background-image: var(--ah-tile-t); }
+.AhFrame-tile--tr { background-image: var(--ah-tile-tr); }
+.AhFrame-tile--bl { background-image: var(--ah-tile-bl); }
+.AhFrame-tile--b { background-image: var(--ah-tile-b); }
+.AhFrame-tile--br { background-image: var(--ah-tile-br); }
+.AhFrame > *:not(.AhFrame-skin) {
+  position: relative;
+  z-index: 1;
+}
 .AhPage--retail .AhFrame,
 .AhPage--mop .AhFrame,
 .AhPage--classic .AhFrame {
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.04), transparent 18%),
-    repeating-linear-gradient(
-      90deg,
-      rgba(255, 255, 255, 0.015) 0 1px,
-      transparent 1px 8px
-    ),
-    linear-gradient(180deg, #3a3733 0%, #242220 26%, #121110 100%);
+  background: #0a0908;
 }
 
 .AhFrame-titlebar {
@@ -2208,23 +2201,19 @@ body.page-ah .site-header--ah {
   grid-template-columns: auto 1fr auto;
   gap: 0.55rem 0.75rem;
   align-items: center;
-  padding: 0.75rem 0.95rem 0.65rem;
-  border-bottom: 1px solid rgba(140, 130, 110, 0.3);
-  background:
-    linear-gradient(180deg, rgba(50, 48, 44, 0.96), rgba(24, 22, 20, 0.94));
+  padding: 0.85rem 0.95rem 0.55rem 0.85rem;
+  border-bottom: 0;
+  background: transparent;
 }
 .AhFrame-orb {
-  width: 2.35rem;
-  height: 2.35rem;
+  width: 3.1rem;
+  height: 3.1rem;
   border-radius: 50%;
-  background:
-    radial-gradient(circle at 35% 30%, #c8b890, #6a6048 45%, #2a261e 80%);
-  box-shadow:
-    0 0 0 2px #8a7a58,
-    0 0 0 3px #2a2826,
-    inset 0 1px 0 rgba(255, 255, 255, 0.25);
-  border: 1px solid rgba(40, 36, 28, 0.9);
+  background: transparent;
+  box-shadow: none;
+  border: 0;
   flex: 0 0 auto;
+  /* Portrait ring already painted into Browse-TopLeft tile */
 }
 .AhFrame-titles {
   min-width: 0;
@@ -2262,10 +2251,9 @@ body.page-ah .site-header--ah {
   display: flex;
   align-items: end;
   gap: 0.2rem;
-  padding: 0.55rem 0.65rem 0.4rem;
-  border-top: 2px solid #5a5040;
-  background:
-    linear-gradient(180deg, #2a2824, #141310);
+  padding: 0.35rem 0.65rem 0.55rem;
+  border-top: 0;
+  background: transparent;
   flex-wrap: nowrap;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
@@ -2372,10 +2360,9 @@ body.page-ah .site-header--ah {
   min-height: 560px;
 }
 .AhSidebar {
-  border-right: 2px solid #4a4440;
-  background:
-    linear-gradient(180deg, #2a2824 0%, #1a1816 40%, #121110 100%);
-  padding: 0.45rem 0.4rem 0.65rem;
+  border-right: 0;
+  background: transparent;
+  padding: 0.35rem 0.35rem 0.65rem 0.55rem;
   display: flex;
   flex-direction: column;
   gap: 0.55rem;
@@ -2384,13 +2371,13 @@ body.page-ah .site-header--ah {
 .AhCatTree {
   display: flex;
   flex-direction: column;
-  gap: 0.12rem;
+  gap: 0.08rem;
   overflow: auto;
   flex: 1 1 auto;
   min-height: 0;
   padding-right: 0.1rem;
 }
-.AhCat { display: grid; gap: 0.08rem; }
+.AhCat { display: grid; gap: 0.04rem; }
 .AhCat-plate,
 .AhCat-sub {
   appearance: none;
@@ -2398,43 +2385,43 @@ body.page-ah .site-header--ah {
   text-align: left;
   font: inherit;
   cursor: pointer;
-  color: #e8dcc0;
+  color: #f0e6c8;
 }
+/* Real FilterBg plate texture from Interface\AuctionFrame\ */
 .AhCat-plate {
   display: grid;
   grid-template-columns: 0.85rem 1fr;
   align-items: center;
-  gap: 0.35rem;
-  border: 1px solid #6a6048;
-  border-radius: 0.12rem;
-  padding: 0.42rem 0.5rem;
-  background:
-    linear-gradient(180deg, #3a3730 0%, #2a2824 55%, #1e1c18 100%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.35);
+  gap: 0.3rem;
+  border: 0;
+  border-radius: 0.35rem;
+  padding: 0.38rem 0.55rem;
+  background-color: #1a1814;
+  background-image: var(--ah-filter-bg);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  box-shadow: none;
   font-size: 0.86rem;
   font-weight: 700;
   letter-spacing: 0.01em;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.85);
 }
 .AhCat-plate:hover {
-  border-color: #a09060;
-  color: #fff0c0;
-  background: linear-gradient(180deg, #454038, #2e2c28 55%, #22201c);
+  filter: brightness(1.18);
+  color: #fff8d8;
 }
 .AhCat-plate.is-on,
 .AhCat.is-active > .AhCat-plate {
-  border-color: #d4b05a;
-  color: #1a160c;
-  background: linear-gradient(180deg, #e8d890, #c0a858 50%, #8a7840);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  color: #fff8d0;
+  filter: brightness(1.35) saturate(1.1);
+  box-shadow: inset 0 0 0 1px rgba(240, 216, 120, 0.55);
 }
 .AhCat-chev {
   width: 0;
   height: 0;
   border-style: solid;
   border-width: 0.28rem 0 0.28rem 0.38rem;
-  border-color: transparent transparent transparent #c8b878;
+  border-color: transparent transparent transparent #d8c878;
   justify-self: center;
   transition: transform 0.12s ease;
 }
@@ -2443,32 +2430,42 @@ body.page-ah .site-header--ah {
 }
 .AhCat-plate.is-on .AhCat-chev,
 .AhCat.is-active > .AhCat-plate .AhCat-chev {
-  border-left-color: #2a2410;
+  border-left-color: #fff0b0;
 }
 .AhCat-subs {
   display: grid;
-  gap: 0.06rem;
-  padding: 0.1rem 0 0.2rem 0.55rem;
+  gap: 0.04rem;
+  padding: 0.08rem 0 0.15rem 0.35rem;
+  background-image: var(--ah-filter-lines);
+  background-repeat: repeat-y;
+  background-position: left top;
+  background-size: 12px auto;
 }
 .AhCat-subs[hidden] { display: none !important; }
 .AhCat-sub {
-  border: 1px solid transparent;
-  border-radius: 0.1rem;
-  padding: 0.28rem 0.45rem 0.28rem 0.7rem;
-  background: rgba(0, 0, 0, 0.22);
-  color: rgba(220, 210, 180, 0.88);
+  border: 0;
+  border-radius: 0.3rem;
+  padding: 0.26rem 0.5rem 0.26rem 0.85rem;
+  background-color: transparent;
+  background-image: var(--ah-filter-bg);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  color: rgba(235, 225, 195, 0.92);
   font-size: 0.78rem;
   font-weight: 600;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.8);
+  opacity: 0.92;
 }
 .AhCat-sub:hover {
-  border-color: rgba(160, 140, 80, 0.45);
-  color: #fff0c8;
-  background: rgba(80, 70, 40, 0.35);
+  color: #fff8d8;
+  filter: brightness(1.15);
+  opacity: 1;
 }
 .AhCat-sub.is-on {
-  border-color: #c8a848;
-  color: #1a160c;
-  background: linear-gradient(180deg, #d8c878, #a89048);
+  color: #fff8d0;
+  filter: brightness(1.35);
+  box-shadow: inset 0 0 0 1px rgba(240, 216, 120, 0.5);
+  opacity: 1;
 }
 .AhSidebar-foot {
   margin-top: auto;
@@ -2582,9 +2579,7 @@ body.page-ah .site-header--ah {
   display: grid;
   grid-template-rows: auto auto minmax(280px, 1fr) auto auto;
   min-width: 0;
-  background:
-    radial-gradient(ellipse 80% 40% at 50% 0%, rgba(180, 180, 180, 0.03), transparent 50%),
-    #141310;
+  background: transparent;
 }
 .AhFilterBar {
   display: grid;
@@ -2592,8 +2587,8 @@ body.page-ah .site-header--ah {
   gap: 0.45rem 0.55rem;
   align-items: end;
   padding: 0.65rem 0.75rem 0.55rem;
-  border-bottom: 1px solid #3a3630;
-  background: linear-gradient(180deg, #242220, #181614);
+  border-bottom: 1px solid rgba(80, 70, 50, 0.35);
+  background: transparent;
 }
 .AhFilter {
   display: grid;
@@ -2612,8 +2607,8 @@ body.page-ah .site-header--ah {
   gap: 0.75rem;
   align-items: baseline;
   padding: 0.4rem 0.75rem;
-  border-bottom: 1px solid #3a3630;
-  background: #1a1814;
+  border-bottom: 1px solid rgba(80, 70, 50, 0.28);
+  background: transparent;
 }
 .AhStatus {
   margin: 0;
@@ -2654,13 +2649,10 @@ body.page-ah .site-header--ah {
 }
 .AhList {
   padding-bottom: 0.35rem;
-  background:
-    repeating-linear-gradient(
-      0deg,
-      rgba(220, 215, 205, 0.015) 0 1px,
-      transparent 1px 28px
-    ),
-    #121110;
+  background: transparent;
+}
+.AhBrowse {
+  background: transparent;
 }
 .AhRow {
   width: 100%;

@@ -25,8 +25,9 @@ $clientJson = json_encode(
     JSON_UNESCAPED_UNICODE
 );
 $categories = AuctionCategories::tree();
+$ahBg = ba_asset('renders/bg-auction-house-v2.svg');
+$af = static fn (string $file): string => ba_asset('blizzard/auctionframe/' . $file);
 ?>
-<?php $ahBg = ba_asset('renders/bg-auction-house-v2.svg'); ?>
 <section
   class="AhPage AhPage--<?= ba_e((string) $client['skin']) ?>"
   id="ba-ah"
@@ -35,17 +36,31 @@ $categories = AuctionCategories::tree();
   data-api-houses="<?= ba_e(ba_url('/api/ah/houses')) ?>"
   data-api-search="<?= ba_e(ba_url('/api/ah/search')) ?>"
   data-clients="<?= ba_e((string) $clientJson) ?>"
-  style="--ah-hall:url('<?= ba_e($ahBg) ?>')"
+  style="
+    --ah-hall:url('<?= ba_e($ahBg) ?>');
+    --ah-tile-tl:url('<?= ba_e($af('ui-auctionframe-browse-topleft.png')) ?>');
+    --ah-tile-t:url('<?= ba_e($af('ui-auctionframe-browse-top.png')) ?>');
+    --ah-tile-tr:url('<?= ba_e($af('ui-auctionframe-browse-topright.png')) ?>');
+    --ah-tile-bl:url('<?= ba_e($af('ui-auctionframe-browse-botleft.png')) ?>');
+    --ah-tile-b:url('<?= ba_e($af('ui-auctionframe-browse-bot.png')) ?>');
+    --ah-tile-br:url('<?= ba_e($af('ui-auctionframe-browse-botright.png')) ?>');
+    --ah-filter-bg:url('<?= ba_e($af('ui-auctionframe-filterbg.png')) ?>');
+    --ah-filter-lines:url('<?= ba_e($af('ui-auctionframe-filterlines.png')) ?>');
+  "
 >
   <div class="AhStage" aria-hidden="true">
     <div class="AhStage-art"></div>
     <div class="AhStage-shade"></div>
   </div>
   <div class="AhFrame" id="ba-ah-frame">
-    <span class="AhFrame-corner AhFrame-corner--tl" aria-hidden="true"></span>
-    <span class="AhFrame-corner AhFrame-corner--tr" aria-hidden="true"></span>
-    <span class="AhFrame-corner AhFrame-corner--bl" aria-hidden="true"></span>
-    <span class="AhFrame-corner AhFrame-corner--br" aria-hidden="true"></span>
+    <div class="AhFrame-skin" aria-hidden="true">
+      <span class="AhFrame-tile AhFrame-tile--tl"></span>
+      <span class="AhFrame-tile AhFrame-tile--t"></span>
+      <span class="AhFrame-tile AhFrame-tile--tr"></span>
+      <span class="AhFrame-tile AhFrame-tile--bl"></span>
+      <span class="AhFrame-tile AhFrame-tile--b"></span>
+      <span class="AhFrame-tile AhFrame-tile--br"></span>
+    </div>
 
     <div class="AhFrame-titlebar">
       <span class="AhFrame-orb" aria-hidden="true"></span>
