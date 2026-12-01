@@ -2,6 +2,7 @@
 declare(strict_types=1);
 /** @var string $default_game */
 /** @var string $default_region */
+require_once dirname(__DIR__) . '/lib/AuctionCategories.php';
 $defaultGame = ArmoryGames::normalize((string) ($default_game ?? 'retail'));
 $defaultRegion = ba_region((string) ($default_region ?? 'eu'));
 if ($defaultRegion === 'all') {
@@ -23,6 +24,7 @@ $clientJson = json_encode(
     ),
     JSON_UNESCAPED_UNICODE
 );
+$categories = AuctionCategories::tree();
 ?>
 <?php $ahBg = ba_asset('renders/bg-auction-house-v2.svg'); ?>
 <section
@@ -48,26 +50,25 @@ $clientJson = json_encode(
     <div class="AhFrame-titlebar">
       <span class="AhFrame-orb" aria-hidden="true"></span>
       <div class="AhFrame-titles">
-        <h1 class="AhFrame-title" id="ba-ah-title"><?= ba_e((string) $client['title']) ?></h1>
+        <h1 class="AhFrame-title" id="ba-ah-title">Browse Auctions</h1>
         <p class="AhFrame-sub" id="ba-ah-sub"><?= ba_e((string) $client['subtitle']) ?></p>
       </div>
-      <label class="AhMiniField AhMiniField--region AhMiniField--titlebar">
-        <span>Region</span>
-        <select id="ba-ah-region" name="region" aria-label="Region">
-          <?php foreach (['eu' => 'EU', 'us' => 'US', 'kr' => 'KR', 'tw' => 'TW'] as $val => $label): ?>
-            <option value="<?= ba_e($val) ?>" <?= $defaultRegion === $val ? 'selected' : '' ?>><?= ba_e($label) ?></option>
-          <?php endforeach; ?>
-        </select>
-      </label>
-    </div>
-
-    <div class="AhFrame-tabs" role="tablist" aria-label="Auction House tabs">
-      <button type="button" class="AhTab is-on" role="tab" aria-selected="true" data-panel="browse" id="ba-ah-tab-browse">Browse</button>
-      <button type="button" class="AhTab" role="tab" aria-selected="false" data-panel="bids" id="ba-ah-tab-bids" disabled title="Bids require a logged-in character">Bids</button>
-      <button type="button" class="AhTab" role="tab" aria-selected="false" data-panel="auctions" id="ba-ah-tab-auctions" disabled title="Auctions require a logged-in character">Auctions</button>
-      <button type="button" class="AhTab" role="tab" aria-selected="false" data-panel="commodities" id="ba-ah-tab-commodities" <?= !empty($client['has_commodities']) ? '' : 'hidden' ?>>Commodities</button>
-      <!-- Client is chosen in the site header (same as Armory). -->
-      <input type="hidden" id="ba-ah-game" name="game" value="<?= ba_e($defaultGame) ?>">
+      <div class="AhTitleControls">
+        <label class="AhMiniField AhMiniField--region AhMiniField--titlebar">
+          <span>Region</span>
+          <select id="ba-ah-region" name="region" aria-label="Region">
+            <?php foreach (['eu' => 'EU', 'us' => 'US', 'kr' => 'KR', 'tw' => 'TW'] as $val => $label): ?>
+              <option value="<?= ba_e($val) ?>" <?= $defaultRegion === $val ? 'selected' : '' ?>><?= ba_e($label) ?></option>
+            <?php endforeach; ?>
+          </select>
+        </label>
+        <label class="AhMiniField AhMiniField--titlebar" id="ba-ah-realm-wrap">
+          <span id="ba-ah-realm-label">Realm</span>
+          <select name="cr" id="ba-ah-realm" disabled aria-label="Connected realm">
+            <option value="">Loading…</option>
+          </select>
+        </label>
+      </div>
     </div>
 
     <div class="AhFaction" id="ba-ah-faction" hidden role="tablist" aria-label="Auction house">
@@ -75,42 +76,50 @@ $clientJson = json_encode(
     </div>
 
     <form class="AhBody" id="ba-ah-form" autocomplete="off" data-no-loader="1">
-      <aside class="AhSidebar">
-        <div class="AhPanel">
-          <h2 class="AhPanel-title">Search filters</h2>
+      <aside class="AhSidebar" aria-label="Auction categories">
+        <div class="AhCatTree" id="ba-ah-cats" role="tree">
+          <?php foreach ($categories as $cat): ?>
+            <div
+              class="AhCat"
+              data-cat-id="<?= ba_e((string) $cat['id']) ?>"
+              data-item-class="<?= ba_e((string) $cat['class']) ?>"
+            >
+              <button
+                type="button"
+                class="AhCat-plate"
+                role="treeitem"
+                aria-expanded="false"
+                data-cat="<?= ba_e((string) $cat['id']) ?>"
+                data-item-class="<?= ba_e((string) $cat['class']) ?>"
+                data-item-subclass=""
+              >
+                <span class="AhCat-chev" aria-hidden="true"></span>
+                <span class="AhCat-label"><?= ba_e((string) $cat['label']) ?></span>
+              </button>
+              <div class="AhCat-subs" hidden role="group" aria-label="<?= ba_e((string) $cat['label']) ?> subclasses">
+                <?php foreach ($cat['subs'] as $sub): ?>
+                  <button
+                    type="button"
+                    class="AhCat-sub"
+                    role="treeitem"
+                    data-cat="<?= ba_e((string) $cat['id']) ?>"
+                    data-item-class="<?= ba_e((string) $cat['class']) ?>"
+                    data-item-subclass="<?= ba_e((string) $sub['subclass']) ?>"
+                    data-sub-id="<?= ba_e((string) $sub['id']) ?>"
+                  ><?= ba_e((string) $sub['label']) ?></button>
+                <?php endforeach; ?>
+              </div>
+            </div>
+          <?php endforeach; ?>
+        </div>
 
-          <label class="AhField" id="ba-ah-realm-wrap">
-            <span id="ba-ah-realm-label">Realm</span>
-            <select name="cr" id="ba-ah-realm" disabled>
-              <option value="">Loading realms…</option>
-            </select>
-          </label>
-
+        <div class="AhSidebar-foot">
           <label class="AhField" id="ba-ah-house-wrap" hidden>
             <span>House</span>
             <select name="house" id="ba-ah-house">
               <option value="">—</option>
             </select>
           </label>
-
-          <label class="AhField">
-            <span>Name / item ID</span>
-            <input type="search" name="q" id="ba-ah-q" placeholder="Search…" enterkeyhint="search">
-          </label>
-
-          <label class="AhField">
-            <span>Rarity</span>
-            <select name="quality" id="ba-ah-quality">
-              <option value="">Any</option>
-              <option value="POOR">Poor</option>
-              <option value="COMMON">Common</option>
-              <option value="UNCOMMON">Uncommon</option>
-              <option value="RARE">Rare</option>
-              <option value="EPIC">Epic</option>
-              <option value="LEGENDARY">Legendary</option>
-            </select>
-          </label>
-
           <div class="AhField" id="ba-ah-mode-wrap" <?= !empty($client['has_commodities']) ? '' : 'hidden' ?>>
             <span>Catalog</span>
             <div class="AhMode" role="group" aria-label="Auction catalog">
@@ -119,12 +128,6 @@ $clientJson = json_encode(
             </div>
             <input type="hidden" name="mode" id="ba-ah-mode" value="auctions">
           </div>
-
-          <button type="submit" class="AhSubmit" id="ba-ah-submit">Search</button>
-          <button type="button" class="AhGhost" id="ba-ah-reset">Reset</button>
-        </div>
-
-        <div class="AhPanel AhPanel--hint">
           <p class="AhHint" id="ba-ah-client-hint">
             <?= !empty($client['has_faction_houses'])
               ? 'Classic-style faction houses. Alliance, Horde, and Blackwater each have their own book.'
@@ -136,6 +139,30 @@ $clientJson = json_encode(
       </aside>
 
       <div class="AhMain">
+        <div class="AhFilterBar">
+          <label class="AhFilter AhFilter--name">
+            <span>Name</span>
+            <input type="search" name="q" id="ba-ah-q" placeholder="" enterkeyhint="search">
+          </label>
+          <button type="button" class="AhGhost AhGhost--reset" id="ba-ah-reset">Reset</button>
+          <label class="AhFilter AhFilter--rarity">
+            <span>Rarity</span>
+            <select name="quality" id="ba-ah-quality">
+              <option value="">All</option>
+              <option value="POOR">Poor</option>
+              <option value="COMMON">Common</option>
+              <option value="UNCOMMON">Uncommon</option>
+              <option value="RARE">Rare</option>
+              <option value="EPIC">Epic</option>
+              <option value="LEGENDARY">Legendary</option>
+            </select>
+          </label>
+          <button type="submit" class="AhSubmit" id="ba-ah-submit">Search</button>
+          <input type="hidden" id="ba-ah-item-class" name="item_class" value="">
+          <input type="hidden" id="ba-ah-item-subclass" name="item_subclass" value="">
+          <input type="hidden" id="ba-ah-game" name="game" value="<?= ba_e($defaultGame) ?>">
+        </div>
+
         <div class="AhStatusBar">
           <p class="AhStatus" id="ba-ah-status" role="status" aria-live="polite">Select a realm to open the auction book.</p>
           <div class="AhStatusMeta" id="ba-ah-meta" hidden></div>
@@ -143,18 +170,18 @@ $clientJson = json_encode(
 
         <div class="AhBrowse" id="ba-ah-browse">
           <div class="AhListHead" aria-hidden="true">
-            <span class="AhCol AhCol--item">Item</span>
-            <span class="AhCol AhCol--lvl">ilvl</span>
+            <span class="AhCol AhCol--item">Auction Item</span>
+            <span class="AhCol AhCol--lvl">iLvl</span>
             <span class="AhCol AhCol--qty">Qty</span>
-            <span class="AhCol AhCol--time">Time</span>
+            <span class="AhCol AhCol--time">Left</span>
             <span class="AhCol AhCol--unit">Unit</span>
-            <span class="AhCol AhCol--buy">Buyout</span>
+            <span class="AhCol AhCol--buy">Price</span>
           </div>
           <div class="AhList" id="ba-ah-list" role="listbox" aria-label="Auction results"></div>
           <div class="AhEmpty" id="ba-ah-empty">
             <div class="AhEmpty-frame">
               <strong id="ba-ah-empty-title">No auctions loaded</strong>
-              <p id="ba-ah-empty-body">Choose a realm on the left, then search or browse the current snapshot.</p>
+              <p id="ba-ah-empty-body">Choose a realm, then open a category plate or search by name.</p>
             </div>
           </div>
         </div>
@@ -170,6 +197,13 @@ $clientJson = json_encode(
           <div class="AhDetail-stats" id="ba-ah-detail-stats"></div>
           <h4 class="AhDetail-section">Cheapest listings</h4>
           <div class="AhDetail-samples" id="ba-ah-detail-samples"></div>
+        </div>
+
+        <div class="AhFrame-tabs" role="tablist" aria-label="Auction House tabs">
+          <button type="button" class="AhTab is-on" role="tab" aria-selected="true" data-panel="browse" id="ba-ah-tab-browse">Browse</button>
+          <button type="button" class="AhTab" role="tab" aria-selected="false" data-panel="bids" id="ba-ah-tab-bids" disabled title="Bids require a logged-in character">Bids</button>
+          <button type="button" class="AhTab" role="tab" aria-selected="false" data-panel="auctions" id="ba-ah-tab-auctions" disabled title="Auctions require a logged-in character">Auctions</button>
+          <button type="button" class="AhTab" role="tab" aria-selected="false" data-panel="commodities" id="ba-ah-tab-commodities" <?= !empty($client['has_commodities']) ? '' : 'hidden' ?>>Commodities</button>
         </div>
       </div>
     </form>

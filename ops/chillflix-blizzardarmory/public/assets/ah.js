@@ -15,6 +15,9 @@
   var factionEl = document.getElementById("ba-ah-faction");
   var qEl = document.getElementById("ba-ah-q");
   var qualityEl = document.getElementById("ba-ah-quality");
+  var itemClassEl = document.getElementById("ba-ah-item-class");
+  var itemSubclassEl = document.getElementById("ba-ah-item-subclass");
+  var catsEl = document.getElementById("ba-ah-cats");
   var modeWrap = document.getElementById("ba-ah-mode-wrap");
   var modeInput = document.getElementById("ba-ah-mode");
   var statusEl = document.getElementById("ba-ah-status");
@@ -98,6 +101,55 @@
     return html;
   }
 
+  function currentItemClass() {
+    return itemClassEl ? String(itemClassEl.value || "").trim() : "";
+  }
+
+  function currentItemSubclass() {
+    return itemSubclassEl ? String(itemSubclassEl.value || "").trim() : "";
+  }
+
+  function syncCatUi() {
+    if (!catsEl) return;
+    var wantClass = currentItemClass();
+    var wantSub = currentItemSubclass();
+    catsEl.querySelectorAll(".AhCat").forEach(function (cat) {
+      var plate = cat.querySelector(".AhCat-plate");
+      var subs = cat.querySelector(".AhCat-subs");
+      var catClass = plate ? plate.getAttribute("data-item-class") || "" : "";
+      var isClass = wantClass !== "" && catClass === wantClass;
+      var open = cat.classList.contains("is-open") || (isClass && wantSub !== "");
+      if (isClass && wantSub === "") open = true;
+      cat.classList.toggle("is-open", open);
+      cat.classList.toggle("is-active", isClass && wantSub === "");
+      if (plate) {
+        plate.setAttribute("aria-expanded", open ? "true" : "false");
+        plate.classList.toggle("is-on", isClass && wantSub === "");
+      }
+      if (subs) subs.hidden = !open;
+      cat.querySelectorAll(".AhCat-sub").forEach(function (btn) {
+        var sub = btn.getAttribute("data-item-subclass") || "";
+        btn.classList.toggle("is-on", isClass && wantSub !== "" && sub === wantSub);
+      });
+    });
+  }
+
+  function setCategory(itemClass, itemSubclass, opts) {
+    opts = opts || {};
+    if (itemClassEl) itemClassEl.value = itemClass || "";
+    if (itemSubclassEl) itemSubclassEl.value = itemSubclass || "";
+    if (itemClass) {
+      catsEl &&
+        catsEl.querySelectorAll(".AhCat").forEach(function (cat) {
+          var plate = cat.querySelector(".AhCat-plate");
+          var catClass = plate ? plate.getAttribute("data-item-class") || "" : "";
+          cat.classList.toggle("is-open", catClass === itemClass);
+        });
+    }
+    syncCatUi();
+    if (!opts.silent) runSearch();
+  }
+
   function applyClientSkin() {
     var game = gameEl ? gameEl.value : "retail";
     var client = clientFor(game);
@@ -106,7 +158,7 @@
       (client.skin || "classic") +
       (currentMode() === "commodities" ? " is-commodities" : "");
     root.setAttribute("data-game", game);
-    if (titleEl) titleEl.textContent = client.title || "Auction House";
+    if (titleEl) titleEl.textContent = "Browse Auctions";
     if (subEl) subEl.textContent = client.subtitle || "";
     if (modeWrap) modeWrap.hidden = !client.has_commodities;
     if (!client.has_commodities && modeInput) modeInput.value = "auctions";
@@ -489,7 +541,11 @@
       "&q=" +
       encodeURIComponent(qEl ? qEl.value.trim() : "") +
       "&quality=" +
-      encodeURIComponent(qualityEl ? qualityEl.value : "");
+      encodeURIComponent(qualityEl ? qualityEl.value : "") +
+      "&item_class=" +
+      encodeURIComponent(currentItemClass()) +
+      "&item_subclass=" +
+      encodeURIComponent(currentItemSubclass());
     if (mode === "auctions") {
       url += "&cr=" + encodeURIComponent(realmEl.value);
       if (houseEl && houseEl.value) url += "&house=" + encodeURIComponent(houseEl.value);
@@ -523,11 +579,16 @@
         } else if (!results.length) {
           setStatus("No matching auctions.");
         } else {
+          var catBit = currentItemSubclass() || currentItemClass();
           setStatus(
             results.length +
               " result" +
               (results.length === 1 ? "" : "s") +
-              (qEl && qEl.value.trim() ? " for “" + qEl.value.trim() + "”" : " on browse")
+              (qEl && qEl.value.trim()
+                ? " for “" + qEl.value.trim() + "”"
+                : catBit
+                  ? " in " + catBit
+                  : " on browse")
           );
         }
       })
@@ -552,7 +613,48 @@
       if (qEl) qEl.value = "";
       if (qualityEl) qualityEl.value = "";
       selectedId = null;
+      setCategory("", "", { silent: true });
+      if (catsEl) {
+        catsEl.querySelectorAll(".AhCat").forEach(function (cat) {
+          cat.classList.remove("is-open");
+        });
+        syncCatUi();
+      }
       runSearch();
+    });
+  }
+
+  if (catsEl) {
+    catsEl.addEventListener("click", function (ev) {
+      var plate = ev.target.closest(".AhCat-plate");
+      var sub = ev.target.closest(".AhCat-sub");
+      if (sub) {
+        ev.preventDefault();
+        setCategory(
+          sub.getAttribute("data-item-class") || "",
+          sub.getAttribute("data-item-subclass") || ""
+        );
+        return;
+      }
+      if (!plate) return;
+      ev.preventDefault();
+      var cat = plate.closest(".AhCat");
+      var itemClass = plate.getAttribute("data-item-class") || "";
+      var already =
+        currentItemClass() === itemClass && currentItemSubclass() === "";
+      var wasOpen = cat && cat.classList.contains("is-open");
+      if (catsEl) {
+        catsEl.querySelectorAll(".AhCat").forEach(function (other) {
+          if (other !== cat) other.classList.remove("is-open");
+        });
+      }
+      if (already && wasOpen) {
+        if (cat) cat.classList.remove("is-open");
+        setCategory("", "");
+        return;
+      }
+      if (cat) cat.classList.add("is-open");
+      setCategory(itemClass, "");
     });
   }
   if (gameEl) {
@@ -638,5 +740,6 @@
   });
 
   applyClientSkin();
+  syncCatUi();
   loadRealms();
 })();

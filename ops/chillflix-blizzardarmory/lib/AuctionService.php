@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/ArmoryGames.php';
+require_once __DIR__ . '/AuctionCategories.php';
 require_once __DIR__ . '/BlizzardClient.php';
 require_once __DIR__ . '/IconService.php';
 require_once __DIR__ . '/helpers.php';
@@ -175,7 +176,9 @@ final class AuctionService
         ?int $houseId = null,
         string $mode = 'auctions',
         int $limit = 40,
-        string $quality = ''
+        string $quality = '',
+        string $itemClass = '',
+        string $itemSubclass = ''
     ): array {
         $game = ArmoryGames::normalize($game);
         $region = ba_region($region);
@@ -189,6 +192,9 @@ final class AuctionService
         if (!in_array($quality, ['POOR', 'COMMON', 'UNCOMMON', 'RARE', 'EPIC', 'LEGENDARY', 'ARTIFACT', 'HEIRLOOM'], true)) {
             $quality = '';
         }
+        $itemClass = trim($itemClass);
+        $itemSubclass = trim($itemSubclass);
+        $hasClassFilter = $itemClass !== '' || $itemSubclass !== '';
 
         $empty = [
             'game' => $game,
@@ -198,6 +204,8 @@ final class AuctionService
             'mode' => $mode,
             'query' => $query,
             'quality' => $quality,
+            'item_class' => $itemClass,
+            'item_subclass' => $itemSubclass,
             'client' => self::clientProfile($game),
             'total_auctions' => 0,
             'unique_items' => 0,
@@ -235,13 +243,13 @@ final class AuctionService
         $empty['total_auctions'] = (int) ($snapshot['total'] ?? 0);
         $empty['unique_items'] = count($byItem);
 
-        $itemIds = $this->resolveItemIds($game, $query, $limit);
+        $itemIds = $this->resolveItemIds($game, $query, $hasClassFilter ? max($limit * 4, 80) : $limit);
         if ($query !== '' && $itemIds === []) {
             $empty['notice'] = 'No items matched “' . $query . '”.';
             return $empty;
         }
 
-        // No query: show cheapest unit-price items currently on the AH (browse).
+        // No query: browse cheapest listings; with a class plate, scan deeper so Armor→Plate hits.
         if ($itemIds === []) {
             $pairs = [];
             foreach ($byItem as $id => $agg) {
@@ -252,14 +260,25 @@ final class AuctionService
                 $pairs[] = [(int) $id, $unit];
             }
             usort($pairs, static fn (array $a, array $b): int => $a[1] <=> $b[1]);
-            $itemIds = array_map(static fn (array $p): int => $p[0], array_slice($pairs, 0, min(24, $limit)));
+            $scan = $hasClassFilter || $quality !== '' ? min(count($pairs), 900) : min(24, $limit);
+            $itemIds = array_map(static fn (array $p): int => $p[0], array_slice($pairs, 0, $scan));
         }
 
         $results = [];
+        $scanned = 0;
         foreach ($itemIds as $itemId) {
+            $scanned++;
             $agg = $byItem[(string) $itemId] ?? $byItem[$itemId] ?? null;
             $meta = $this->itemMeta($game, $region, $itemId, $locale);
             if ($quality !== '' && ($meta['quality'] ?? '') !== $quality) {
+                continue;
+            }
+            if ($hasClassFilter && !AuctionCategories::matches(
+                (string) ($meta['item_class'] ?? ''),
+                (string) ($meta['item_subclass'] ?? ''),
+                $itemClass,
+                $itemSubclass
+            )) {
                 continue;
             }
             if (!is_array($agg)) {
@@ -270,6 +289,9 @@ final class AuctionService
                 continue;
             }
             $results[] = $this->resultRow($itemId, $meta, $agg);
+            if ($hasClassFilter && $query === '' && count($results) >= $limit) {
+                break;
+            }
         }
 
         usort($results, static function (array $a, array $b): int {
@@ -287,10 +309,17 @@ final class AuctionService
         });
 
         $empty['results'] = array_slice($results, 0, $limit);
-        if ($empty['results'] === [] && $query === '' && $quality === '') {
+        if ($empty['results'] === [] && $query === '' && $quality === '' && !$hasClassFilter) {
             $empty['notice'] = 'No auctions found on this house.';
-        } elseif ($empty['results'] === [] && $quality !== '') {
-            $empty['notice'] = 'No ' . ucfirst(strtolower($quality)) . ' items matched.';
+        } elseif ($empty['results'] === [] && ($quality !== '' || $hasClassFilter)) {
+            $label = $itemSubclass !== '' ? $itemSubclass : ($itemClass !== '' ? $itemClass : '');
+            if ($quality !== '' && $label !== '') {
+                $empty['notice'] = 'No ' . ucfirst(strtolower($quality)) . ' ' . $label . ' auctions matched.';
+            } elseif ($quality !== '') {
+                $empty['notice'] = 'No ' . ucfirst(strtolower($quality)) . ' items matched.';
+            } else {
+                $empty['notice'] = 'No ' . $label . ' auctions matched on this house.';
+            }
         }
         return $empty;
     }

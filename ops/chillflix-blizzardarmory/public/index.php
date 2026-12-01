@@ -117,10 +117,24 @@ if (preg_match('#^/api/ah/search/?$#', $path)) {
     $mode = (string) ($_GET['mode'] ?? 'auctions');
     $limit = (int) ($_GET['limit'] ?? 40);
     $quality = (string) ($_GET['quality'] ?? '');
+    $itemClass = (string) ($_GET['item_class'] ?? '');
+    $itemSubclass = (string) ($_GET['item_subclass'] ?? '');
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: public, max-age=60');
     echo json_encode(
-        $auctions->search($game, $region, $cr, $q, $locale, $house, $mode, $limit, $quality),
+        $auctions->search(
+            $game,
+            $region,
+            $cr,
+            $q,
+            $locale,
+            $house,
+            $mode,
+            $limit,
+            $quality,
+            $itemClass,
+            $itemSubclass
+        ),
         JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT
     );
     exit;

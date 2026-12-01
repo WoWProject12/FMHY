@@ -2034,19 +2034,24 @@ body.page-ah .site-header--ah {
     grid-template-columns: auto 1fr;
     grid-template-areas:
       "orb titles"
-      "region region";
+      "controls controls";
     gap: 0.45rem 0.55rem;
   }
   .AhFrame-orb { grid-area: orb; }
   .AhFrame-titles { grid-area: titles; }
-  .AhMiniField--titlebar {
-    grid-area: region;
+  .AhTitleControls {
+    grid-area: controls;
     justify-self: stretch;
+    width: 100%;
+  }
+  .AhMiniField--titlebar {
+    justify-self: stretch;
+    flex: 1 1 0;
   }
   .AhFrame-title { font-size: 1.2rem; }
   .AhFrame-sub { font-size: 0.72rem; }
   .AhFrame-tabs {
-    padding: 0.55rem 0.4rem 0;
+    padding: 0.45rem 0.4rem 0.35rem;
     gap: 0.15rem;
   }
   .AhTab {
@@ -2060,7 +2065,14 @@ body.page-ah .site-header--ah {
   }
   .AhMiniField { width: 100%; margin: 0 0 0.45rem; }
   .AhBody { min-height: 0; }
-  .AhSidebar { padding: 0.6rem; }
+  .AhSidebar { padding: 0.35rem; max-height: 16rem; }
+  .AhCatTree { max-height: 12rem; }
+  .AhFilterBar {
+    grid-template-columns: 1fr auto;
+    gap: 0.4rem;
+  }
+  .AhFilter--rarity { grid-column: 1 / -1; }
+  .AhSubmit { grid-column: 1 / -1; }
   .AhMain { min-height: 20rem; }
   .AhFaction {
     padding: 0.55rem 0.45rem 0;
@@ -2202,13 +2214,16 @@ body.page-ah .site-header--ah {
     linear-gradient(180deg, rgba(50, 48, 44, 0.96), rgba(24, 22, 20, 0.94));
 }
 .AhFrame-orb {
-  width: 1.15rem;
-  height: 1.15rem;
+  width: 2.35rem;
+  height: 2.35rem;
   border-radius: 50%;
   background:
-    radial-gradient(circle at 35% 30%, #e8e4dc, #9a9488 45%, #3a3733 80%);
-  box-shadow: 0 0 10px rgba(180, 175, 160, 0.18);
-  border: 1px solid rgba(90, 86, 78, 0.7);
+    radial-gradient(circle at 35% 30%, #c8b890, #6a6048 45%, #2a261e 80%);
+  box-shadow:
+    0 0 0 2px #8a7a58,
+    0 0 0 3px #2a2826,
+    inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  border: 1px solid rgba(40, 36, 28, 0.9);
   flex: 0 0 auto;
 }
 .AhFrame-titles {
@@ -2219,65 +2234,74 @@ body.page-ah .site-header--ah {
 .AhFrame-title {
   margin: 0;
   font-family: var(--font-brand);
-  font-size: 1.55rem;
+  font-size: 1.45rem;
   font-weight: 700;
   letter-spacing: 0.02em;
-  color: var(--ah-accent);
-  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.7);
+  color: #f0d878;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.85);
 }
 .AhFrame-sub {
   margin: 0;
   color: var(--ah-muted);
-  font-size: 0.82rem;
+  font-size: 0.78rem;
+}
+.AhTitleControls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.65rem;
+  justify-content: flex-end;
+  align-items: end;
 }
 .AhMiniField--titlebar {
   margin: 0;
   justify-self: end;
+  min-width: 7.5rem;
 }
 
 .AhFrame-tabs {
   display: flex;
   align-items: end;
-  gap: 0.25rem;
-  padding: 0.7rem 0.75rem 0;
-  border-bottom: 2px solid #5a564e;
+  gap: 0.2rem;
+  padding: 0.55rem 0.65rem 0.4rem;
+  border-top: 2px solid #5a5040;
   background:
-    linear-gradient(180deg, #2e2c29, #181716);
+    linear-gradient(180deg, #2a2824, #141310);
   flex-wrap: nowrap;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
+  margin-top: auto;
 }
 .AhTab {
   appearance: none;
-  border: 1px solid #5a564e;
+  border: 1px solid #6a6048;
   border-bottom: 0;
   background:
-    linear-gradient(180deg, #3a3733, #242220);
-  color: rgba(210, 205, 195, 0.7);
+    linear-gradient(180deg, #3a3730, #22201c);
+  color: rgba(230, 210, 150, 0.72);
   font: inherit;
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   font-weight: 800;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-  padding: 0.72rem 1.15rem 0.6rem;
-  border-radius: 0.3rem 0.3rem 0 0;
+  letter-spacing: 0.06em;
+  text-transform: none;
+  padding: 0.65rem 1.05rem 0.55rem;
+  border-radius: 0.2rem 0.2rem 0 0;
   cursor: pointer;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
   flex: 0 0 auto;
-  min-height: 2.65rem;
+  min-height: 2.45rem;
 }
 .AhTab:hover:not(:disabled) {
-  color: #f0ece4;
-  background: linear-gradient(180deg, #45423d, #2c2a27);
-  border-color: #8a8070;
+  color: #f8e8a8;
+  background: linear-gradient(180deg, #454038, #2c2a24);
+  border-color: #a09060;
 }
 .AhTab.is-on {
-  background: linear-gradient(180deg, #d8d2c6 0%, #a8a090 55%, #7a7468 100%);
-  color: #161513;
-  border-color: #c8c0b0;
+  background: linear-gradient(180deg, #d8c878 0%, #a89048 55%, #786830 100%);
+  color: #1a160c;
+  border-color: #e8d890;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.35),
-    0 0 0 1px rgba(60, 56, 50, 0.3);
+    0 0 0 1px rgba(60, 50, 20, 0.35);
   position: relative;
   z-index: 1;
 }
@@ -2343,44 +2367,121 @@ body.page-ah .site-header--ah {
 
 .AhBody {
   display: grid;
-  grid-template-columns: minmax(220px, 270px) minmax(0, 1fr);
+  grid-template-columns: minmax(168px, 198px) minmax(0, 1fr);
   gap: 0;
   min-height: 560px;
 }
 .AhSidebar {
-  border-right: 2px solid #4a4742;
+  border-right: 2px solid #4a4440;
   background:
-    linear-gradient(180deg, rgba(70, 50, 28, 0.35), transparent 40%),
-    #241a12;
-  padding: 0.75rem;
+    linear-gradient(180deg, #2a2824 0%, #1a1816 40%, #121110 100%);
+  padding: 0.45rem 0.4rem 0.65rem;
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 0.55rem;
+  min-height: 0;
 }
-.AhPanel {
-  border: 1px solid #5a564e;
-  border-radius: 0.15rem;
-  background:
-    linear-gradient(180deg, rgba(255, 220, 140, 0.05), transparent 35%),
-    #2c2218;
-  padding: 0.75rem;
+.AhCatTree {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  overflow: auto;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding-right: 0.1rem;
+}
+.AhCat { display: grid; gap: 0.08rem; }
+.AhCat-plate,
+.AhCat-sub {
+  appearance: none;
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  color: #e8dcc0;
+}
+.AhCat-plate {
   display: grid;
-  gap: 0.65rem;
-  box-shadow: inset 0 1px 0 rgba(255, 230, 160, 0.06);
+  grid-template-columns: 0.85rem 1fr;
+  align-items: center;
+  gap: 0.35rem;
+  border: 1px solid #6a6048;
+  border-radius: 0.12rem;
+  padding: 0.42rem 0.5rem;
+  background:
+    linear-gradient(180deg, #3a3730 0%, #2a2824 55%, #1e1c18 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.35);
+  font-size: 0.86rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
 }
-.AhPanel-title {
-  margin: 0;
-  font-size: 0.72rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--ah-accent);
+.AhCat-plate:hover {
+  border-color: #a09060;
+  color: #fff0c0;
+  background: linear-gradient(180deg, #454038, #2e2c28 55%, #22201c);
 }
-.AhPanel--hint { margin-top: auto; }
+.AhCat-plate.is-on,
+.AhCat.is-active > .AhCat-plate {
+  border-color: #d4b05a;
+  color: #1a160c;
+  background: linear-gradient(180deg, #e8d890, #c0a858 50%, #8a7840);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.AhCat-chev {
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-width: 0.28rem 0 0.28rem 0.38rem;
+  border-color: transparent transparent transparent #c8b878;
+  justify-self: center;
+  transition: transform 0.12s ease;
+}
+.AhCat.is-open > .AhCat-plate .AhCat-chev {
+  transform: rotate(90deg);
+}
+.AhCat-plate.is-on .AhCat-chev,
+.AhCat.is-active > .AhCat-plate .AhCat-chev {
+  border-left-color: #2a2410;
+}
+.AhCat-subs {
+  display: grid;
+  gap: 0.06rem;
+  padding: 0.1rem 0 0.2rem 0.55rem;
+}
+.AhCat-subs[hidden] { display: none !important; }
+.AhCat-sub {
+  border: 1px solid transparent;
+  border-radius: 0.1rem;
+  padding: 0.28rem 0.45rem 0.28rem 0.7rem;
+  background: rgba(0, 0, 0, 0.22);
+  color: rgba(220, 210, 180, 0.88);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.AhCat-sub:hover {
+  border-color: rgba(160, 140, 80, 0.45);
+  color: #fff0c8;
+  background: rgba(80, 70, 40, 0.35);
+}
+.AhCat-sub.is-on {
+  border-color: #c8a848;
+  color: #1a160c;
+  background: linear-gradient(180deg, #d8c878, #a89048);
+}
+.AhSidebar-foot {
+  margin-top: auto;
+  display: grid;
+  gap: 0.45rem;
+  padding-top: 0.35rem;
+  border-top: 1px solid rgba(120, 110, 90, 0.28);
+}
 .AhHint {
   margin: 0;
   color: var(--ah-muted);
-  font-size: 0.8rem;
-  line-height: 1.45;
+  font-size: 0.72rem;
+  line-height: 1.4;
 }
 .AhField {
   display: grid;
@@ -2395,20 +2496,24 @@ body.page-ah .site-header--ah {
 }
 .AhField select,
 .AhField input[type="search"],
+.AhFilter input[type="search"],
+.AhFilter select,
 .AhMiniField select {
   appearance: none;
   width: 100%;
-  background: linear-gradient(180deg, #1a140e, #120e0a);
+  background: linear-gradient(180deg, #141210, #0c0b0a);
   color: var(--ah-ink);
-  border: 1px solid #5a564e;
-  border-radius: 0.15rem;
-  padding: 0.5rem 0.65rem;
+  border: 1px solid #5a5040;
+  border-radius: 0.12rem;
+  padding: 0.42rem 0.55rem;
   font: inherit;
-  font-size: 0.9rem;
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45);
+  font-size: 0.88rem;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.55);
 }
 .AhField select:focus,
 .AhField input[type="search"]:focus,
+.AhFilter input[type="search"]:focus,
+.AhFilter select:focus,
 .AhMiniField select:focus {
   outline: none;
   border-color: #d4b05a;
@@ -2420,71 +2525,104 @@ body.page-ah .site-header--ah {
   gap: 0.25rem;
 }
 .AhMode-btn {
-  border: 1px solid #5a564e;
+  border: 1px solid #5a5040;
   background: linear-gradient(180deg, #2a2826, #161513);
   color: var(--ah-muted);
   font: inherit;
-  font-size: 0.78rem;
+  font-size: 0.72rem;
   font-weight: 700;
-  padding: 0.45rem 0.35rem;
-  border-radius: 0.15rem;
+  padding: 0.4rem 0.3rem;
+  border-radius: 0.12rem;
   cursor: pointer;
 }
 .AhMode-btn.is-on {
   color: #161513;
-  background: linear-gradient(180deg, #d8d2c6, #a8a090 55%, #7a7468);
-  border-color: #c8c0b0;
+  background: linear-gradient(180deg, #d8c878, #a89048 55%, #786830);
+  border-color: #e8d890;
 }
 .AhSubmit,
 .AhGhost {
-  width: 100%;
-  border-radius: 0.15rem;
+  border-radius: 0.12rem;
   font: inherit;
   font-weight: 800;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  padding: 0.6rem 0.75rem;
+  letter-spacing: 0.03em;
+  padding: 0.48rem 0.85rem;
   cursor: pointer;
+  white-space: nowrap;
 }
 .AhSubmit {
-  border: 1px solid #8a8070;
-  background: linear-gradient(180deg, #d8d2c6, #a8a090 40%, #7a7468);
-  color: #161513;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  border: 1px solid #a84828;
+  background: linear-gradient(180deg, #a03020 0%, #701810 45%, #4a100c 100%);
+  color: #f8e8a0;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 180, 120, 0.28),
+    0 1px 0 rgba(0, 0, 0, 0.45);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.65);
+  min-width: 5.5rem;
+}
+.AhSubmit:hover:not(:disabled) {
+  background: linear-gradient(180deg, #b83828, #801c14 45%, #581410);
+  border-color: #c85830;
 }
 .AhSubmit:disabled { opacity: 0.55; cursor: wait; }
 .AhGhost {
-  border: 1px solid #5a564e;
-  background: linear-gradient(180deg, #2a2826, #161513);
-  color: var(--ah-muted);
+  border: 1px solid #a84828;
+  background: linear-gradient(180deg, #902820, #601410);
+  color: #f0d878;
+  box-shadow: inset 0 1px 0 rgba(255, 180, 120, 0.18);
 }
-.AhGhost:hover { color: #f0ece4; border-color: #8a8070; }
+.AhGhost:hover { color: #fff0b0; border-color: #c85830; }
+.AhGhost--reset {
+  align-self: end;
+  padding: 0.42rem 0.7rem;
+  font-size: 0.78rem;
+}
 
 .AhMain {
   display: grid;
-  grid-template-rows: auto minmax(280px, 1fr) auto;
+  grid-template-rows: auto auto minmax(280px, 1fr) auto auto;
   min-width: 0;
   background:
-    radial-gradient(ellipse 80% 40% at 50% 0%, rgba(180, 180, 180, 0.04), transparent 50%),
-    #161513;
+    radial-gradient(ellipse 80% 40% at 50% 0%, rgba(180, 180, 180, 0.03), transparent 50%),
+    #141310;
+}
+.AhFilterBar {
+  display: grid;
+  grid-template-columns: minmax(8rem, 1fr) auto minmax(7rem, 9rem) auto;
+  gap: 0.45rem 0.55rem;
+  align-items: end;
+  padding: 0.65rem 0.75rem 0.55rem;
+  border-bottom: 1px solid #3a3630;
+  background: linear-gradient(180deg, #242220, #181614);
+}
+.AhFilter {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+}
+.AhFilter span {
+  font-size: 0.68rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #d4b868;
 }
 .AhStatusBar {
   display: flex;
   justify-content: space-between;
   gap: 0.75rem;
   align-items: baseline;
-  padding: 0.65rem 0.85rem;
-  border-bottom: 1px solid #4a4742;
-  background: linear-gradient(180deg, #2a2118, #1e1812);
+  padding: 0.4rem 0.75rem;
+  border-bottom: 1px solid #3a3630;
+  background: #1a1814;
 }
 .AhStatus {
   margin: 0;
   color: var(--ah-muted);
-  font-size: 0.86rem;
+  font-size: 0.8rem;
 }
 .AhStatusMeta {
-  color: var(--ah-accent);
-  font-size: 0.78rem;
+  color: #f0d878;
+  font-size: 0.74rem;
   font-weight: 700;
   white-space: nowrap;
 }
@@ -2499,19 +2637,20 @@ body.page-ah .site-header--ah {
   grid-template-columns: minmax(12rem, 1.6fr) 3.2rem 3.4rem 5rem minmax(6rem, 0.7fr) minmax(7rem, 0.85fr);
   gap: 0.4rem;
   align-items: center;
-  padding: 0.45rem 0.75rem;
+  padding: 0.4rem 0.7rem;
 }
 .AhListHead {
   position: sticky;
   top: 0;
   z-index: 2;
-  background: linear-gradient(180deg, #3a2c1d, #2a2118);
-  border-bottom: 1px solid #5a564e;
-  color: rgba(226, 205, 160, 0.7);
-  font-size: 0.68rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
+  background: linear-gradient(180deg, #c8b060 0%, #a89048 55%, #8a7438 100%);
+  border-bottom: 1px solid #6a5828;
+  color: #1a160c;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.45);
 }
 .AhList {
   padding-bottom: 0.35rem;
@@ -2521,7 +2660,7 @@ body.page-ah .site-header--ah {
       rgba(220, 215, 205, 0.015) 0 1px,
       transparent 1px 28px
     ),
-    #17120c;
+    #121110;
 }
 .AhRow {
   width: 100%;
@@ -2621,6 +2760,7 @@ body.page-ah .site-header--ah {
   display: grid;
   gap: 0.65rem;
 }
+.AhDetail[hidden] { display: none !important; }
 .AhDetail-head {
   display: flex;
   gap: 0.75rem;
@@ -2727,14 +2867,16 @@ body.page-ah .site-header--ah {
   .AhSidebar {
     border-right: 0;
     border-bottom: 2px solid #4a4742;
+    max-height: 18rem;
   }
+  .AhCatTree { max-height: 14rem; }
   .AhDetail-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .AhPanel {
-    border-radius: 0.15rem;
-  }
   .AhSubmit,
   .AhGhost {
     min-height: 2.75rem;
+  }
+  .AhMain {
+    grid-template-rows: auto auto minmax(220px, 1fr) auto auto;
   }
 }
 @media (max-width: 720px) {
