@@ -110,7 +110,24 @@ function ba_display_name_from_slug(string $slug): string
 function ba_region(string $raw): string
 {
     $r = strtolower(trim($raw));
+    if ($r === 'all' || $r === 'eu-us' || $r === 'eu_us') {
+        return 'all';
+    }
     return in_array($r, ['eu', 'us', 'kr', 'tw'], true) ? $r : 'eu';
+}
+
+/**
+ * Regions to query for search. "all" → EU + US armories.
+ *
+ * @return list<string>
+ */
+function ba_search_regions(string $raw): array
+{
+    $r = ba_region($raw);
+    if ($r === 'all') {
+        return ['eu', 'us'];
+    }
+    return [$r];
 }
 
 require_once __DIR__ . '/ArmoryGames.php';

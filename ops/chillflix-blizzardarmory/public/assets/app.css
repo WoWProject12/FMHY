@@ -793,7 +793,7 @@ body.is-leaving .footer {
   color: #f0b4a0;
 }
 @media (max-width: 520px) {
-  .HomeSearch-region select { max-width: 3.8rem; padding: 0 0.5rem; }
+  .HomeSearch-region select { max-width: 4.6rem; padding: 0 0.45rem; font-size: 0.78rem; }
   .HomeSearch-realm input { max-width: 5.5rem; }
   .HomeSearch-shell > input[type="search"] { font-size: 0.95rem; }
 }

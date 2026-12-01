@@ -11,7 +11,7 @@ return [
     'site_name' => 'HiddenArmory',
     'blizzard_client_id' => getenv('BLIZZARD_CLIENT_ID') ?: '',
     'blizzard_client_secret' => getenv('BLIZZARD_CLIENT_SECRET') ?: '',
-    'default_region' => 'eu',
+    'default_region' => 'all',
     'default_locale' => 'en_GB',
     'cache_ttl_seconds' => 600,
     'character_cache_ttl_seconds' => 120,

@@ -4,8 +4,8 @@ $bg = ba_url('/assets/renders/bg-hiddenarmory.jpg');
 $portrait = ba_url('/assets/renders/endora-main-raw.png');
 $shadow = ba_url('/assets/renders/fg-shadow.png');
 $defaultGame = ArmoryGames::normalize((string) ($default_game ?? 'forever'));
-$defaultRegion = ba_region((string) ($default_region ?? 'eu'));
-$needsRealm = ArmoryGames::requiresRealm($defaultGame);
+$defaultRegion = ba_region((string) ($default_region ?? 'all'));
+$needsRealm = false; // name search covers all realms; realm field is unused in the hero
 // Undead male (Endora) wearing Endoraftw retail end-game transmog / epics.
 $heroModel = [
     'skin' => 2,
@@ -85,21 +85,22 @@ $modelJson = json_encode($heroModel, JSON_UNESCAPED_UNICODE);
             <label class="HomeSearch-region">
               <span class="visually-hidden">Region</span>
               <select name="region" aria-label="Region">
-                <?php foreach (['eu' => 'EU', 'us' => 'US', 'kr' => 'KR', 'tw' => 'TW'] as $val => $label): ?>
+                <?php foreach (['all' => 'EU+US', 'eu' => 'EU', 'us' => 'US', 'kr' => 'KR', 'tw' => 'TW'] as $val => $label): ?>
                   <option value="<?= ba_e($val) ?>" <?= $defaultRegion === $val ? 'selected' : '' ?>><?= ba_e($label) ?></option>
                 <?php endforeach; ?>
               </select>
             </label>
-            <label class="HomeSearch-realm" id="ba-home-realm-wrap" <?= $needsRealm ? '' : 'hidden' ?>>
+            <label class="HomeSearch-realm" id="ba-home-realm-wrap" hidden>
               <span class="visually-hidden">Realm</span>
               <input
                 type="text"
                 name="realm"
                 id="ba-home-realm"
-                placeholder="Realm"
+                placeholder="Realm (optional)"
                 autocomplete="off"
                 spellcheck="false"
-                value="<?= ba_e((string) ($search_realm ?? '')) ?>"
+                value=""
+                tabindex="-1"
               >
             </label>
             <span class="HomeSearch-ico" aria-hidden="true">
@@ -109,7 +110,7 @@ $modelJson = json_encode($heroModel, JSON_UNESCAPED_UNICODE);
               type="search"
               name="q"
               id="ba-home-q"
-              placeholder="<?= $needsRealm ? 'Start typing a character name…' : 'Character name…' ?>"
+              placeholder="Character name…"
               required
               minlength="2"
               autocomplete="off"

@@ -38,16 +38,44 @@ final class CharacterSearch
         if (mb_strlen($query, 'UTF-8') < 2) {
             return [];
         }
-        $region = ba_region($region);
+        $regionKey = ba_region($region);
+        $regions = ba_search_regions($regionKey);
         $game = ArmoryGames::normalize($game);
         $limit = max(1, min(40, $limit));
         $realm = trim($realm);
 
         if ($game === 'forever') {
-            return $this->searchForever($query, $region, $limit);
+            if (count($regions) === 1) {
+                return $this->searchForever($query, $regions[0], $limit);
+            }
+            $rows = [];
+            $seen = [];
+            foreach ($regions as $reg) {
+                foreach ($this->searchForever($query, $reg, $limit) as $row) {
+                    $key = mb_strtolower(
+                        (string) ($row['slug'] ?? $row['name'] ?? '') . '|' . (string) ($row['region'] ?? $reg),
+                        'UTF-8'
+                    );
+                    if (isset($seen[$key])) {
+                        continue;
+                    }
+                    $seen[$key] = true;
+                    $rows[] = $row;
+                }
+            }
+            usort($rows, static function (array $a, array $b): int {
+                $sc = ((int) ($b['score'] ?? 0)) <=> ((int) ($a['score'] ?? 0));
+                if ($sc !== 0) {
+                    return $sc;
+                }
+                return strcasecmp((string) ($a['name'] ?? ''), (string) ($b['name'] ?? ''));
+            });
+            return array_slice($rows, 0, $limit);
         }
 
-        return $this->searchRaiderIo($query, $region, $game, $limit, $realm);
+        // Raider.IO is already multi-region; "all" means no single-region preference.
+        $prefer = $regionKey === 'all' ? '' : $regions[0];
+        return $this->searchRaiderIo($query, $prefer !== '' ? $prefer : 'eu', $game, $limit, $realm, $regionKey === 'all');
     }
 
     /** Fold accents so Endorä ≈ Endora for scoring / URL names. */
@@ -165,13 +193,16 @@ final class CharacterSearch
         }
         unset($row);
 
-        // If any surname is close, hide weak first-name-only noise.
+        // Prefer close surnames; if the user typed a surname and nothing is close,
+        // return nothing for this region (avoids flooding EU+US with unrelated Endora*).
         $close = array_values(array_filter(
             $rows,
             static fn (array $r): bool => ((int) ($r['_surname_bonus'] ?? 0)) >= 55
         ));
         if ($close !== []) {
             $rows = $close;
+        } elseif ($hint !== '') {
+            return [];
         }
 
         usort($rows, static function (array $a, array $b): int {
@@ -500,11 +531,14 @@ final class CharacterSearch
         string $region,
         string $game,
         int $limit,
-        string $realmHint = ''
+        string $realmHint = '',
+        bool $allRegions = false
     ): array {
         $qFold = self::fold($query);
         $terms = $this->raiderIoTerms($query);
         $realmHintSlug = $realmHint !== '' ? ba_realm_slug($realmHint) : '';
+        // When browsing EU+US together, only keep those two regions in the list.
+        $allowRegions = $allRegions ? ['eu' => true, 'us' => true] : null;
 
         $rows = [];
         $seen = [];
@@ -535,6 +569,9 @@ final class CharacterSearch
                 $realmSlug = (string) ($data['realm']['slug'] ?? $data['realm']['altSlug'] ?? '');
                 $realmName = (string) ($data['realm']['name'] ?? $realmSlug);
                 $matchRegion = ba_region((string) ($data['region']['slug'] ?? $region));
+                if ($allowRegions !== null && !isset($allowRegions[$matchRegion])) {
+                    continue;
+                }
                 $dedupe = mb_strtolower($name . '|' . $realmSlug . '|' . $matchRegion, 'UTF-8');
                 if (isset($seen[$dedupe])) {
                     continue;
@@ -601,8 +638,10 @@ final class CharacterSearch
                     $prefix++;
                 }
                 $score += min(20, $prefix * 2);
-                if ($matchRegion === $region) {
+                if (!$allRegions && $matchRegion === $region) {
                     $score += 15;
+                } elseif ($allRegions && ($matchRegion === 'eu' || $matchRegion === 'us')) {
+                    $score += 8;
                 }
                 if ($realmHintSlug !== '' && ba_realm_slug($realmSlug) === $realmHintSlug) {
                     $score += 25;
@@ -619,7 +658,7 @@ final class CharacterSearch
                     'thumbnail' => $thumb !== '' ? $thumb : null,
                     'url' => ArmoryGames::characterUrl($game, $matchRegion, $name, $realmSlug),
                     'score' => $score,
-                    'same_region' => $matchRegion === $region,
+                    'same_region' => $allRegions ? in_array($matchRegion, ['eu', 'us'], true) : ($matchRegion === $region),
                     'same_realm' => $realmHintSlug !== '' && ba_realm_slug($realmSlug) === $realmHintSlug,
                 ];
             }

@@ -39,7 +39,7 @@ if (preg_match('#^/mv/(modelviewer/(?:classic|live|wrath)/.+)$#', $path, $m)) {
 // Fuzzy character search → list of matches (realm optional)
 if (preg_match('#^/api/search/?$#', $path)) {
     $q = trim((string) ($_GET['q'] ?? ''));
-    $region = ba_region((string) ($_GET['region'] ?? $config['default_region'] ?? 'eu'));
+    $region = ba_region((string) ($_GET['region'] ?? $config['default_region'] ?? 'all'));
     $game = ArmoryGames::normalize((string) ($_GET['game'] ?? 'retail'));
     $realm = trim((string) ($_GET['realm'] ?? ''));
     $limit = (int) ($_GET['limit'] ?? 24);
@@ -200,35 +200,43 @@ if (preg_match('#^/(' . $gameIds . ')/([a-zA-Z]{2})/([^/]+)/?$#', $path, $m)) {
 
 if ($path === '/' || $path === '/index.php') {
     $q = trim((string) ($_GET['q'] ?? ''));
-    $region = ba_region((string) ($_GET['region'] ?? $config['default_region'] ?? 'eu'));
+    $region = ba_region((string) ($_GET['region'] ?? $config['default_region'] ?? 'all'));
     $game = ArmoryGames::normalize((string) ($_GET['game'] ?? 'forever'));
     $realm = trim((string) ($_GET['realm'] ?? ''));
     $results = [];
     $notice = isset($_GET['notice']) ? trim((string) $_GET['notice']) : null;
 
     if ($q !== '') {
+        $searchRegions = ba_search_regions($region);
         // Realm provided: try exact open, but fall back to fuzzy list on miss.
         if (ArmoryGames::requiresRealm($game) && $realm !== '') {
-            $locale = ba_locale_for_region($region);
-            $direct = $service->load($region, ba_character_name($q), $locale, $game, ba_realm_slug($realm));
-            if (!empty($direct['character'])) {
-                header('Location: ' . ArmoryGames::characterUrl($game, $region, $q, $realm));
-                exit;
+            foreach ($searchRegions as $tryRegion) {
+                $locale = ba_locale_for_region($tryRegion);
+                $direct = $service->load($tryRegion, ba_character_name($q), $locale, $game, ba_realm_slug($realm));
+                if (!empty($direct['character'])) {
+                    header('Location: ' . ArmoryGames::characterUrl($game, $tryRegion, $q, $realm));
+                    exit;
+                }
             }
-            $results = $search->search($q, $region, $game, 24);
-            $notice = 'No exact hit for “' . $q . '” on ' . $realm . '. Showing close matches.';
+            $results = $search->search($q, $region, $game, 24, $realm);
+            $notice = 'No exact hit for “' . $q . '”'
+                . ($realm !== '' ? ' on ' . $realm : '')
+                . '. Showing close matches.';
             $renderSearchHome($q, $region, $game, $realm, $results, $notice);
             exit;
         }
         if (!ArmoryGames::requiresRealm($game) && !isset($_GET['list'])) {
-            // Forever: try direct slug first; if found go there, else show list.
-            $direct = $service->load($region, ba_character_slug($q), ba_locale_for_region($region), 'forever');
-            if (!empty($direct['character'])) {
-                header('Location: ' . ArmoryGames::characterUrl('forever', $region, $q));
-                exit;
+            // Forever: try direct slug across selected regions first.
+            $slug = ba_character_slug($q);
+            foreach ($searchRegions as $tryRegion) {
+                $direct = $service->load($tryRegion, $slug, ba_locale_for_region($tryRegion), 'forever');
+                if (!empty($direct['character'])) {
+                    header('Location: ' . ArmoryGames::characterUrl('forever', $tryRegion, $q));
+                    exit;
+                }
             }
         }
-        $results = $search->search($q, $region, $game, 24);
+        $results = $search->search($q, $region, $game, 24, $realm);
         // Only auto-open an exact same-game name match (never a similar/prefix or cross-game fill-in).
         if (count($results) === 1 && !empty($results[0]['url'])) {
             $hit = $results[0];

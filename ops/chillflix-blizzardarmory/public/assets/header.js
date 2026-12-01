@@ -103,18 +103,17 @@
 
   function setGame(game, needsRealm, shortLabel) {
     game = game || "forever";
-    needsRealm = !!needsRealm;
+    // Realm is never required in the hero — name search covers all realms / EU+US.
+    needsRealm = false;
     if (gameInput) gameInput.value = game;
-    if (form) form.classList.toggle("is-with-realm", needsRealm);
+    if (form) form.classList.remove("is-with-realm");
     if (realmWrap && realmInput) {
-      realmWrap.hidden = !needsRealm;
+      realmWrap.hidden = true;
       realmInput.required = false;
-      if (!needsRealm) realmInput.value = "";
+      realmInput.value = "";
     }
     if (qInput) {
-      qInput.placeholder = needsRealm
-        ? "Start typing a character name…"
-        : "Character name…";
+      qInput.placeholder = "Character name…";
     }
     if (gameLabel) {
       gameLabel.textContent =
