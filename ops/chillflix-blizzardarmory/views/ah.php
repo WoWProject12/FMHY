@@ -52,14 +52,8 @@ $clientJson = json_encode(
           <?php endforeach; ?>
         </select>
       </label>
-      <label class="AhMiniField AhMiniField--game">
-        <span>Client</span>
-        <select id="ba-ah-game" name="game" aria-label="Game client">
-          <?php foreach ($ahGames as $id => $meta): ?>
-            <option value="<?= ba_e($id) ?>" <?= $defaultGame === $id ? 'selected' : '' ?>><?= ba_e((string) $meta['label']) ?></option>
-          <?php endforeach; ?>
-        </select>
-      </label>
+      <!-- Client is chosen in the site header (same as Armory). -->
+      <input type="hidden" id="ba-ah-game" name="game" value="<?= ba_e($defaultGame) ?>">
     </div>
 
     <div class="AhFaction" id="ba-ah-faction" hidden role="tablist" aria-label="Auction house">

@@ -607,18 +607,34 @@
     });
   }
 
+  /* Client tabs live in the site header (same as Armory). Unsupported clients
+     navigate to Armory; supported ones reload /ah?game=… so each client stays
+     its own framed AH skin. In-page sync is only for soft updates. */
   document.querySelectorAll(".ha-nav-link[data-game], .ha-dock a[data-game]").forEach(function (a) {
     a.addEventListener("click", function (ev) {
       var g = a.getAttribute("data-game");
       if (!g || !gameEl) return;
-      var opt = Array.prototype.find.call(gameEl.options, function (o) {
-        return o.value === g;
-      });
-      if (!opt) return;
-      ev.preventDefault();
-      gameEl.value = g;
-      if (modeInput) modeInput.value = "auctions";
-      loadRealms();
+      var supports = a.getAttribute("data-supports-ah") === "1";
+      if (!supports) return; // let navigation open Armory for Forever etc.
+      // Soft switch when already on AH and the URL already matches this game.
+      try {
+        var dest = new URL(a.href, window.location.href);
+        var samePath = dest.pathname === window.location.pathname;
+        var destGame = dest.searchParams.get("game") || "";
+        if (samePath && destGame === g && gameEl.value === g) {
+          ev.preventDefault();
+          return;
+        }
+        if (samePath && destGame === g) {
+          ev.preventDefault();
+          gameEl.value = g;
+          if (modeInput) modeInput.value = "auctions";
+          history.replaceState(null, "", dest.pathname + dest.search);
+          loadRealms();
+          return;
+        }
+      } catch (e) {}
+      // Otherwise follow the header link (full navigation / page loader).
     });
   });
 

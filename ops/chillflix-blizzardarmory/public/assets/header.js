@@ -110,6 +110,43 @@
     markReady();
   }
 
+  function clientSkin(game) {
+    if (game === "retail") return "retail";
+    if (game === "mop") return "mop";
+    if (game === "classic" || game === "anniversary") return "classic";
+    return "forever";
+  }
+
+  function ahGameFor(game) {
+    var link = document.querySelector('.ha-nav-link[data-game="' + game + '"]');
+    if (link && link.getAttribute("data-supports-ah") === "1") return game;
+    return "retail";
+  }
+
+  function goMode(nextMode) {
+    var wrap =
+      document.querySelector(".ha-mode") ||
+      document.querySelector(".ha-dock-mode");
+    if (!wrap) return;
+    var href =
+      nextMode === "ah"
+        ? wrap.getAttribute("data-ah-href")
+        : wrap.getAttribute("data-armory-href");
+    if (!href) return;
+    showPageLoader();
+    window.location.href = href;
+  }
+
+  function wireModeToggle(btn) {
+    if (!btn) return;
+    btn.addEventListener("click", function () {
+      var onAh = btn.getAttribute("aria-checked") === "true";
+      goMode(onAh ? "armory" : "ah");
+    });
+  }
+  wireModeToggle(document.getElementById("ba-mode-toggle"));
+  wireModeToggle(document.getElementById("ba-mode-toggle-dock"));
+
   function setGame(game, needsRealm, shortLabel) {
     game = game || "forever";
     // Realm is never required in the hero — name search covers all realms / EU+US.
@@ -139,6 +176,28 @@
       }
     });
     document.body.setAttribute("data-active-game", game);
+    ["forever", "retail", "mop", "classic"].forEach(function (skin) {
+      document.body.classList.toggle("client-" + skin, clientSkin(game) === skin);
+    });
+    // Keep Armory ↔ AH toggle destinations tied to the selected client.
+    var ahGame = ahGameFor(game);
+    document.querySelectorAll(".ha-mode, .ha-dock-mode").forEach(function (wrap) {
+      try {
+        var armoryUrl = new URL(wrap.getAttribute("data-armory-href") || "/", window.location.href);
+        armoryUrl.searchParams.set("game", game);
+        wrap.setAttribute("data-armory-href", armoryUrl.pathname + armoryUrl.search);
+        var ahUrl = new URL(wrap.getAttribute("data-ah-href") || "/ah", window.location.href);
+        ahUrl.searchParams.set("game", ahGame);
+        wrap.setAttribute("data-ah-href", ahUrl.pathname + ahUrl.search);
+      } catch (e) {}
+      wrap.querySelectorAll("a[data-mode]").forEach(function (a) {
+        var mode = a.getAttribute("data-mode");
+        a.href =
+          mode === "ah"
+            ? wrap.getAttribute("data-ah-href")
+            : wrap.getAttribute("data-armory-href");
+      });
+    });
     if (qInput && (qInput.value || "").trim().length >= 2) {
       qInput.dispatchEvent(new Event("input", { bubbles: true }));
     }

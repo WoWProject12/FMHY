@@ -9,7 +9,11 @@
 
   function showTab(id) {
     tabs.forEach(function (b) {
-      b.classList.toggle("is-active", b.dataset.tab === id);
+      var on = b.dataset.tab === id;
+      b.classList.toggle("is-active", on);
+      if (b.hasAttribute("aria-selected")) {
+        b.setAttribute("aria-selected", on ? "true" : "false");
+      }
     });
     panelIds.forEach(function (pid) {
       var panel = document.getElementById("tab-" + pid);

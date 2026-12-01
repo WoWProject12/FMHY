@@ -64,7 +64,7 @@ $modelJson = json_encode($heroModel, JSON_UNESCAPED_UNICODE);
         <span class="HomeHero-brandName">Armory</span>
       </p>
       <p class="HomeHero-lead">
-        Pick a game in the bar, then type a character — matches appear as you type.
+        Armory mode · pick a client above, then type a character — matches appear as you type.
       </p>
 
       <form
@@ -135,51 +135,75 @@ $modelJson = json_encode($heroModel, JSON_UNESCAPED_UNICODE);
   $searchQuery = trim((string) ($search_query ?? ''));
 ?>
 <?php if ($searchQuery !== ''): ?>
-  <section class="HomeResults contain-max gutter-large" aria-label="Character search results">
-    <?php if (!empty($search_notice)): ?>
-      <p class="HomeResults-notice" role="status"><?= ba_e((string) $search_notice) ?></p>
-    <?php endif; ?>
-    <h2 class="HomeResults-title">
-      <?php if ($searchResults === []): ?>
-        No characters matched “<?= ba_e($searchQuery) ?>”
-      <?php else: ?>
-        <?= count($searchResults) ?> match<?= count($searchResults) === 1 ? '' : 'es' ?> for “<?= ba_e($searchQuery) ?>”
+  <?php
+    $resultsClient = match ($defaultGame) {
+        'retail' => 'retail',
+        'mop' => 'mop',
+        'classic', 'anniversary' => 'classic',
+        default => 'forever',
+    };
+  ?>
+  <section class="HomeResults HomeResults--frame HomeResults--<?= ba_e($resultsClient) ?> contain-max gutter-large" aria-label="Character search results">
+    <div class="HomeResults-frame">
+      <div class="HomeResults-frameHead">
+        <span class="HomeResults-orb" aria-hidden="true"></span>
+        <div>
+          <h2 class="HomeResults-title">
+            <?php if ($searchResults === []): ?>
+              No characters matched “<?= ba_e($searchQuery) ?>”
+            <?php else: ?>
+              <?= count($searchResults) ?> match<?= count($searchResults) === 1 ? '' : 'es' ?> for “<?= ba_e($searchQuery) ?>”
+            <?php endif; ?>
+          </h2>
+          <p class="HomeResults-client"><?= ba_e((string) (ArmoryGames::get($defaultGame)['label'] ?? 'Armory')) ?> · Armory search</p>
+        </div>
+      </div>
+      <?php if (!empty($search_notice)): ?>
+        <p class="HomeResults-notice" role="status"><?= ba_e((string) $search_notice) ?></p>
       <?php endif; ?>
-    </h2>
-    <?php if ($searchResults === []): ?>
-      <p class="HomeResults-empty muted">Try another spelling or region. Forever needs first name (or first + surname).</p>
-    <?php else: ?>
-      <ul class="HomeResults-list" data-infinite-root data-page-size="10">
-        <?php foreach ($searchResults as $row): ?>
-          <?php
-            $url = (string) ($row['url'] ?? '#');
-            $thumb = (string) ($row['thumbnail'] ?? '');
-            $level = isset($row['level']) ? (int) $row['level'] : 0;
-            $meta = trim(implode(' · ', array_filter([
-              (string) ($row['realm'] ?? ''),
-              strtoupper((string) ($row['region'] ?? '')),
-              $level > 0 ? ('Lvl ' . $level) : '',
-              (string) ($row['class'] ?? ''),
-              (string) ($row['faction'] ?? ''),
-            ])));
-          ?>
-          <li class="HomeResults-item" data-infinite-item>
-            <a class="HomeResults-link" href="<?= ba_e($url) ?>">
-              <?php if ($thumb !== ''): ?>
-                <img class="HomeResults-thumb" src="<?= ba_e($thumb) ?>" alt="" width="48" height="48" loading="lazy">
-              <?php else: ?>
-                <span class="HomeResults-thumb HomeResults-thumb--empty" aria-hidden="true"></span>
-              <?php endif; ?>
-              <span class="HomeResults-text">
-                <span class="HomeResults-name"><?= ba_e((string) ($row['name'] ?? '')) ?></span>
-                <span class="HomeResults-meta"><?= ba_e($meta) ?></span>
-              </span>
-            </a>
-          </li>
-        <?php endforeach; ?>
-        <li class="InfiniteSentinel" data-infinite-sentinel hidden aria-hidden="true"></li>
-      </ul>
-    <?php endif; ?>
+      <?php if ($searchResults === []): ?>
+        <p class="HomeResults-empty muted">Try another spelling or region. Forever needs first name (or first + surname).</p>
+      <?php else: ?>
+        <div class="HomeResults-listHead" aria-hidden="true">
+          <span>Character</span>
+          <span>Realm</span>
+          <span>Level</span>
+          <span>Class</span>
+        </div>
+        <ul class="HomeResults-list" data-infinite-root data-page-size="10">
+          <?php foreach ($searchResults as $row): ?>
+            <?php
+              $url = (string) ($row['url'] ?? '#');
+              $thumb = (string) ($row['thumbnail'] ?? '');
+              $level = isset($row['level']) ? (int) $row['level'] : 0;
+              $realm = (string) ($row['realm'] ?? '');
+              $region = strtoupper((string) ($row['region'] ?? ''));
+              $className = (string) ($row['class'] ?? '');
+              $faction = (string) ($row['faction'] ?? '');
+            ?>
+            <li class="HomeResults-item" data-infinite-item>
+              <a class="HomeResults-link" href="<?= ba_e($url) ?>">
+                <span class="HomeResults-text">
+                  <?php if ($thumb !== ''): ?>
+                    <img class="HomeResults-thumb" src="<?= ba_e($thumb) ?>" alt="" width="40" height="40" loading="lazy">
+                  <?php else: ?>
+                    <span class="HomeResults-thumb HomeResults-thumb--empty" aria-hidden="true"></span>
+                  <?php endif; ?>
+                  <span class="HomeResults-identity">
+                    <span class="HomeResults-name"><?= ba_e((string) ($row['name'] ?? '')) ?></span>
+                    <span class="HomeResults-meta"><?= ba_e(trim($faction !== '' ? $faction : 'Character')) ?></span>
+                  </span>
+                </span>
+                <span class="HomeResults-col HomeResults-col--realm"><?= ba_e(trim($realm . ($region !== '' ? ' · ' . $region : ''))) ?></span>
+                <span class="HomeResults-col HomeResults-col--lvl"><?= $level > 0 ? ba_e((string) $level) : '—' ?></span>
+                <span class="HomeResults-col HomeResults-col--class"><?= ba_e($className !== '' ? $className : '—') ?></span>
+              </a>
+            </li>
+          <?php endforeach; ?>
+          <li class="InfiniteSentinel" data-infinite-sentinel hidden aria-hidden="true"></li>
+        </ul>
+      <?php endif; ?>
+    </div>
   </section>
 <?php endif; ?>
 
