@@ -142,6 +142,12 @@ final class AuctionService
                 continue;
             }
             $id = (int) ($row['id'] ?? 0);
+            if ($id <= 0) {
+                $href = (string) ($row['key']['href'] ?? $row['href'] ?? '');
+                if ($href !== '' && preg_match('#/auctions/(\d+)#', $href, $m)) {
+                    $id = (int) $m[1];
+                }
+            }
             $name = $row['name'] ?? '';
             if (is_array($name)) {
                 $name = (string) ($name[$locale] ?? $name['en_GB'] ?? reset($name) ?: '');
@@ -232,9 +238,11 @@ final class AuctionService
             : $this->auctionSnapshot($game, $region, $connectedRealmId, $locale, $houseId);
 
         if ($snapshot === null) {
-            $empty['notice'] = ArmoryGames::hasFactionAuctionHouses($game)
-                ? 'Blizzard is not publishing auction snapshots for this house right now.'
-                : 'Could not load auction data for this realm.';
+            if (ArmoryGames::hasFactionAuctionHouses($game)) {
+                $empty['notice'] = 'Blizzard is not publishing Classic Era / Anniversary auction snapshots right now (API 404). Retail and MoP Classic still work.';
+            } else {
+                $empty['notice'] = 'Could not load auction data for this realm — try another connected realm.';
+            }
             return $empty;
         }
 

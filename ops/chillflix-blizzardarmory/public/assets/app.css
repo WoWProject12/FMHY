@@ -8,6 +8,8 @@
   --font-brand: "Cormorant Garamond", "Times New Roman", serif;
   --font-brand-ui: "IBM Plex Sans", "Nunito Sans", sans-serif;
   --header-h: 58px;
+  --footer-h: 2.35rem;
+  --dock-h: 0px;
   --slot: 56px; /* match Blizzard forever-eu/icons/56 exactly — avoids blurry upscale */
   --q0: #9d9d9d;
   --q1: #ffffff;
@@ -27,10 +29,24 @@ html, body {
 }
 body {
   min-height: 100vh;
+  min-height: 100dvh;
   color: var(--wow-text);
   font-family: var(--font-ui);
   background: #000;
   position: relative;
+}
+body.page-home,
+body.page-ah {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  height: 100dvh;
+  max-height: 100dvh;
+}
+body.page-home .wrap--home,
+body.page-ah .wrap--ah {
+  flex: 1 1 auto;
+  min-height: 0;
 }
 a { color: var(--wow-gold); text-decoration: none; }
 
@@ -370,10 +386,16 @@ body.is-leaving .footer {
 .ha-dock a.is-disabled { opacity: 0.42; }
 
 @media (max-width: 900px) {
+  :root { --dock-h: 3.35rem; }
   .ha-nav, .ha-mode { display: none; }
   .ha-dock { display: flex; }
   body {
-    padding-bottom: calc(3.25rem + env(safe-area-inset-bottom));
+    padding-bottom: calc(var(--dock-h) + env(safe-area-inset-bottom));
+  }
+  /* Dock replaces the legal footer on small screens — kills extra page scroll */
+  body.page-home .footer,
+  body.page-ah .footer {
+    display: none;
   }
 }
 @media (max-width: 520px) {
@@ -421,12 +443,17 @@ body.is-leaving .footer {
   position: relative;
   width: 100%;
   max-width: 100%;
-  min-height: calc(100vh - var(--header-h));
-  min-height: calc(100dvh - var(--header-h));
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
   display: flex;
   align-items: stretch;
   overflow: hidden;
   isolation: isolate;
+}
+body.page-home .wrap--home {
+  display: flex;
+  flex-direction: column;
 }
 .HomeHero-bg {
   position: absolute;
@@ -591,12 +618,12 @@ body.is-leaving .footer {
   width: 100%;
   max-width: min(1180px, 100%);
   margin: 0 auto;
-  padding: clamp(1.5rem, 4vw, 4rem) clamp(0.9rem, 3vw, 2rem) 2.5rem;
+  padding: clamp(1.1rem, 3vw, 3rem) clamp(0.9rem, 3vw, 2rem) clamp(1rem, 2.5vw, 2rem);
   display: flex;
   align-items: center;
   min-width: 0;
-  min-height: calc(100vh - var(--header-h));
-  min-height: calc(100dvh - var(--header-h));
+  min-height: 0;
+  height: 100%;
 }
 
 .HomeHero-copy {
@@ -1118,11 +1145,14 @@ body.is-leaving .footer {
 }
 
 .footer {
+  flex: 0 0 auto;
   border-top: 1px solid #221c16;
-  padding: 1.2rem;
+  padding: 0.45rem 1rem;
   text-align: center;
   color: #7a7368;
-  font-size: 0.8rem;
+  font-size: 0.72rem;
+  line-height: 1.35;
+  min-height: var(--footer-h);
 }
 .footer--home {
   background: #050403;
@@ -2013,11 +2043,19 @@ body.page-ah .site-header--ah {
 .wrap--ah {
   width: min(980px, 100%);
   margin: 0 auto;
-  padding: 0.65rem 0.75rem 3.25rem;
+  padding: 0.55rem 0.75rem 0.65rem;
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+}
+body.page-ah .site-header {
+  flex: 0 0 auto;
+}
+body.page-ah .footer {
+  flex: 0 0 auto;
 }
 @media (max-width: 720px) {
   .wrap--ah {
-    padding: 0.4rem 0.35rem calc(4.75rem + env(safe-area-inset-bottom));
+    padding: 0.35rem 0.35rem 0.45rem;
   }
   .AhPage { padding: 0.15rem 0 0.35rem; }
   .AhStage { inset: -0.85rem -0.25rem -0.35rem; }
@@ -2061,7 +2099,7 @@ body.page-ah .site-header--ah {
   }
   .AhMiniField { width: 100%; margin: 0 0 0.45rem; }
   .AhBody { min-height: 0; }
-  .AhSidebar { padding: 0.45rem 0.55rem; max-height: none; }
+  .AhSidebar { padding: 0.35rem 0 0.45rem; max-height: none; }
   .AhCatTree { max-height: 18rem; }
   .AhFilterBar {
     grid-template-columns: 1fr auto;
@@ -2363,7 +2401,7 @@ body.page-ah .site-header--ah {
   width: 100%;
   max-width: none;
   padding: 0.38rem 0.55rem;
-  background-color: #1a1814;
+  background-color: #2d2c2d;
   background-image: var(--ah-filter-bg);
   background-size: 100% 100%;
   background-position: left center;
@@ -2418,7 +2456,7 @@ body.page-ah .site-header--ah {
   width: 100%;
   max-width: none;
   box-sizing: border-box;
-  background-color: #141210;
+  background-color: #2d2c2d;
   background-image: var(--ah-filter-bg);
   background-size: 100% 100%;
   background-position: left center;
@@ -2552,7 +2590,7 @@ body.page-ah .site-header--ah {
   display: grid;
   grid-template-rows: auto auto minmax(220px, 1fr) auto auto;
   min-width: 0;
-  min-height: 480px;
+  min-height: 0;
   background-color: #12100e;
   background-image: var(--ah-panel-fill);
   background-size: 100% 100%;

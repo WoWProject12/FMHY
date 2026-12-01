@@ -295,6 +295,7 @@
         var realms = (data && data.realms) || [];
         fillRealms(realms);
         syncModeUi();
+        emptyRealmSkips = 0;
         if (realms.length && realmEl && !realmEl.value) {
           realmEl.selectedIndex = 1;
           setStatus("Loading auctions for " + (realms[0].label || "realm") + "…");
@@ -530,6 +531,28 @@
     }
   }
 
+  var emptyRealmSkips = 0;
+  var autoPickingRealm = false;
+
+  function tryNextPopulatedRealm() {
+    if (!realmEl || realmEl.options.length < 3) return false;
+    var idx = realmEl.selectedIndex;
+    if (idx < 1) idx = 1;
+    if (idx + 1 >= realmEl.options.length) return false;
+    if (emptyRealmSkips >= 8) return false;
+    emptyRealmSkips += 1;
+    autoPickingRealm = true;
+    realmEl.selectedIndex = idx + 1;
+    var label = realmEl.options[realmEl.selectedIndex]
+      ? realmEl.options[realmEl.selectedIndex].textContent
+      : "next realm";
+    setStatus("Empty book — trying " + label + "…");
+    return loadHouses().then(function () {
+      autoPickingRealm = false;
+      runSearch();
+    });
+  }
+
   function runSearch() {
     if (!apiSearch) return;
     if (searchAbort) searchAbort.abort();
@@ -543,6 +566,7 @@
     if (submitBtn) submitBtn.disabled = true;
     setStatus("Scanning auction snapshots…");
 
+    var qVal = qEl ? qEl.value.trim() : "";
     var url =
       apiSearch +
       "?game=" +
@@ -552,7 +576,7 @@
       "&mode=" +
       encodeURIComponent(mode) +
       "&q=" +
-      encodeURIComponent(qEl ? qEl.value.trim() : "") +
+      encodeURIComponent(qVal) +
       "&quality=" +
       encodeURIComponent(qualityEl ? qualityEl.value : "") +
       "&item_class=" +
@@ -570,6 +594,24 @@
       })
       .then(function (data) {
         var results = (data && data.results) || [];
+        var total = data && data.total_auctions ? Number(data.total_auctions) : 0;
+        var gameId = gameEl ? gameEl.value : "retail";
+        // MoP/Retail often alphabetize empty realms first — skip empty books on first open.
+        var canAutoSkip =
+          !autoPickingRealm &&
+          mode === "auctions" &&
+          !qVal &&
+          !currentItemClass() &&
+          data &&
+          data.available &&
+          total === 0 &&
+          !results.length &&
+          (gameId === "mop" || gameId === "retail");
+        if (canAutoSkip) {
+          var next = tryNextPopulatedRealm();
+          if (next) return next;
+        }
+        if (total > 0) emptyRealmSkips = 0;
         selectedId = null;
         renderRows(results);
         if (metaEl) {
@@ -590,15 +632,23 @@
             showEmpty(data.available ? "Empty auction book" : "No snapshot", data.notice);
           }
         } else if (!results.length) {
-          setStatus("No matching auctions.");
+          if (data && data.available && total === 0) {
+            setStatus("This connected realm has an empty auction book — try another realm.");
+            showEmpty(
+              "Empty auction book",
+              "Blizzard returned no auctions for this realm. Pick another connected realm."
+            );
+          } else {
+            setStatus("No matching auctions.");
+          }
         } else {
           var catBit = currentItemSubclass() || currentItemClass();
           setStatus(
             results.length +
               " result" +
               (results.length === 1 ? "" : "s") +
-              (qEl && qEl.value.trim()
-                ? " for “" + qEl.value.trim() + "”"
+              (qVal
+                ? " for “" + qVal + "”"
                 : catBit
                   ? " in " + catBit
                   : " on browse")
