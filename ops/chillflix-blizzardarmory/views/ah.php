@@ -26,7 +26,7 @@ $clientJson = json_encode(
 );
 $categories = AuctionCategories::tree();
 $af = static fn (string $file): string => ba_asset('blizzard/auctionframe/' . $file);
-$filterBg = $af('ui-auctionframe-filterbg-lg.png');
+$filterBg = $af('ui-auctionframe-filterbg-wide.png');
 $filterLines = $af('ui-auctionframe-filterlines.png');
 $panelFill = $af('ui-auctionframe-panel-fill.png');
 $sideFill = $af('ui-auctionframe-sidebar-fill.png');

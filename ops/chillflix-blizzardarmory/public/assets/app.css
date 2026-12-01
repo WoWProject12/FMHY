@@ -2305,58 +2305,67 @@ body.page-ah .site-header--ah {
 
 .AhBody {
   display: grid;
-  grid-template-columns: 176px minmax(0, 1fr);
+  grid-template-columns: 188px minmax(0, 1fr);
   gap: 0;
   min-height: 0;
+  align-items: stretch;
 }
 .AhSidebar {
   border-right: 1px solid rgba(120, 110, 90, 0.4);
   background-color: #17150f;
   background-image: var(--ah-side-fill);
-  background-size: cover;
+  background-size: 100% 100%;
   background-position: center;
   background-repeat: no-repeat;
-  padding: 0.4rem 0.4rem 0.5rem;
+  padding: 0.35rem 0.25rem 0.45rem;
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
-  min-height: 0;
+  gap: 0.35rem;
+  min-height: 100%;
+  align-self: stretch;
 }
 .AhCatTree {
   display: flex;
   flex-direction: column;
-  gap: 0.08rem;
+  gap: 0.1rem;
   overflow: auto;
   flex: 1 1 auto;
   min-height: 0;
-  padding-right: 0.1rem;
+  padding: 0;
+  width: 100%;
 }
-.AhCat { display: grid; gap: 0.04rem; }
+.AhCat {
+  display: grid;
+  gap: 0.04rem;
+  width: 100%;
+}
 .AhCat-plate,
 .AhCat-sub {
   appearance: none;
   width: 100%;
+  box-sizing: border-box;
   text-align: left;
   font: inherit;
   cursor: pointer;
   color: #f0e6c8;
 }
-/* Real FilterBg plate texture from Interface\AuctionFrame\ */
+/* Real FilterBg plate — full sidebar width */
 .AhCat-plate {
   display: grid;
-  grid-template-columns: 0.85rem 1fr;
+  grid-template-columns: 0.85rem minmax(0, 1fr);
   align-items: center;
   gap: 0.3rem;
   border: 0;
-  border-radius: 0.45rem;
-  min-height: 2rem;
-  padding: 0.45rem 0.65rem;
-  background-color: #141210;
+  border-radius: 0.2rem;
+  min-height: 1.85rem;
+  padding: 0.38rem 0.45rem;
+  background-color: #1a1814;
   background-image: var(--ah-filter-bg);
   background-size: 100% 100%;
+  background-position: center;
   background-repeat: no-repeat;
   box-shadow: none;
-  font-size: 0.9rem;
+  font-size: 0.86rem;
   font-weight: 700;
   letter-spacing: 0.01em;
   text-shadow: 1px 1px 0 #000;
@@ -2400,17 +2409,20 @@ body.page-ah .site-header--ah {
 .AhCat-subs[hidden] { display: none !important; }
 .AhCat-sub {
   border: 0;
-  border-radius: 0.3rem;
-  padding: 0.26rem 0.5rem 0.26rem 0.85rem;
-  background-color: transparent;
+  border-radius: 0.15rem;
+  padding: 0.28rem 0.4rem 0.28rem 1rem;
+  width: 100%;
+  box-sizing: border-box;
+  background-color: #141210;
   background-image: var(--ah-filter-bg);
   background-size: 100% 100%;
+  background-position: center;
   background-repeat: no-repeat;
   color: rgba(235, 225, 195, 0.92);
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   font-weight: 600;
   text-shadow: 0 1px 0 rgba(0, 0, 0, 0.8);
-  opacity: 0.92;
+  opacity: 0.95;
 }
 .AhCat-sub:hover {
   color: #fff8d8;
@@ -2535,9 +2547,10 @@ body.page-ah .site-header--ah {
   display: grid;
   grid-template-rows: auto auto minmax(220px, 1fr) auto auto;
   min-width: 0;
+  min-height: 480px;
   background-color: #12100e;
   background-image: var(--ah-panel-fill);
-  background-size: cover;
+  background-size: 100% 100%;
   background-position: center;
   background-repeat: no-repeat;
 }
