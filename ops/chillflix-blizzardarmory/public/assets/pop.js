@@ -14,9 +14,11 @@
   var summaryEl = document.getElementById("ba-pop-summary");
   var barEl = document.getElementById("ba-pop-bar");
   var totalEl = document.getElementById("ba-pop-total");
+  var totalLabelEl = document.getElementById("ba-pop-total-label");
   var allianceEl = document.getElementById("ba-pop-alliance");
   var hordeEl = document.getElementById("ba-pop-horde");
   var weekEl = document.getElementById("ba-pop-week");
+  var weekLabelEl = document.getElementById("ba-pop-week-label");
   var barA = document.getElementById("ba-pop-bar-a");
   var barH = document.getElementById("ba-pop-bar-h");
   var subEl = document.getElementById("ba-pop-sub");
@@ -145,7 +147,6 @@
     var realms = (data && data.realms) || [];
     if (!realms.length) return [];
 
-    // Flat realm list (Retail Blizzard PvP, or Anniversary IFP) → region groups.
     var byRegion = {};
     realms.forEach(function (r) {
       var key = String((r && r.region) || "ALL").toUpperCase();
@@ -171,20 +172,84 @@
       });
   }
 
+  function syncSeg(kind, value) {
+    var wrap = root.querySelector('[data-pop-seg="' + kind + '"]');
+    if (!wrap) return;
+    wrap.querySelectorAll(".PopSeg-btn").forEach(function (btn) {
+      var on = btn.getAttribute("data-value") === value;
+      btn.classList.toggle("is-on", on);
+      btn.setAttribute("aria-checked", on ? "true" : "false");
+    });
+  }
+
+  function setSelectValue(el, value) {
+    if (!el) return;
+    if (el.value === value) return false;
+    el.value = value;
+    return true;
+  }
+
+  function syncHeaderGame(game) {
+    document.querySelectorAll(".ha-nav-link[data-game]").forEach(function (x) {
+      var on = x.getAttribute("data-game") === game;
+      x.classList.toggle("is-on", on);
+      if (x.hasAttribute("aria-selected")) {
+        x.setAttribute("aria-selected", on ? "true" : "false");
+      }
+    });
+    try {
+      document.body.setAttribute("data-active-game", game);
+      var u = new URL(window.location.href);
+      u.searchParams.set("game", game);
+      history.replaceState({}, "", u.pathname + u.search);
+    } catch (e) {}
+  }
+
+  function wireSeg(kind, selectEl) {
+    var wrap = root.querySelector('[data-pop-seg="' + kind + '"]');
+    if (!wrap || !selectEl) return;
+    wrap.querySelectorAll(".PopSeg-btn").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var value = btn.getAttribute("data-value") || "";
+        if (!value) return;
+        setSelectValue(selectEl, value);
+        syncSeg(kind, value);
+        if (kind === "game") syncHeaderGame(value);
+        load();
+      });
+    });
+  }
+
+  function retailClarityNote(data) {
+    if (!data || data.source !== "blizzard-pvp") return data && data.notice;
+    var total = Number((data.totals && data.totals.total) || 0);
+    var base =
+      "Not total Retail population. " +
+      fmt(total) +
+      " is unique characters currently sitting on Blizzard’s PvP ladders in this region filter — a sample of ladder-active alts, not “players online” and not the whole game.";
+    return data.notice ? base + " " + data.notice : base;
+  }
+
   function render(data) {
     if (!listEl) return;
     listEl.innerHTML = "";
     if (noteEl) {
-      if (data && data.notice) {
+      var note = retailClarityNote(data);
+      if (note) {
         noteEl.hidden = false;
-        noteEl.textContent = data.notice;
+        noteEl.textContent = note;
       } else {
         noteEl.hidden = true;
         noteEl.textContent = "";
       }
     }
-    if (subEl && data && data.methodology) {
-      subEl.textContent = data.methodology;
+    if (subEl) {
+      if (data && data.source === "blizzard-pvp") {
+        subEl.textContent =
+          "Retail sample = unique characters on current-season PvP ladders (2v2 / 3v3 / RBG / Shuffle / Blitz). Not live online counts and not the full player base.";
+      } else if (data && data.methodology) {
+        subEl.textContent = data.methodology;
+      }
     }
 
     var totals = (data && data.totals) || {};
@@ -194,16 +259,19 @@
     if (summaryEl) summaryEl.hidden = !(data && data.supported && total > 0);
     if (barEl) barEl.hidden = !(data && data.supported && total > 0);
     if (totalEl) totalEl.textContent = fmt(total);
+    if (totalLabelEl) {
+      totalLabelEl.textContent =
+        data && data.source === "blizzard-pvp"
+          ? "PvP ladder chars"
+          : "Sampled chars";
+    }
     if (allianceEl) allianceEl.textContent = fmt(alliance);
     if (hordeEl) hordeEl.textContent = fmt(horde);
-    if (weekEl) {
-      var weekLabel =
+    if (weekLabelEl) {
+      weekLabelEl.textContent =
         data && data.source === "blizzard-pvp" ? "Season" : "Week";
-      var weekParent = weekEl.closest && weekEl.closest(".PopStat");
-      if (weekParent) {
-        var label = weekParent.querySelector(".PopStat-label");
-        if (label) label.textContent = weekLabel;
-      }
+    }
+    if (weekEl) {
       weekEl.textContent =
         data && data.week != null
           ? String(data.week) + (data.as_of ? " · " + data.as_of : "")
@@ -244,6 +312,8 @@
     abort = new AbortController();
     if (statusEl) statusEl.textContent = "Loading population…";
     if (listEl) listEl.innerHTML = "";
+    syncSeg("game", gameEl.value);
+    syncSeg("region", regionEl.value);
     var url =
       api +
       "?game=" +
@@ -265,10 +335,12 @@
       });
   }
 
+  wireSeg("game", gameEl);
+  wireSeg("region", regionEl);
   if (gameEl) gameEl.addEventListener("change", load);
   if (regionEl) regionEl.addEventListener("change", load);
 
-  // Sync header game pills → this page (all clients stay on Pop)
+  // Header game pills stay in sync with Pop client toggle
   document.querySelectorAll(".ha-nav-link[data-game]").forEach(function (a) {
     a.addEventListener("click", function (ev) {
       var g = a.getAttribute("data-game");
@@ -279,15 +351,9 @@
           return;
         }
         gameEl.value = g;
-        document.querySelectorAll(".ha-nav-link[data-game]").forEach(function (x) {
-          x.classList.toggle("is-on", x.getAttribute("data-game") === g);
-        });
+        syncSeg("game", g);
+        syncHeaderGame(g);
         load();
-        try {
-          var u = new URL(window.location.href);
-          u.searchParams.set("game", g);
-          history.replaceState({}, "", u.pathname + u.search);
-        } catch (e) {}
       }
     });
   });

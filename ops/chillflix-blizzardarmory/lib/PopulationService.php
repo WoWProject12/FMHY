@@ -321,7 +321,7 @@ final class PopulationService
             'as_of' => gmdate('c', $asOfTs),
             'as_of_ts' => $asOfTs,
             'region' => $region,
-            'notice' => 'Retail = Blizzard PvP ladder actives (Ironforge’s PvP half). Ironforge.pro itself does not publish Modern; WCL Retail raid logs need an API key we don’t have configured yet.',
+            'notice' => 'This is a PvP-ladder sample, not “how many people play Retail.” Ironforge does not publish Modern totals; WCL raid logs would widen the sample but still would not equal live online players.',
             'totals' => $totals,
             'groups' => array_values($byRegion),
             'realms' => $realms,

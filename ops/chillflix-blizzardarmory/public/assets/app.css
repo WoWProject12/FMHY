@@ -329,22 +329,30 @@ body.is-leaving .footer {
   transform: translateX(1rem);
 }
 .ha-nav {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 0.15rem;
   margin-left: auto;
   flex: 0 0 auto;
+  padding: 0.18rem;
+  border-radius: 999px;
+  border: 1px solid rgba(248, 183, 0, 0.28);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.05), transparent 55%),
+    rgba(0, 0, 0, 0.42);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
 .ha-nav-link {
-  color: rgba(244, 239, 230, 0.62);
+  color: rgba(244, 239, 230, 0.58);
   text-decoration: none;
-  font-size: 0.8125rem;
-  font-weight: 550;
-  letter-spacing: 0.01em;
+  font-size: 0.72rem;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
   line-height: 1;
-  padding: 0.4rem 0.55rem;
-  border-radius: 0.4rem;
-  transition: color 0.12s ease, background 0.12s ease;
+  padding: 0.42rem 0.62rem;
+  border-radius: 999px;
+  transition: color 0.14s ease, background 0.14s ease, transform 0.14s ease;
   white-space: nowrap;
 }
 .ha-nav-link:hover {
@@ -352,15 +360,16 @@ body.is-leaving .footer {
   background: rgba(255, 255, 255, 0.05);
 }
 .ha-nav-link.is-on {
-  color: #ffe9a8;
-  background: rgba(248, 183, 0, 0.1);
-  font-weight: 650;
+  color: #1a1208;
+  background: var(--wow-gold);
+  font-weight: 800;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.25) inset;
 }
 .ha-nav-link.is-disabled {
   opacity: 0.42;
 }
 .ha-nav-link.is-muted {
-  opacity: 0.72;
+  opacity: 0.7;
 }
 
 @media (max-width: 900px) {
@@ -374,7 +383,7 @@ body.is-leaving .footer {
     margin-left: auto;
     margin-right: 0;
   }
-  /* Game pills sit under brand/toggle as a full-width top bar */
+  /* Game pills sit under brand/toggle as a full-width segmented bar */
   .ha-nav {
     display: flex;
     order: 3;
@@ -382,11 +391,13 @@ body.is-leaving .footer {
     width: 100%;
     margin-left: 0;
     margin-right: 0;
-    gap: 0.2rem;
-    padding: 0.15rem;
-    border-radius: 0.55rem;
-    background: rgba(0, 0, 0, 0.35);
-    border: 1px solid rgba(248, 183, 0, 0.18);
+    gap: 0.15rem;
+    padding: 0.18rem;
+    border-radius: 999px;
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.04), transparent 55%),
+      rgba(0, 0, 0, 0.4);
+    border: 1px solid rgba(248, 183, 0, 0.26);
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
@@ -396,11 +407,11 @@ body.is-leaving .footer {
     flex: 1 1 0;
     text-align: center;
     justify-content: center;
-    min-width: 3.6rem;
-    padding: 0.48rem 0.4rem;
-    font-size: 0.68rem;
-    font-weight: 650;
-    border-radius: 0.4rem;
+    min-width: 3.4rem;
+    padding: 0.5rem 0.35rem;
+    font-size: 0.64rem;
+    font-weight: 750;
+    border-radius: 999px;
   }
   .ha-nav-link.is-on {
     color: #1a1208;
@@ -2979,8 +2990,9 @@ body.page-pop {
   align-items: flex-end;
   justify-content: space-between;
   gap: 0.75rem 1rem;
-  margin-bottom: 0.85rem;
+  margin-bottom: 0.7rem;
 }
+.PopHead-copy { min-width: 0; }
 .PopTitle {
   margin: 0;
   font-family: var(--font-brand);
@@ -2992,8 +3004,97 @@ body.page-pop {
   margin: 0.25rem 0 0;
   color: rgba(220, 210, 185, 0.72);
   font-size: 0.82rem;
-  max-width: 36rem;
+  max-width: 42rem;
   line-height: 1.4;
+}
+.PopSwitchers {
+  display: grid;
+  gap: 0.7rem;
+  margin-bottom: 0.9rem;
+}
+.PopSwitch {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+.PopSwitch-label {
+  font-size: 0.68rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(220, 210, 185, 0.62);
+  font-weight: 700;
+}
+.PopSeg {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.18rem;
+  width: fit-content;
+  max-width: 100%;
+  padding: 0.2rem;
+  border-radius: 999px;
+  border: 1px solid rgba(248, 183, 0, 0.34);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.05), transparent 55%),
+    rgba(0, 0, 0, 0.48);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.PopSeg::-webkit-scrollbar { display: none; }
+.PopSeg--wrap {
+  display: flex;
+  width: 100%;
+}
+.PopSeg-btn {
+  appearance: none;
+  border: 0;
+  margin: 0;
+  cursor: pointer;
+  color: rgba(244, 239, 230, 0.58);
+  background: transparent;
+  font: inherit;
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  line-height: 1;
+  white-space: nowrap;
+  padding: 0.58rem 0.85rem;
+  border-radius: 999px;
+  transition: color 0.14s ease, background 0.14s ease, transform 0.14s ease;
+}
+.PopSeg--wrap .PopSeg-btn {
+  flex: 1 1 0;
+  text-align: center;
+  padding-inline: 0.55rem;
+}
+.PopSeg-btn:hover {
+  color: var(--wow-text);
+  background: rgba(255, 255, 255, 0.05);
+}
+.PopSeg-btn.is-on {
+  color: #1a1208;
+  background: var(--wow-gold);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.28) inset;
+}
+.PopSeg-btn.is-soft:not(.is-on) {
+  opacity: 0.72;
+}
+.PopSeg-btn:focus-visible {
+  outline: 2px solid rgba(248, 183, 0, 0.7);
+  outline-offset: 2px;
+}
+.PopSeg-native {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 .PopControls {
   display: flex;
@@ -3120,6 +3221,14 @@ body.page-pop {
 .PopRealm-split { text-align: right; color: rgba(210, 200, 175, 0.72); font-variant-numeric: tabular-nums; font-size: 0.75rem; }
 @media (max-width: 720px) {
   .PopSummary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .PopSeg-btn {
+    font-size: 0.68rem;
+    padding: 0.54rem 0.7rem;
+  }
+  .PopSeg--wrap .PopSeg-btn {
+    min-width: 3.35rem;
+    padding-inline: 0.4rem;
+  }
   .PopRealm {
     grid-template-columns: minmax(0, 1fr) 3.5rem;
     grid-template-areas:
