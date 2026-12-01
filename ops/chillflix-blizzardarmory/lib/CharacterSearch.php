@@ -32,7 +32,7 @@ final class CharacterSearch
      *   class:?string,faction:?string,thumbnail:?string,url:string,score:int
      * }>
      */
-    public function search(string $query, string $region, string $game, int $limit = 24): array
+    public function search(string $query, string $region, string $game, int $limit = 24, string $realm = ''): array
     {
         $query = trim($query);
         if (mb_strlen($query, 'UTF-8') < 2) {
@@ -41,12 +41,13 @@ final class CharacterSearch
         $region = ba_region($region);
         $game = ArmoryGames::normalize($game);
         $limit = max(1, min(40, $limit));
+        $realm = trim($realm);
 
         if ($game === 'forever') {
             return $this->searchForever($query, $region, $limit);
         }
 
-        return $this->searchRaiderIo($query, $region, $game, $limit);
+        return $this->searchRaiderIo($query, $region, $game, $limit, $realm);
     }
 
     /** Fold accents so Endorä ≈ Endora for scoring / URL names. */
@@ -494,17 +495,19 @@ final class CharacterSearch
     /**
      * @return list<array<string,mixed>>
      */
-    private function searchRaiderIo(string $query, string $region, string $game, int $limit): array
-    {
-        // Ask Raider.IO for the raw query + folded ASCII variant for accent-tolerant hits.
-        $terms = array_values(array_unique(array_filter([
-            $query,
-            self::fold($query),
-        ], static fn ($t) => is_string($t) && mb_strlen($t, 'UTF-8') >= 2)));
+    private function searchRaiderIo(
+        string $query,
+        string $region,
+        string $game,
+        int $limit,
+        string $realmHint = ''
+    ): array {
+        $qFold = self::fold($query);
+        $terms = $this->raiderIoTerms($query);
+        $realmHintSlug = $realmHint !== '' ? ba_realm_slug($realmHint) : '';
 
         $rows = [];
         $seen = [];
-        $qFold = self::fold($query);
 
         foreach ($terms as $term) {
             $url = 'https://raider.io/api/search?term=' . rawurlencode($term);
@@ -544,6 +547,29 @@ final class CharacterSearch
                 }
 
                 $nameFold = self::fold($name);
+                // Drop distant noise pulled in by short typo/prefix terms.
+                if ($qFold !== '' && $nameFold !== '') {
+                    $dist = levenshtein(
+                        $qFold,
+                        strlen($nameFold) > 255 ? substr($nameFold, 0, 255) : $nameFold
+                    );
+                    $maxLen = max(strlen($qFold), strlen($nameFold));
+                    if ($dist > 3 && !str_starts_with($nameFold, $qFold) && !str_starts_with($qFold, $nameFold)) {
+                        // Allow shared long prefixes (Endora* typos).
+                        $shared = 0;
+                        $cap = min(strlen($qFold), strlen($nameFold));
+                        while ($shared < $cap && $qFold[$shared] === $nameFold[$shared]) {
+                            $shared++;
+                        }
+                        if ($shared < 4 || $dist > 4) {
+                            continue;
+                        }
+                    }
+                } else {
+                    $dist = 99;
+                    $maxLen = 1;
+                }
+
                 $score = 8;
                 if ($nameFold === $qFold) {
                     $score = 100;
@@ -551,8 +577,22 @@ final class CharacterSearch
                     $score = 85;
                 } elseif ($qFold !== '' && str_contains($nameFold, $qFold)) {
                     $score = 55;
-                } elseif ($qFold !== '' && levenshtein($qFold, substr($nameFold, 0, max(strlen($qFold), 1))) <= 2) {
-                    $score = 40;
+                } elseif ($dist <= 1) {
+                    $score = 92;
+                } elseif ($dist <= 2 && $maxLen <= 16) {
+                    $score = 78;
+                } elseif ($dist <= 3 && $maxLen <= 16) {
+                    $score = 55;
+                }
+                // Anagram of whole name (endorawtf ↔ endoraftw).
+                if ($score < 90 && strlen($nameFold) === strlen($qFold) && $qFold !== '') {
+                    $a = str_split($qFold);
+                    $b = str_split($nameFold);
+                    sort($a);
+                    sort($b);
+                    if ($a === $b) {
+                        $score = max($score, 88);
+                    }
                 }
                 // Prefer longer shared prefix (Endoraft → Endoraftw).
                 $prefix = 0;
@@ -563,6 +603,9 @@ final class CharacterSearch
                 $score += min(20, $prefix * 2);
                 if ($matchRegion === $region) {
                     $score += 15;
+                }
+                if ($realmHintSlug !== '' && ba_realm_slug($realmSlug) === $realmHintSlug) {
+                    $score += 25;
                 }
 
                 $rows[] = [
@@ -577,11 +620,27 @@ final class CharacterSearch
                     'url' => ArmoryGames::characterUrl($game, $matchRegion, $name, $realmSlug),
                     'score' => $score,
                     'same_region' => $matchRegion === $region,
+                    'same_realm' => $realmHintSlug !== '' && ba_realm_slug($realmSlug) === $realmHintSlug,
                 ];
+            }
+
+            // Enough solid hits — stop expanding typo terms.
+            if (count($rows) >= $limit && $term === $terms[0]) {
+                // keep going through typo terms only when the exact term was empty/weak
+            }
+            if ($rows !== [] && $term === $terms[0] && count(array_filter(
+                $rows,
+                static fn (array $r): bool => ((int) ($r['score'] ?? 0)) >= 100
+            )) > 0) {
+                break;
             }
         }
 
         usort($rows, static function (array $a, array $b): int {
+            $realm = ((int) (!empty($b['same_realm']))) <=> ((int) (!empty($a['same_realm'])));
+            if ($realm !== 0) {
+                return $realm;
+            }
             $sr = ((int) (!empty($b['same_region']))) <=> ((int) (!empty($a['same_region'])));
             if ($sr !== 0) {
                 return $sr;
@@ -594,6 +653,100 @@ final class CharacterSearch
         });
 
         return array_slice($rows, 0, $limit);
+    }
+
+    /**
+     * Query + folded form + typo variants (trailing anagrams / adjacent swaps / prefixes).
+     *
+     * @return list<string>
+     */
+    private function raiderIoTerms(string $query): array
+    {
+        $fold = self::fold($query);
+        $terms = [$query, $fold];
+
+        // Adjacent swaps: Endorawtf → Endoratwf, Endorawft, …
+        if (strlen($fold) >= 4) {
+            $chars = str_split($fold);
+            $n = count($chars);
+            for ($i = max(0, $n - 4); $i < $n - 1; $i++) {
+                $swap = $chars;
+                $tmp = $swap[$i];
+                $swap[$i] = $swap[$i + 1];
+                $swap[$i + 1] = $tmp;
+                $terms[] = implode('', $swap);
+            }
+        }
+
+        // Trailing 3-letter anagrams: …wtf → …ftw / …twf / …
+        if (strlen($fold) >= 5) {
+            $head = substr($fold, 0, -3);
+            $tail = substr($fold, -3);
+            foreach ($this->stringPermutations($tail) as $perm) {
+                $terms[] = $head . $perm;
+            }
+        }
+
+        // Prefixes so Endorawtf can discover Endoraftw via Endora / Endoraft.
+        if (strlen($fold) >= 6) {
+            for ($len = strlen($fold) - 1; $len >= 5; $len--) {
+                $terms[] = substr($fold, 0, $len);
+            }
+        }
+
+        $out = [];
+        $seen = [];
+        foreach ($terms as $t) {
+            $t = trim((string) $t);
+            if ($t === '' || mb_strlen($t, 'UTF-8') < 2) {
+                continue;
+            }
+            $key = mb_strtolower($t, 'UTF-8');
+            if (isset($seen[$key])) {
+                continue;
+            }
+            $seen[$key] = true;
+            $out[] = $t;
+            if (count($out) >= 12) {
+                break;
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function stringPermutations(string $value): array
+    {
+        $value = strtolower($value);
+        $len = strlen($value);
+        if ($len <= 1) {
+            return [$value];
+        }
+        if ($len > 4) {
+            return [$value];
+        }
+        $chars = str_split($value);
+        $perms = [];
+        $build = static function (array $pool, string $prefix) use (&$build, &$perms): void {
+            if ($pool === []) {
+                $perms[] = $prefix;
+                return;
+            }
+            $used = [];
+            foreach ($pool as $i => $ch) {
+                if (isset($used[$ch])) {
+                    continue;
+                }
+                $used[$ch] = true;
+                $rest = $pool;
+                unset($rest[$i]);
+                $build(array_values($rest), $prefix . $ch);
+            }
+        };
+        $build($chars, '');
+        return $perms;
     }
 
     /**

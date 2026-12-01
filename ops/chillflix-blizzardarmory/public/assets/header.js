@@ -258,6 +258,8 @@
       setSpinner(true);
       var game = (gameInput && gameInput.value) || "retail";
       var region = (regionEl && regionEl.value) || "eu";
+      var realmEl = form.querySelector('input[name="realm"]');
+      var realm = (realmEl && !realmEl.closest("[hidden]") && realmEl.value) || "";
       var url =
         apiBase +
         "?q=" +
@@ -267,6 +269,7 @@
         "&game=" +
         encodeURIComponent(game) +
         "&limit=8";
+      if (realm) url += "&realm=" + encodeURIComponent(realm);
       fetch(url, { headers: { Accept: "application/json" } })
         .then(function (r) {
           return r.json();
@@ -303,6 +306,15 @@
     if (regionEl) {
       regionEl.addEventListener("change", function () {
         if ((input.value || "").trim().length >= 2) fetchSuggest();
+      });
+    }
+    var realmInput = form.querySelector('input[name="realm"]');
+    if (realmInput) {
+      realmInput.addEventListener("input", function () {
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(function () {
+          if ((input.value || "").trim().length >= 2) fetchSuggest();
+        }, 180);
       });
     }
     document.addEventListener("click", function (ev) {

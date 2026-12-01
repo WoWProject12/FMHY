@@ -41,6 +41,7 @@ if (preg_match('#^/api/search/?$#', $path)) {
     $q = trim((string) ($_GET['q'] ?? ''));
     $region = ba_region((string) ($_GET['region'] ?? $config['default_region'] ?? 'eu'));
     $game = ArmoryGames::normalize((string) ($_GET['game'] ?? 'retail'));
+    $realm = trim((string) ($_GET['realm'] ?? ''));
     $limit = (int) ($_GET['limit'] ?? 24);
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: public, max-age=30');
@@ -48,7 +49,8 @@ if (preg_match('#^/api/search/?$#', $path)) {
         'query' => $q,
         'region' => $region,
         'game' => $game,
-        'results' => $q === '' ? [] : $search->search($q, $region, $game, $limit),
+        'realm' => $realm,
+        'results' => $q === '' ? [] : $search->search($q, $region, $game, $limit, $realm),
     ], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
     exit;
 }
