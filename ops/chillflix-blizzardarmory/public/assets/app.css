@@ -2090,20 +2090,20 @@ body.page-ah .site-header--ah {
   backdrop-filter: blur(10px);
 }
 .AhPage {
-  /* In-game AH DNA: wood frame, bronze trim, parchment list — never blue chrome. */
-  --ah-ink: #f3e6c8;
-  --ah-muted: rgba(226, 205, 160, 0.72);
-  --ah-panel: #2a2118;
-  --ah-panel-2: #1a140e;
-  --ah-wood: #3a2c1d;
-  --ah-wood-deep: #17110b;
-  --ah-parchment: #1e1812;
-  --ah-border: #c9a14a;
-  --ah-border-soft: rgba(201, 161, 74, 0.34);
-  --ah-accent: #f0d078;
-  --ah-row: rgba(255, 230, 170, 0.03);
-  --ah-row-hover: rgba(240, 200, 90, 0.1);
-  --ah-row-on: rgba(240, 200, 90, 0.16);
+  /* Cool stone/wood AH — keep chrome muted, no yellow hall wash. */
+  --ah-ink: #e6e2d8;
+  --ah-muted: rgba(190, 186, 176, 0.72);
+  --ah-panel: #242220;
+  --ah-panel-2: #161513;
+  --ah-wood: #2e2a26;
+  --ah-wood-deep: #121110;
+  --ah-parchment: #181716;
+  --ah-border: #8a8070;
+  --ah-border-soft: rgba(140, 130, 110, 0.34);
+  --ah-accent: #d2c4a0;
+  --ah-row: rgba(255, 255, 255, 0.025);
+  --ah-row-hover: rgba(180, 170, 150, 0.1);
+  --ah-row-on: rgba(180, 170, 150, 0.16);
   color: var(--ah-ink);
   position: relative;
   padding: 0.75rem 0 1.5rem;
@@ -2124,7 +2124,7 @@ body.page-ah .site-header--ah {
   background-size: cover;
   background-position: center 28%;
   background-repeat: no-repeat;
-  filter: saturate(0.85) contrast(1.08) brightness(0.92);
+  filter: saturate(0.55) contrast(1.1) brightness(0.9);
   transform: scale(1.03);
 }
 .AhStage-shade {
@@ -2134,42 +2134,33 @@ body.page-ah .site-header--ah {
     radial-gradient(ellipse 70% 55% at 50% 32%, transparent 25%, rgba(0, 0, 0, 0.55) 100%),
     linear-gradient(180deg, rgba(0, 0, 0, 0.28) 0%, rgba(0, 0, 0, 0.18) 42%, rgba(0, 0, 0, 0.62) 100%);
 }
-.AhPage--retail {
-  --ah-accent: #f2d484;
-  --ah-border: #d0aa55;
-}
-.AhPage--mop {
-  --ah-accent: #e8d48a;
-  --ah-border: #b89645;
-  --ah-wood: #32281c;
-}
+.AhPage--retail,
+.AhPage--mop,
 .AhPage--classic {
-  --ah-accent: #f6d98a;
-  --ah-border: #e0b85a;
-  --ah-wood: #40301f;
-  --ah-ink: #f8edd4;
+  --ah-accent: #d2c4a0;
+  --ah-border: #8a8070;
 }
 
 .AhFrame {
   position: relative;
   z-index: 1;
-  border: 4px solid #6e5228;
+  border: 4px solid #4a4742;
   border-image: none;
   border-radius: 0.15rem;
   background:
-    linear-gradient(180deg, rgba(255, 220, 140, 0.07), transparent 16%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.04), transparent 16%),
     repeating-linear-gradient(
       90deg,
-      rgba(255, 255, 255, 0.02) 0 1px,
+      rgba(255, 255, 255, 0.015) 0 1px,
       transparent 1px 8px
     ),
-    linear-gradient(180deg, #4f3a24 0%, #2d2116 26%, #17110b 100%);
+    linear-gradient(180deg, #3a3733 0%, #242220 26%, #121110 100%);
   box-shadow:
-    0 0 0 1px #c9a14a,
-    0 0 0 5px #3d2b16,
-    0 0 0 6px #a8843a,
+    0 0 0 1px #7a7468,
+    0 0 0 5px #2a2826,
+    0 0 0 6px #5a564e,
     0 28px 60px rgba(0, 0, 0, 0.65),
-    inset 0 1px 0 rgba(255, 230, 160, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
     inset 0 -2px 0 rgba(0, 0, 0, 0.5);
   overflow: hidden;
 }
@@ -2180,8 +2171,8 @@ body.page-ah .site-header--ah {
   z-index: 5;
   pointer-events: none;
   background:
-    linear-gradient(135deg, #f0d078 0%, #a8843a 45%, #5a3e18 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    linear-gradient(135deg, #c8c0b0 0%, #7a7468 45%, #3a3733 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
 }
 .AhFrame-corner--tl { top: -0.15rem; left: -0.15rem; clip-path: polygon(0 0, 100% 0, 0 100%); }
 .AhFrame-corner--tr { top: -0.15rem; right: -0.15rem; clip-path: polygon(0 0, 100% 0, 100% 100%); }
@@ -2191,14 +2182,13 @@ body.page-ah .site-header--ah {
 .AhPage--mop .AhFrame,
 .AhPage--classic .AhFrame {
   background:
-    linear-gradient(180deg, rgba(255, 220, 140, 0.08), transparent 18%),
-    radial-gradient(ellipse 90% 50% at 50% -8%, rgba(240, 200, 110, 0.1), transparent 55%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.04), transparent 18%),
     repeating-linear-gradient(
       90deg,
-      rgba(255, 255, 255, 0.02) 0 1px,
+      rgba(255, 255, 255, 0.015) 0 1px,
       transparent 1px 8px
     ),
-    linear-gradient(180deg, #4f3a24 0%, #2d2116 26%, #17110b 100%);
+    linear-gradient(180deg, #3a3733 0%, #242220 26%, #121110 100%);
 }
 
 .AhFrame-titlebar {
@@ -2207,18 +2197,18 @@ body.page-ah .site-header--ah {
   gap: 0.55rem 0.75rem;
   align-items: center;
   padding: 0.75rem 0.95rem 0.65rem;
-  border-bottom: 1px solid rgba(201, 161, 74, 0.35);
+  border-bottom: 1px solid rgba(140, 130, 110, 0.3);
   background:
-    linear-gradient(180deg, rgba(80, 58, 30, 0.95), rgba(30, 22, 14, 0.92));
+    linear-gradient(180deg, rgba(50, 48, 44, 0.96), rgba(24, 22, 20, 0.94));
 }
 .AhFrame-orb {
   width: 1.15rem;
   height: 1.15rem;
   border-radius: 50%;
   background:
-    radial-gradient(circle at 35% 30%, #fff6c8, var(--ah-accent) 45%, #7a5a10 80%);
-  box-shadow: 0 0 12px rgba(248, 183, 0, 0.35);
-  border: 1px solid rgba(120, 80, 20, 0.55);
+    radial-gradient(circle at 35% 30%, #e8e4dc, #9a9488 45%, #3a3733 80%);
+  box-shadow: 0 0 10px rgba(180, 175, 160, 0.18);
+  border: 1px solid rgba(90, 86, 78, 0.7);
   flex: 0 0 auto;
 }
 .AhFrame-titles {
@@ -2233,7 +2223,7 @@ body.page-ah .site-header--ah {
   font-weight: 700;
   letter-spacing: 0.02em;
   color: var(--ah-accent);
-  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.7), 0 0 18px rgba(240, 200, 90, 0.18);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.7);
 }
 .AhFrame-sub {
   margin: 0;
@@ -2250,20 +2240,20 @@ body.page-ah .site-header--ah {
   align-items: end;
   gap: 0.25rem;
   padding: 0.7rem 0.75rem 0;
-  border-bottom: 2px solid #8a6a32;
+  border-bottom: 2px solid #5a564e;
   background:
-    linear-gradient(180deg, #3a2c1d, #1e160f);
+    linear-gradient(180deg, #2e2c29, #181716);
   flex-wrap: nowrap;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
 }
 .AhTab {
   appearance: none;
-  border: 1px solid #7a5f30;
+  border: 1px solid #5a564e;
   border-bottom: 0;
   background:
-    linear-gradient(180deg, #463625, #2a1f15);
-  color: rgba(226, 205, 160, 0.72);
+    linear-gradient(180deg, #3a3733, #242220);
+  color: rgba(210, 205, 195, 0.7);
   font: inherit;
   font-size: 0.8rem;
   font-weight: 800;
@@ -2272,29 +2262,29 @@ body.page-ah .site-header--ah {
   padding: 0.72rem 1.15rem 0.6rem;
   border-radius: 0.3rem 0.3rem 0 0;
   cursor: pointer;
-  box-shadow: inset 0 1px 0 rgba(255, 230, 160, 0.1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
   flex: 0 0 auto;
   min-height: 2.65rem;
 }
 .AhTab:hover:not(:disabled) {
-  color: #ffe9a8;
-  background: linear-gradient(180deg, #56432c, #322518);
-  border-color: #c9a14a;
+  color: #f0ece4;
+  background: linear-gradient(180deg, #45423d, #2c2a27);
+  border-color: #8a8070;
 }
 .AhTab.is-on {
-  background: linear-gradient(180deg, #ffe9a8 0%, #f0c24a 55%, #d4a017 100%);
-  color: #1a1208;
-  border-color: #d4b05a;
+  background: linear-gradient(180deg, #d8d2c6 0%, #a8a090 55%, #7a7468 100%);
+  color: #161513;
+  border-color: #c8c0b0;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.4),
-    0 0 0 1px rgba(120, 80, 10, 0.22);
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 0 0 1px rgba(60, 56, 50, 0.3);
   position: relative;
   z-index: 1;
 }
 .AhTab:disabled {
   opacity: 0.42;
   cursor: not-allowed;
-  color: rgba(226, 205, 160, 0.45);
+  color: rgba(190, 186, 176, 0.45);
 }
 .AhFrame-tabsFill { flex: 1; min-width: 0.5rem; }
 .AhMiniField {
@@ -2322,7 +2312,7 @@ body.page-ah .site-header--ah {
 }
 .AhFaction-btn {
   flex: 1 1 8rem;
-  border: 1px solid #7a5f30;
+  border: 1px solid #5a564e;
   background: linear-gradient(180deg, #2a2118, #1a140e);
   color: var(--ah-muted);
   font: inherit;
@@ -2358,7 +2348,7 @@ body.page-ah .site-header--ah {
   min-height: 560px;
 }
 .AhSidebar {
-  border-right: 2px solid #6a522c;
+  border-right: 2px solid #4a4742;
   background:
     linear-gradient(180deg, rgba(70, 50, 28, 0.35), transparent 40%),
     #241a12;
@@ -2368,7 +2358,7 @@ body.page-ah .site-header--ah {
   gap: 0.75rem;
 }
 .AhPanel {
-  border: 1px solid #7a5f30;
+  border: 1px solid #5a564e;
   border-radius: 0.15rem;
   background:
     linear-gradient(180deg, rgba(255, 220, 140, 0.05), transparent 35%),
@@ -2410,7 +2400,7 @@ body.page-ah .site-header--ah {
   width: 100%;
   background: linear-gradient(180deg, #1a140e, #120e0a);
   color: var(--ah-ink);
-  border: 1px solid #7a5f30;
+  border: 1px solid #5a564e;
   border-radius: 0.15rem;
   padding: 0.5rem 0.65rem;
   font: inherit;
@@ -2422,7 +2412,7 @@ body.page-ah .site-header--ah {
 .AhMiniField select:focus {
   outline: none;
   border-color: #d4b05a;
-  box-shadow: 0 0 0 1px rgba(212, 176, 90, 0.25), inset 0 1px 2px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 0 0 1px rgba(160, 150, 130, 0.25), inset 0 1px 2px rgba(0, 0, 0, 0.45);
 }
 .AhMode {
   display: grid;
@@ -2430,8 +2420,8 @@ body.page-ah .site-header--ah {
   gap: 0.25rem;
 }
 .AhMode-btn {
-  border: 1px solid #7a5f30;
-  background: linear-gradient(180deg, #2a2118, #1a140e);
+  border: 1px solid #5a564e;
+  background: linear-gradient(180deg, #2a2826, #161513);
   color: var(--ah-muted);
   font: inherit;
   font-size: 0.78rem;
@@ -2441,9 +2431,9 @@ body.page-ah .site-header--ah {
   cursor: pointer;
 }
 .AhMode-btn.is-on {
-  color: #1a1200;
-  background: linear-gradient(180deg, #ffe08a, #d4a017 55%, #b8860b);
-  border-color: #c9a14a;
+  color: #161513;
+  background: linear-gradient(180deg, #d8d2c6, #a8a090 55%, #7a7468);
+  border-color: #c8c0b0;
 }
 .AhSubmit,
 .AhGhost {
@@ -2457,26 +2447,26 @@ body.page-ah .site-header--ah {
   cursor: pointer;
 }
 .AhSubmit {
-  border: 1px solid #c9a14a;
-  background: linear-gradient(180deg, #ffe08a, #d4a017 40%, #b8860b);
-  color: #1a1200;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  border: 1px solid #8a8070;
+  background: linear-gradient(180deg, #d8d2c6, #a8a090 40%, #7a7468);
+  color: #161513;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3);
 }
 .AhSubmit:disabled { opacity: 0.55; cursor: wait; }
 .AhGhost {
-  border: 1px solid #7a5f30;
-  background: linear-gradient(180deg, #2a2118, #1a140e);
+  border: 1px solid #5a564e;
+  background: linear-gradient(180deg, #2a2826, #161513);
   color: var(--ah-muted);
 }
-.AhGhost:hover { color: #ffe9a8; border-color: #c9a14a; }
+.AhGhost:hover { color: #f0ece4; border-color: #8a8070; }
 
 .AhMain {
   display: grid;
   grid-template-rows: auto minmax(280px, 1fr) auto;
   min-width: 0;
   background:
-    radial-gradient(ellipse 80% 40% at 50% 0%, rgba(240, 200, 110, 0.05), transparent 50%),
-    #1a140e;
+    radial-gradient(ellipse 80% 40% at 50% 0%, rgba(180, 180, 180, 0.04), transparent 50%),
+    #161513;
 }
 .AhStatusBar {
   display: flex;
@@ -2484,7 +2474,7 @@ body.page-ah .site-header--ah {
   gap: 0.75rem;
   align-items: baseline;
   padding: 0.65rem 0.85rem;
-  border-bottom: 1px solid #6a522c;
+  border-bottom: 1px solid #4a4742;
   background: linear-gradient(180deg, #2a2118, #1e1812);
 }
 .AhStatus {
@@ -2516,7 +2506,7 @@ body.page-ah .site-header--ah {
   top: 0;
   z-index: 2;
   background: linear-gradient(180deg, #3a2c1d, #2a2118);
-  border-bottom: 1px solid #7a5f30;
+  border-bottom: 1px solid #5a564e;
   color: rgba(226, 205, 160, 0.7);
   font-size: 0.68rem;
   letter-spacing: 0.08em;
@@ -2528,7 +2518,7 @@ body.page-ah .site-header--ah {
   background:
     repeating-linear-gradient(
       0deg,
-      rgba(255, 230, 170, 0.015) 0 1px,
+      rgba(220, 215, 205, 0.015) 0 1px,
       transparent 1px 28px
     ),
     #17120c;
@@ -2543,10 +2533,10 @@ body.page-ah .site-header--ah {
   cursor: pointer;
   font: inherit;
 }
-.AhRow:nth-child(odd) { background: rgba(255, 230, 170, 0.025); }
-.AhRow:hover { background: rgba(240, 200, 90, 0.1); }
+.AhRow:nth-child(odd) { background: rgba(220, 215, 205, 0.025); }
+.AhRow:hover { background: rgba(180, 170, 150, 0.1); }
 .AhRow.is-selected {
-  background: rgba(240, 200, 90, 0.16);
+  background: rgba(180, 170, 150, 0.16);
   box-shadow: inset 3px 0 0 #d4b05a;
 }
 .AhRow.is-missing { opacity: 0.55; }
@@ -2602,7 +2592,7 @@ body.page-ah .site-header--ah {
   text-align: center;
   max-width: 24rem;
   padding: 1.25rem 1.4rem;
-  border: 1px solid #7a5f30;
+  border: 1px solid #5a564e;
   border-radius: 0.15rem;
   background:
     linear-gradient(180deg, rgba(255, 220, 140, 0.06), transparent),
@@ -2624,7 +2614,7 @@ body.page-ah .site-header--ah {
 }
 
 .AhDetail {
-  border-top: 2px solid #6a522c;
+  border-top: 2px solid #4a4742;
   background:
     linear-gradient(180deg, #2c2218, #1e1812);
   padding: 0.85rem 1rem 1rem;
@@ -2659,7 +2649,7 @@ body.page-ah .site-header--ah {
   gap: 0.5rem;
 }
 .AhDetail-stats > div {
-  border: 1px solid #7a5f30;
+  border: 1px solid #5a564e;
   border-radius: 0.15rem;
   padding: 0.45rem 0.55rem;
   background: rgba(0, 0, 0, 0.28);
@@ -2736,7 +2726,7 @@ body.page-ah .site-header--ah {
   .AhBody { grid-template-columns: 1fr; }
   .AhSidebar {
     border-right: 0;
-    border-bottom: 2px solid #6a522c;
+    border-bottom: 2px solid #4a4742;
   }
   .AhDetail-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .AhPanel {

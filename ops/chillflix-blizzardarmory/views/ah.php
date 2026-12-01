@@ -24,7 +24,7 @@ $clientJson = json_encode(
     JSON_UNESCAPED_UNICODE
 );
 ?>
-<?php $ahBg = ba_asset('renders/bg-auction-house.svg'); ?>
+<?php $ahBg = ba_asset('renders/bg-auction-house-v2.svg'); ?>
 <section
   class="AhPage AhPage--<?= ba_e((string) $client['skin']) ?>"
   id="ba-ah"
