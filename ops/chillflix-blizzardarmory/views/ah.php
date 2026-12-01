@@ -25,25 +25,20 @@ $clientJson = json_encode(
     JSON_UNESCAPED_UNICODE
 );
 $categories = AuctionCategories::tree();
-$ahBg = ba_asset('renders/bg-auction-house-v2.svg');
 $af = static fn (string $file): string => ba_asset('blizzard/auctionframe/' . $file);
-$browseFull = $af('ui-auctionframe-browse-full.png');
 $filterBg = $af('ui-auctionframe-filterbg-lg.png');
 $filterLines = $af('ui-auctionframe-filterlines.png');
+$panelFill = $af('ui-auctionframe-panel-fill.png');
+$sideFill = $af('ui-auctionframe-sidebar-fill.png');
+$portrait = $af('ui-auctionframe-portrait-ring.png');
 ?>
 <style id="ba-ah-frame-skin">
   #ba-ah {
-    --ah-hall: url('<?= ba_e($ahBg) ?>');
-    --ah-browse-full: url('<?= ba_e($browseFull) ?>');
     --ah-filter-bg: url('<?= ba_e($filterBg) ?>');
     --ah-filter-lines: url('<?= ba_e($filterLines) ?>');
-  }
-  #ba-ah .AhFrame-skin {
-    background-image: var(--ah-browse-full);
-  }
-  #ba-ah .AhCat-plate,
-  #ba-ah .AhCat-sub {
-    background-image: var(--ah-filter-bg);
+    --ah-panel-fill: url('<?= ba_e($panelFill) ?>');
+    --ah-side-fill: url('<?= ba_e($sideFill) ?>');
+    --ah-portrait: url('<?= ba_e($portrait) ?>');
   }
 </style>
 <section
@@ -55,13 +50,7 @@ $filterLines = $af('ui-auctionframe-filterlines.png');
   data-api-search="<?= ba_e(ba_url('/api/ah/search')) ?>"
   data-clients="<?= ba_e((string) $clientJson) ?>"
 >
-  <div class="AhStage" aria-hidden="true">
-    <div class="AhStage-art"></div>
-    <div class="AhStage-shade"></div>
-  </div>
   <div class="AhFrame" id="ba-ah-frame">
-    <div class="AhFrame-skin" aria-hidden="true"></div>
-
     <div class="AhFrame-titlebar">
       <span class="AhFrame-orb" aria-hidden="true"></span>
       <div class="AhFrame-titles">
@@ -143,7 +132,7 @@ $filterLines = $af('ui-auctionframe-filterlines.png');
             </div>
             <input type="hidden" name="mode" id="ba-ah-mode" value="auctions">
           </div>
-          <p class="AhHint" id="ba-ah-client-hint">
+          <p class="AhHint" id="ba-ah-client-hint" hidden>
             <?= !empty($client['has_faction_houses'])
               ? 'Classic-style faction houses. Alliance, Horde, and Blackwater each have their own book.'
               : (!empty($client['has_commodities'])
