@@ -24,6 +24,7 @@ $clientJson = json_encode(
     JSON_UNESCAPED_UNICODE
 );
 ?>
+<?php $ahBg = ba_asset('renders/bg-auction-house.svg'); ?>
 <section
   class="AhPage AhPage--<?= ba_e((string) $client['skin']) ?>"
   id="ba-ah"
@@ -32,12 +33,18 @@ $clientJson = json_encode(
   data-api-houses="<?= ba_e(ba_url('/api/ah/houses')) ?>"
   data-api-search="<?= ba_e(ba_url('/api/ah/search')) ?>"
   data-clients="<?= ba_e((string) $clientJson) ?>"
+  style="--ah-hall:url('<?= ba_e($ahBg) ?>')"
 >
   <div class="AhStage" aria-hidden="true">
-    <div class="AhStage-glow"></div>
-    <div class="AhStage-grain"></div>
+    <div class="AhStage-art"></div>
+    <div class="AhStage-shade"></div>
   </div>
   <div class="AhFrame" id="ba-ah-frame">
+    <span class="AhFrame-corner AhFrame-corner--tl" aria-hidden="true"></span>
+    <span class="AhFrame-corner AhFrame-corner--tr" aria-hidden="true"></span>
+    <span class="AhFrame-corner AhFrame-corner--bl" aria-hidden="true"></span>
+    <span class="AhFrame-corner AhFrame-corner--br" aria-hidden="true"></span>
+
     <div class="AhFrame-titlebar">
       <span class="AhFrame-orb" aria-hidden="true"></span>
       <div class="AhFrame-titles">
@@ -70,7 +77,7 @@ $clientJson = json_encode(
     <form class="AhBody" id="ba-ah-form" autocomplete="off" data-no-loader="1">
       <aside class="AhSidebar">
         <div class="AhPanel">
-          <h2 class="AhPanel-title">Filters</h2>
+          <h2 class="AhPanel-title">Search filters</h2>
 
           <label class="AhField" id="ba-ah-realm-wrap">
             <span id="ba-ah-realm-label">Realm</span>

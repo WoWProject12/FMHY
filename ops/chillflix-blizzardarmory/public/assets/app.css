@@ -2001,6 +2001,19 @@ body.is-leaving .footer {
 }
 
 /* ——— Auction House (in-game style, per-client skins) ——— */
+body.page-ah {
+  background:
+    linear-gradient(180deg, rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0.62)),
+    var(--ah-hall, #0a0705);
+  background-color: #0a0705;
+  background-size: cover;
+  background-position: center top;
+  background-attachment: fixed;
+}
+body.page-ah .site-header--ah {
+  background: rgba(12, 9, 6, 0.82);
+  border-bottom-color: rgba(201, 161, 74, 0.28);
+}
 .wrap--ah {
   width: min(1180px, 100%);
   margin: 0 auto;
@@ -2011,7 +2024,8 @@ body.is-leaving .footer {
     padding: 0.4rem 0.35rem calc(4.75rem + env(safe-area-inset-bottom));
   }
   .AhPage { padding: 0.15rem 0 0.35rem; }
-  .AhStage { inset: -0.5rem -0.15rem 0; }
+  .AhStage { inset: -0.85rem -0.25rem -0.35rem; }
+  .AhFrame-corner { width: 1rem; height: 1rem; }
   .AhFrame {
     border-width: 2px;
     border-radius: 0.12rem;
@@ -2097,39 +2111,28 @@ body.is-leaving .footer {
 }
 .AhStage {
   position: absolute;
-  inset: -1.5rem -0.5rem 0;
+  inset: -2.5rem -1.25rem -1rem;
   z-index: 0;
   pointer-events: none;
-  border-radius: 0.4rem;
   overflow: hidden;
-  background:
-    radial-gradient(ellipse 90% 70% at 50% 18%, rgba(180, 120, 40, 0.22), transparent 58%),
-    radial-gradient(ellipse 70% 50% at 20% 80%, rgba(60, 35, 15, 0.55), transparent 60%),
-    radial-gradient(ellipse 70% 50% at 85% 75%, rgba(40, 25, 10, 0.5), transparent 55%),
-    linear-gradient(180deg, #2a1c10 0%, #120c08 42%, #080604 100%);
+  border-radius: 0.35rem;
 }
-.AhStage-glow {
-  position: absolute;
-  inset: 8% 12% auto;
-  height: 42%;
-  background: radial-gradient(ellipse at center, rgba(255, 200, 100, 0.12), transparent 70%);
-  filter: blur(18px);
-}
-.AhStage-grain {
+.AhStage-art {
   position: absolute;
   inset: 0;
-  opacity: 0.18;
-  background-image:
-    repeating-linear-gradient(
-      90deg,
-      rgba(255, 230, 170, 0.04) 0 1px,
-      transparent 1px 5px
-    ),
-    repeating-linear-gradient(
-      0deg,
-      rgba(0, 0, 0, 0.08) 0 2px,
-      transparent 2px 6px
-    );
+  background-image: var(--ah-hall);
+  background-size: cover;
+  background-position: center 30%;
+  background-repeat: no-repeat;
+  filter: saturate(1.05) contrast(1.05);
+  transform: scale(1.04);
+}
+.AhStage-shade {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 75% 60% at 50% 35%, transparent 20%, rgba(0, 0, 0, 0.45) 100%),
+    linear-gradient(180deg, rgba(0, 0, 0, 0.2) 0%, rgba(0, 0, 0, 0.15) 40%, rgba(0, 0, 0, 0.55) 100%);
 }
 .AhPage--retail {
   --ah-accent: #f2d484;
@@ -2150,36 +2153,52 @@ body.is-leaving .footer {
 .AhFrame {
   position: relative;
   z-index: 1;
-  border: 3px solid #8a6a32;
-  border-radius: 0.2rem;
+  border: 4px solid #6e5228;
+  border-image: none;
+  border-radius: 0.15rem;
   background:
-    linear-gradient(180deg, rgba(255, 220, 140, 0.08), transparent 18%),
+    linear-gradient(180deg, rgba(255, 220, 140, 0.07), transparent 16%),
     repeating-linear-gradient(
       90deg,
-      rgba(255, 255, 255, 0.015) 0 1px,
-      transparent 1px 7px
+      rgba(255, 255, 255, 0.02) 0 1px,
+      transparent 1px 8px
     ),
-    linear-gradient(180deg, #4a3826 0%, #2b2117 28%, #18120c 100%);
+    linear-gradient(180deg, #4f3a24 0%, #2d2116 26%, #17110b 100%);
   box-shadow:
-    0 0 0 1px #d4b05a,
-    0 0 0 4px #5a4224,
-    0 22px 50px rgba(0, 0, 0, 0.55),
-    inset 0 1px 0 rgba(255, 230, 160, 0.18),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.45);
+    0 0 0 1px #c9a14a,
+    0 0 0 5px #3d2b16,
+    0 0 0 6px #a8843a,
+    0 28px 60px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(255, 230, 160, 0.2),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.5);
   overflow: hidden;
 }
+.AhFrame-corner {
+  position: absolute;
+  width: 1.35rem;
+  height: 1.35rem;
+  z-index: 5;
+  pointer-events: none;
+  background:
+    linear-gradient(135deg, #f0d078 0%, #a8843a 45%, #5a3e18 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.AhFrame-corner--tl { top: -0.15rem; left: -0.15rem; clip-path: polygon(0 0, 100% 0, 0 100%); }
+.AhFrame-corner--tr { top: -0.15rem; right: -0.15rem; clip-path: polygon(0 0, 100% 0, 100% 100%); }
+.AhFrame-corner--bl { bottom: -0.15rem; left: -0.15rem; clip-path: polygon(0 0, 0 100%, 100% 100%); }
+.AhFrame-corner--br { bottom: -0.15rem; right: -0.15rem; clip-path: polygon(100% 0, 0 100%, 100% 100%); }
 .AhPage--retail .AhFrame,
 .AhPage--mop .AhFrame,
 .AhPage--classic .AhFrame {
   background:
-    linear-gradient(180deg, rgba(255, 220, 140, 0.09), transparent 20%),
-    radial-gradient(ellipse 90% 55% at 50% -5%, rgba(240, 200, 110, 0.12), transparent 55%),
+    linear-gradient(180deg, rgba(255, 220, 140, 0.08), transparent 18%),
+    radial-gradient(ellipse 90% 50% at 50% -8%, rgba(240, 200, 110, 0.1), transparent 55%),
     repeating-linear-gradient(
       90deg,
-      rgba(255, 255, 255, 0.015) 0 1px,
-      transparent 1px 7px
+      rgba(255, 255, 255, 0.02) 0 1px,
+      transparent 1px 8px
     ),
-    linear-gradient(180deg, #4a3826 0%, #2b2117 28%, #18120c 100%);
+    linear-gradient(180deg, #4f3a24 0%, #2d2116 26%, #17110b 100%);
 }
 
 .AhFrame-titlebar {

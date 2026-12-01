@@ -61,7 +61,14 @@ $clientSkin = match ($activeGame) {
   }
   ?>
 </head>
-<body class="<?= ba_e($bodyClass) ?> is-entering client-<?= ba_e($clientSkin) ?>" data-active-game="<?= ba_e($activeGame) ?>" data-mode="<?= ba_e($mode) ?>">
+<body
+  class="<?= ba_e($bodyClass) ?> is-entering client-<?= ba_e($clientSkin) ?>"
+  data-active-game="<?= ba_e($activeGame) ?>"
+  data-mode="<?= ba_e($mode) ?>"
+  <?php if ($isAh): ?>
+    style="--ah-hall:url('<?= ba_e(ba_asset('renders/bg-auction-house.svg')) ?>')"
+  <?php endif; ?>
+>
   <div class="PageLoader" id="ba-page-loader" hidden aria-hidden="true">
     <div class="PageLoader-veil" aria-hidden="true"></div>
     <div class="PageLoader-panel" role="status" aria-live="polite">
