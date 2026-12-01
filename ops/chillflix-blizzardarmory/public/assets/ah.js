@@ -34,7 +34,8 @@
   var detailSub = document.getElementById("ba-ah-detail-sub");
   var detailStats = document.getElementById("ba-ah-detail-stats");
   var detailSamples = document.getElementById("ba-ah-detail-samples");
-  var commoditiesTab = document.getElementById("ba-ah-tab-auctions");
+  var commoditiesTab = document.getElementById("ba-ah-tab-commodities");
+  var browseTab = document.getElementById("ba-ah-tab-browse");
 
   var apiRealms = root.getAttribute("data-api-realms") || "";
   var apiHouses = root.getAttribute("data-api-houses") || "";
@@ -150,7 +151,6 @@
       commoditiesTab.classList.toggle("is-on", mode === "commodities");
       commoditiesTab.setAttribute("aria-selected", mode === "commodities" ? "true" : "false");
     }
-    var browseTab = document.getElementById("ba-ah-tab-browse");
     if (browseTab) {
       browseTab.classList.toggle("is-on", mode !== "commodities");
       browseTab.setAttribute("aria-selected", mode !== "commodities" ? "true" : "false");
@@ -591,13 +591,12 @@
   });
   if (commoditiesTab) {
     commoditiesTab.addEventListener("click", function () {
-      if (!modeInput || commoditiesTab.hidden) return;
+      if (!modeInput || commoditiesTab.hidden || commoditiesTab.disabled) return;
       modeInput.value = "commodities";
       syncModeUi();
       runSearch();
     });
   }
-  var browseTab = document.getElementById("ba-ah-tab-browse");
   if (browseTab) {
     browseTab.addEventListener("click", function () {
       if (!modeInput) return;

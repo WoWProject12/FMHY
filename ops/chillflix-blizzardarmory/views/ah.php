@@ -33,18 +33,18 @@ $clientJson = json_encode(
   data-api-search="<?= ba_e(ba_url('/api/ah/search')) ?>"
   data-clients="<?= ba_e((string) $clientJson) ?>"
 >
+  <div class="AhStage" aria-hidden="true">
+    <div class="AhStage-glow"></div>
+    <div class="AhStage-grain"></div>
+  </div>
   <div class="AhFrame" id="ba-ah-frame">
     <div class="AhFrame-titlebar">
       <span class="AhFrame-orb" aria-hidden="true"></span>
-      <h1 class="AhFrame-title" id="ba-ah-title"><?= ba_e((string) $client['title']) ?></h1>
-      <p class="AhFrame-sub" id="ba-ah-sub"><?= ba_e((string) $client['subtitle']) ?></p>
-    </div>
-
-    <div class="AhFrame-tabs" role="tablist" aria-label="Auction panels">
-      <button type="button" class="AhTab is-on" role="tab" aria-selected="true" data-panel="browse" id="ba-ah-tab-browse">Browse</button>
-      <button type="button" class="AhTab" role="tab" aria-selected="false" data-panel="auctions" id="ba-ah-tab-auctions" hidden>Commodities</button>
-      <span class="AhFrame-tabsFill" aria-hidden="true"></span>
-      <label class="AhMiniField AhMiniField--region">
+      <div class="AhFrame-titles">
+        <h1 class="AhFrame-title" id="ba-ah-title"><?= ba_e((string) $client['title']) ?></h1>
+        <p class="AhFrame-sub" id="ba-ah-sub"><?= ba_e((string) $client['subtitle']) ?></p>
+      </div>
+      <label class="AhMiniField AhMiniField--region AhMiniField--titlebar">
         <span>Region</span>
         <select id="ba-ah-region" name="region" aria-label="Region">
           <?php foreach (['eu' => 'EU', 'us' => 'US', 'kr' => 'KR', 'tw' => 'TW'] as $val => $label): ?>
@@ -52,6 +52,13 @@ $clientJson = json_encode(
           <?php endforeach; ?>
         </select>
       </label>
+    </div>
+
+    <div class="AhFrame-tabs" role="tablist" aria-label="Auction House tabs">
+      <button type="button" class="AhTab is-on" role="tab" aria-selected="true" data-panel="browse" id="ba-ah-tab-browse">Browse</button>
+      <button type="button" class="AhTab" role="tab" aria-selected="false" data-panel="bids" id="ba-ah-tab-bids" disabled title="Bids require a logged-in character">Bids</button>
+      <button type="button" class="AhTab" role="tab" aria-selected="false" data-panel="auctions" id="ba-ah-tab-auctions" disabled title="Auctions require a logged-in character">Auctions</button>
+      <button type="button" class="AhTab" role="tab" aria-selected="false" data-panel="commodities" id="ba-ah-tab-commodities" <?= !empty($client['has_commodities']) ? '' : 'hidden' ?>>Commodities</button>
       <!-- Client is chosen in the site header (same as Armory). -->
       <input type="hidden" id="ba-ah-game" name="game" value="<?= ba_e($defaultGame) ?>">
     </div>
