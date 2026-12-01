@@ -2349,22 +2349,24 @@ body.page-ah .site-header--ah {
   cursor: pointer;
   color: #f0e6c8;
 }
-/* Real FilterBg plate — full sidebar width */
+/* Real FilterBg plate — stretch opaque plate across full column */
 .AhCat-plate {
   display: grid;
   grid-template-columns: 0.85rem minmax(0, 1fr);
   align-items: center;
   gap: 0.3rem;
   border: 0;
-  border-radius: 0.2rem;
+  border-radius: 0.12rem;
   min-height: 1.85rem;
-  padding: 0.38rem 0.45rem;
+  width: 100%;
+  max-width: none;
+  padding: 0.38rem 0.55rem;
   background-color: #1a1814;
   background-image: var(--ah-filter-bg);
   background-size: 100% 100%;
-  background-position: center;
+  background-position: left center;
   background-repeat: no-repeat;
-  box-shadow: none;
+  box-shadow: inset 0 0 0 1px rgba(70, 60, 40, 0.45);
   font-size: 0.86rem;
   font-weight: 700;
   letter-spacing: 0.01em;
@@ -2409,14 +2411,15 @@ body.page-ah .site-header--ah {
 .AhCat-subs[hidden] { display: none !important; }
 .AhCat-sub {
   border: 0;
-  border-radius: 0.15rem;
-  padding: 0.28rem 0.4rem 0.28rem 1rem;
+  border-radius: 0.1rem;
+  padding: 0.28rem 0.5rem 0.28rem 1rem;
   width: 100%;
+  max-width: none;
   box-sizing: border-box;
   background-color: #141210;
   background-image: var(--ah-filter-bg);
   background-size: 100% 100%;
-  background-position: center;
+  background-position: left center;
   background-repeat: no-repeat;
   color: rgba(235, 225, 195, 0.92);
   font-size: 0.76rem;
@@ -2832,8 +2835,23 @@ body.page-ah .site-header--ah {
     border-right: 0;
     border-bottom: 1px solid rgba(120, 110, 90, 0.35);
     max-height: none;
+    padding-left: 0.35rem;
+    padding-right: 0.35rem;
   }
-  .AhCatTree { max-height: 16rem; }
+  .AhCatTree {
+    max-height: 16rem;
+    width: 100%;
+  }
+  .AhCat,
+  .AhCat-plate,
+  .AhCat-sub {
+    width: 100%;
+    max-width: none;
+  }
+  .AhCat-plate {
+    min-height: 2.05rem;
+    background-size: 100% 100%;
+  }
   .AhDetail-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .AhSubmit,
   .AhGhost {
