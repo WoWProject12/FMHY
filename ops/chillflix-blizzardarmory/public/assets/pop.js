@@ -1,6 +1,5 @@
 /**
- * Realm population browser — Ironforge methodology (Classic) /
- * Blizzard PvP ladders (Retail).
+ * Realm population browser — fast toggles, clean player-facing stats.
  */
 (function () {
   var root = document.getElementById("ba-pop");
@@ -12,20 +11,30 @@
   var noteEl = document.getElementById("ba-pop-note");
   var listEl = document.getElementById("ba-pop-list");
   var summaryEl = document.getElementById("ba-pop-summary");
-  var barEl = document.getElementById("ba-pop-bar");
+  var barWrap = document.getElementById("ba-pop-bar");
   var totalEl = document.getElementById("ba-pop-total");
   var totalLabelEl = document.getElementById("ba-pop-total-label");
   var allianceEl = document.getElementById("ba-pop-alliance");
   var hordeEl = document.getElementById("ba-pop-horde");
   var weekEl = document.getElementById("ba-pop-week");
   var weekLabelEl = document.getElementById("ba-pop-week-label");
+  var pctA = document.getElementById("ba-pop-pct-a");
+  var pctH = document.getElementById("ba-pop-pct-h");
   var barA = document.getElementById("ba-pop-bar-a");
   var barH = document.getElementById("ba-pop-bar-h");
   var subEl = document.getElementById("ba-pop-sub");
   var abort = null;
+  var reqId = 0;
+  var cache = Object.create(null);
+  var friendlySub =
+    "Active characters across realms — pick a region and client.";
 
   function fmt(n) {
     return Number(n || 0).toLocaleString();
+  }
+
+  function cacheKey() {
+    return (gameEl.value || "") + "|" + (regionEl.value || "");
   }
 
   function factionBar(a, h, t) {
@@ -85,10 +94,40 @@
     return { alliance: alliance, horde: horde, total: total };
   }
 
-  function renderRealmRow(r) {
+  function relativeTime(iso) {
+    if (!iso) return null;
+    var ts = Date.parse(iso);
+    if (!ts) return null;
+    var sec = Math.max(0, Math.round((Date.now() - ts) / 1000));
+    if (sec < 60) return "just now";
+    if (sec < 3600) return Math.floor(sec / 60) + "m ago";
+    if (sec < 86400) return Math.floor(sec / 3600) + "h ago";
+    return Math.floor(sec / 86400) + "d ago";
+  }
+
+  function publicNote(data) {
+    if (!data) return null;
+    // Only show short user-facing outage notes — never source / scrape details.
+    var n = (data.notice || "").toString();
+    if (!n) return null;
+    if (/could not|returning errors|not configured|try again|no realms|http 500|limited/i.test(n)) {
+      if (/forever/i.test(n)) return "Forever population is temporarily unavailable.";
+      if (/classic era|era’s|era'/i.test(n)) return "Classic Era population is temporarily unavailable.";
+      if (/could not reach|try again/i.test(n)) return "Population is temporarily unavailable. Try again shortly.";
+      if (/not configured/i.test(n)) return "Population is temporarily unavailable.";
+      return "No population data for this filter right now.";
+    }
+    return null;
+  }
+
+  function renderRealmRow(r, rank) {
     var row = document.createElement("div");
     row.className = "PopRealm";
+    row.style.setProperty("--pop-i", String(rank));
     row.innerHTML =
+      '<span class="PopRealm-rank">' +
+      (rank + 1) +
+      "</span>" +
       '<span class="PopRealm-name">' +
       escapeHtml(r.name || "") +
       "</span>" +
@@ -97,28 +136,39 @@
       "</span>" +
       factionBar(r.alliance || 0, r.horde || 0, r.total || 0) +
       '<span class="PopRealm-split">' +
+      '<span class="is-a">' +
       fmt(r.alliance) +
-      " / " +
+      "</span>" +
+      "<i>/</i>" +
+      '<span class="is-h">' +
       fmt(r.horde) +
-      "</span>";
+      "</span></span>";
     return row;
   }
 
-  function renderGroup(g) {
+  function renderGroup(g, index) {
     var section = document.createElement("section");
     section.className = "PopGroup";
+    section.style.setProperty("--pop-i", String(index));
     var t = groupTotals(g);
+    var servers = groupServers(g);
     var head = document.createElement("header");
     head.className = "PopGroup-head";
     head.innerHTML =
       '<div class="PopGroup-title">' +
       "<strong>" +
-      escapeHtml(g.name || "Group") +
+      escapeHtml(g.name || "Realms") +
       "</strong>" +
       '<span class="PopGroup-meta">' +
       escapeHtml(
-        [g.locale, g.realm_type, g.language, g.region]
-          .filter(Boolean)
+        [servers.length + (servers.length === 1 ? " realm" : " realms")]
+          .concat(
+            [g.locale, g.realm_type, g.language]
+              .filter(Boolean)
+              .filter(function (x) {
+                return String(x).toUpperCase() !== String(g.name || "").toUpperCase();
+              })
+          )
           .join(" · ")
       ) +
       "</span></div>" +
@@ -130,8 +180,8 @@
 
     var table = document.createElement("div");
     table.className = "PopRealms";
-    groupServers(g).forEach(function (r) {
-      table.appendChild(renderRealmRow(r));
+    servers.forEach(function (r, i) {
+      table.appendChild(renderRealmRow(r, i));
     });
     section.appendChild(table);
     return section;
@@ -183,7 +233,7 @@
   }
 
   function setSelectValue(el, value) {
-    if (!el) return;
+    if (!el) return false;
     if (el.value === value) return false;
     el.value = value;
     return true;
@@ -205,61 +255,27 @@
     } catch (e) {}
   }
 
-  function wireSeg(kind, selectEl) {
-    var wrap = root.querySelector('[data-pop-seg="' + kind + '"]');
-    if (!wrap || !selectEl) return;
-    wrap.querySelectorAll(".PopSeg-btn").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        var value = btn.getAttribute("data-value") || "";
-        if (!value) return;
-        setSelectValue(selectEl, value);
-        syncSeg(kind, value);
-        if (kind === "game") syncHeaderGame(value);
-        load();
-      });
-    });
+  function setLoading(on, soft) {
+    root.classList.toggle("is-loading", !!on);
+    root.classList.toggle("is-softload", !!(on && soft));
   }
 
-  function retailClarityNote(data) {
-    if (!data) return null;
-    var src = data.source || "";
-    if (src !== "blizzard-pvp" && src !== "blizzard-pvp+wcl" && src !== "wcl") {
-      return data.notice || null;
-    }
-    var total = Number((data.totals && data.totals.total) || 0);
-    var parts = data.parts || {};
-    var detail = "";
-    if (parts.pvp || parts.wcl) {
-      var cov = parts.wcl_coverage || {};
-      var covBits = [];
-      if (cov.encounters) covBits.push(cov.encounters + " bosses");
-      if (cov.pages_fetched) covBits.push(fmt(cov.pages_fetched) + " ranking pages");
-      detail =
-        " Breakdown: " +
-        fmt(parts.pvp || 0) +
-        " from PvP ladders" +
-        (parts.wcl
-          ? ", " +
-            fmt(parts.wcl) +
-            " new from WCL" +
-            (parts.wcl_zone ? " (" + parts.wcl_zone + ")" : "") +
-            (covBits.length ? " [" + covBits.join(" · ") + "]" : "")
-          : "") +
-        ". Not every WCL upload — V1 only exposes ranked parse pages.";
-    }
-    var base =
-      "Not total Retail population. " +
-      fmt(total) +
-      " unique ladder/logging characters in this filter — a sample, not “players online.”" +
-      detail;
-    return data.notice ? base + " " + data.notice : base;
+  function animateValue(el, next) {
+    if (!el) return;
+    el.classList.remove("is-pop");
+    // force reflow for replay
+    void el.offsetWidth;
+    el.textContent = next;
+    el.classList.add("is-pop");
   }
 
-  function render(data) {
+  function render(data, opts) {
+    opts = opts || {};
     if (!listEl) return;
-    listEl.innerHTML = "";
+    if (subEl) subEl.textContent = friendlySub;
+
+    var note = publicNote(data);
     if (noteEl) {
-      var note = retailClarityNote(data);
       if (note) {
         noteEl.hidden = false;
         noteEl.textContent = note;
@@ -268,109 +284,142 @@
         noteEl.textContent = "";
       }
     }
-    if (subEl) {
-      if (data && (data.source === "blizzard-pvp+wcl" || data.source === "wcl")) {
-        subEl.textContent =
-          "Retail sample = Blizzard PvP ladders + Warcraft Logs current-tier raid rankings. Not live online counts and not the full player base.";
-      } else if (data && data.source === "blizzard-pvp") {
-        subEl.textContent =
-          "Retail sample = unique characters on current-season PvP ladders (2v2 / 3v3 / RBG / Shuffle / Blitz). Not live online counts and not the full player base.";
-      } else if (data && data.methodology) {
-        subEl.textContent = data.methodology;
-      }
-    }
 
     var totals = (data && data.totals) || {};
     var total = Number(totals.total || 0);
     var alliance = Number(totals.alliance || 0);
     var horde = Number(totals.horde || 0);
-    if (summaryEl) summaryEl.hidden = !(data && data.supported && total > 0);
-    if (barEl) barEl.hidden = !(data && data.supported && total > 0);
-    if (totalEl) totalEl.textContent = fmt(total);
-    if (totalLabelEl) {
-      totalLabelEl.textContent =
-        data && (data.source === "blizzard-pvp+wcl" || data.source === "wcl")
-          ? "PvP + WCL chars"
-          : data && data.source === "blizzard-pvp"
-            ? "PvP ladder chars"
-            : "Sampled chars";
-    }
-    if (allianceEl) allianceEl.textContent = fmt(alliance);
-    if (hordeEl) hordeEl.textContent = fmt(horde);
-    if (weekLabelEl) {
-      weekLabelEl.textContent =
-        data && data.source === "blizzard-pvp" ? "Season" : "Week";
-    }
+    var hasData = !!(data && data.supported && total > 0);
+
+    if (summaryEl) summaryEl.hidden = !hasData;
+    if (barWrap) barWrap.hidden = !hasData;
+
+    animateValue(totalEl, fmt(total));
+    animateValue(allianceEl, fmt(alliance));
+    animateValue(hordeEl, fmt(horde));
+    if (totalLabelEl) totalLabelEl.textContent = "Active";
+    if (weekLabelEl) weekLabelEl.textContent = "Updated";
     if (weekEl) {
-      weekEl.textContent =
-        data && data.week != null
-          ? String(data.week) + (data.as_of ? " · " + data.as_of : "")
-          : data && data.as_of
-            ? data.as_of
-            : "—";
+      var rel = relativeTime(data && data.as_of);
+      weekEl.textContent = rel || (data && data.week != null ? "Week " + data.week : "—");
     }
+
+    var ap = total > 0 ? (100 * alliance) / total : 50;
+    var hp = total > 0 ? (100 * horde) / total : 50;
+    if (pctA) pctA.textContent = ap.toFixed(0) + "%";
+    if (pctH) pctH.textContent = hp.toFixed(0) + "%";
     if (barA && barH && total > 0) {
-      barA.style.width = (100 * alliance) / total + "%";
-      barH.style.width = (100 * horde) / total + "%";
+      barA.style.width = ap + "%";
+      barH.style.width = hp + "%";
     }
 
     var displayGroups = buildDisplayGroups(data);
+    listEl.innerHTML = "";
     if (!displayGroups.length) {
       if (statusEl) {
-        statusEl.textContent =
-          (data && data.notice) || "No population rows for this filter.";
+        statusEl.textContent = note || "No realms for this filter.";
       }
       return;
     }
+
+    var realmCount = (data && data.realms && data.realms.length) || 0;
     if (statusEl) {
       statusEl.textContent =
-        displayGroups.length +
-        " groups · " +
-        ((data && data.realms && data.realms.length) || 0) +
-        " realms · source " +
-        ((data && data.source) || "ironforge.pro");
+        fmt(realmCount) +
+        (realmCount === 1 ? " realm" : " realms") +
+        " · " +
+        fmt(total) +
+        " active";
     }
 
-    displayGroups.forEach(function (g) {
-      listEl.appendChild(renderGroup(g));
+    displayGroups.forEach(function (g, i) {
+      listEl.appendChild(renderGroup(g, i));
     });
+
+    if (!opts.fromCache) {
+      root.classList.add("is-ready");
+    }
   }
 
-  function load() {
+  function load(opts) {
+    opts = opts || {};
     if (!api || !gameEl || !regionEl) return;
-    if (abort) abort.abort();
-    abort = new AbortController();
-    if (statusEl) statusEl.textContent = "Loading population…";
-    if (listEl) listEl.innerHTML = "";
+    var key = cacheKey();
+    var cached = cache[key];
+    var myReq = ++reqId;
+
     syncSeg("game", gameEl.value);
     syncSeg("region", regionEl.value);
+
+    if (cached) {
+      render(cached, { fromCache: true });
+      setLoading(true, true);
+      if (statusEl) statusEl.textContent = "Refreshing…";
+    } else {
+      setLoading(true, false);
+      if (statusEl) statusEl.textContent = "Loading…";
+      if (listEl && !opts.keepList) listEl.innerHTML = "";
+      if (summaryEl) summaryEl.hidden = true;
+      if (barWrap) barWrap.hidden = true;
+      if (noteEl) {
+        noteEl.hidden = true;
+        noteEl.textContent = "";
+      }
+    }
+
+    if (abort) abort.abort();
+    abort = new AbortController();
     var url =
       api +
       "?game=" +
       encodeURIComponent(gameEl.value) +
       "&region=" +
       encodeURIComponent(regionEl.value);
+
     fetch(url, { signal: abort.signal, headers: { Accept: "application/json" } })
       .then(function (r) {
         return r.json();
       })
-      .then(render)
+      .then(function (data) {
+        if (myReq !== reqId) return;
+        cache[key] = data;
+        setLoading(false, false);
+        render(data, { fromCache: false });
+      })
       .catch(function (err) {
         if (err && err.name === "AbortError") return;
-        if (statusEl) statusEl.textContent = "Population request failed.";
+        if (myReq !== reqId) return;
+        setLoading(false, false);
+        if (cached) {
+          if (statusEl) statusEl.textContent = "Showing last loaded data.";
+          return;
+        }
+        if (statusEl) statusEl.textContent = "Couldn’t load population.";
         if (noteEl) {
           noteEl.hidden = false;
-          noteEl.textContent = "Could not reach the population API.";
+          noteEl.textContent = "Population is temporarily unavailable.";
         }
       });
   }
 
+  function wireSeg(kind, selectEl) {
+    var wrap = root.querySelector('[data-pop-seg="' + kind + '"]');
+    if (!wrap || !selectEl) return;
+    wrap.querySelectorAll(".PopSeg-btn").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var value = btn.getAttribute("data-value") || "";
+        if (!value || selectEl.value === value) return;
+        setSelectValue(selectEl, value);
+        syncSeg(kind, value);
+        if (kind === "game") syncHeaderGame(value);
+        load({ keepList: true });
+      });
+    });
+  }
+
   wireSeg("game", gameEl);
   wireSeg("region", regionEl);
-  if (gameEl) gameEl.addEventListener("change", load);
-  if (regionEl) regionEl.addEventListener("change", load);
 
-  // Header game pills stay in sync with Pop client toggle
   document.querySelectorAll(".ha-nav-link[data-game]").forEach(function (a) {
     a.addEventListener("click", function (ev) {
       var g = a.getAttribute("data-game");
@@ -380,10 +429,11 @@
         if (![].some.call(gameEl.options, function (o) { return o.value === g; })) {
           return;
         }
+        if (gameEl.value === g) return;
         gameEl.value = g;
         syncSeg("game", g);
         syncHeaderGame(g);
-        load();
+        load({ keepList: true });
       }
     });
   });

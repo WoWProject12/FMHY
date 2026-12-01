@@ -111,7 +111,7 @@ final class PopulationService
             'supported' => true,
             'has_live_counts' => self::hasLiveCounts($game),
             'source' => 'ironforge.pro',
-            'methodology' => 'Active characters from Warcraft Logs raid uploads and PvP leaderboards (same methodology as Ironforge.pro). Not a live “players online” count — alts count separately; non-logging players are missing.',
+            'methodology' => 'Active characters estimated from recent competitive and raid activity.',
             'week' => null,
             'as_of' => null,
             'as_of_ts' => null,
@@ -124,18 +124,18 @@ final class PopulationService
 
         $key = self::ironforgeKey($game);
         if ($key === null) {
-            $empty['notice'] = 'No population feed for this client yet.';
+            $empty['notice'] = 'No population data for this filter right now.';
             return $empty;
         }
 
         $raw = $this->fetchIronforgeServers($key);
         if ($raw === null) {
             if ($game === 'forever') {
-                $empty['notice'] = 'Forever is listed, but Ironforge’s Forever population API is currently returning errors (HTTP 500). MoP / Anniversary still have live feeds.';
+                $empty['notice'] = 'Forever population is temporarily unavailable.';
             } elseif ($game === 'classic') {
-                $empty['notice'] = 'Classic Era’s Ironforge feed is returning errors right now (HTTP 500). MoP / Anniversary still work; Retail uses Blizzard PvP ladders.';
+                $empty['notice'] = 'Classic Era population is temporarily unavailable.';
             } else {
-                $empty['notice'] = 'Could not reach Ironforge.pro right now. Try again in a minute.';
+                $empty['notice'] = 'Population is temporarily unavailable. Try again shortly.';
             }
             return $empty;
         }
@@ -159,9 +159,7 @@ final class PopulationService
             'supported' => true,
             'has_live_counts' => true,
             'source' => $hasWcl ? 'blizzard-pvp+wcl' : 'blizzard-pvp',
-            'methodology' => $hasWcl
-                ? 'Unique characters from Blizzard Retail PvP ladders + Warcraft Logs current-tier raid rankings (same Ironforge-style methodology). Still a sample of ladder/logging actives — not live “online” and not the full player base; alts count separately.'
-                : 'Unique characters on Blizzard’s current Retail PvP season leaderboards (2v2, 3v3, RBG, Solo Shuffle, Blitz). Raid-logging half needs a Warcraft Logs API key.',
+            'methodology' => 'Active characters estimated from recent competitive and raid activity.',
             'week' => null,
             'as_of' => null,
             'as_of_ts' => null,
@@ -174,7 +172,7 @@ final class PopulationService
         ];
 
         if ($this->blizzard === null && !$hasWcl) {
-            $empty['notice'] = 'Neither Blizzard nor Warcraft Logs credentials are configured for Retail population.';
+            $empty['notice'] = 'Population is temporarily unavailable.';
             $empty['has_live_counts'] = false;
             return $empty;
         }
@@ -341,9 +339,7 @@ final class PopulationService
         }
 
         if ($bySlug === []) {
-            $empty['notice'] = 'Could not load Retail population from Blizzard PvP'
-                . ($hasWcl ? ' or Warcraft Logs' : '')
-                . ' right now.';
+            $empty['notice'] = 'Population is temporarily unavailable. Try again shortly.';
             $empty['has_live_counts'] = false;
             return $empty;
         }
@@ -388,23 +384,8 @@ final class PopulationService
             ? 'blizzard-pvp+wcl'
             : ($wclCount > 0 ? 'wcl' : 'blizzard-pvp');
 
-        $notice = 'Still a sample of ladder + raid-logging actives — not total Retail players and not live online counts.';
-        if ($wclCount > 0 && $wclZone) {
-            $pages = (int) ($wclCoverage['pages_fetched'] ?? 0);
-            $encs = (int) ($wclCoverage['encounters'] ?? 0);
-            $notice = 'Merged Blizzard PvP ladders with the full WCL V1 ranking window for '
-                . $wclZone
-                . ' ('
-                . $encs
-                . ' bosses × dps/hps × N/H/M, '
-                . number_format($pages)
-                . ' pages; +'
-                . number_format($wclCount)
-                . ' new raid chars). V1 cannot list every logged report — only ranked parses. '
-                . $notice;
-        } elseif (!$hasWcl) {
-            $notice = 'PvP-ladder sample only — configure a Warcraft Logs API key for the raid half. ' . $notice;
-        }
+        // Keep player-facing copy clean; detailed source metadata stays in `parts` for us.
+        $notice = null;
 
         $out = [
             'game' => 'retail',
@@ -412,9 +393,7 @@ final class PopulationService
             'supported' => true,
             'has_live_counts' => true,
             'source' => $source,
-            'methodology' => $source === 'blizzard-pvp+wcl'
-                ? 'Unique characters from Blizzard Retail PvP ladders + max Warcraft Logs V1 current-tier rankings (all bosses, dps/hps, N/H/M, ≤20 pages each). Still ranked/logging actives only — not live online and not every WCL upload.'
-                : $empty['methodology'],
+            'methodology' => 'Active characters estimated from recent competitive and raid activity.',
             'week' => $seasonId,
             'as_of' => gmdate('c', $asOfTs),
             'as_of_ts' => $asOfTs,
@@ -574,7 +553,7 @@ final class PopulationService
 
         $notice = null;
         if ($groups === [] && $flat === []) {
-            $notice = 'Ironforge returned no realms for this filter.';
+            $notice = 'No population data for this filter right now.';
         }
 
         return [
@@ -582,8 +561,8 @@ final class PopulationService
             'ironforge_key' => $key,
             'supported' => true,
             'has_live_counts' => true,
-            'source' => 'ironforge.pro',
-            'methodology' => 'Active characters from Warcraft Logs raid uploads and PvP leaderboards (same methodology as Ironforge.pro). Not a live “players online” count — alts count separately; non-logging players are missing.',
+            'source' => 'population',
+            'methodology' => 'Active characters estimated from recent competitive and raid activity.',
             'week' => $week,
             'as_of' => $asOf,
             'as_of_ts' => $asOfTs,
