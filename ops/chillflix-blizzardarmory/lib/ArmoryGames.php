@@ -133,11 +133,35 @@ final class ArmoryGames
     {
         $game = self::normalize($game);
         $region = ba_region($region);
+        if ($region === 'all') {
+            $region = 'eu';
+        }
         if (!self::requiresRealm($game)) {
             return ba_url('/' . $game . '/' . $region . '/' . ba_character_slug($nameOrSlug));
         }
         return ba_url(
             '/' . $game . '/' . $region . '/' . ba_realm_slug($realm) . '/' . ba_character_name($nameOrSlug)
         );
+    }
+
+    /**
+     * Path segment on worldofwarcraft.blizzard.com for public armory HTML search.
+     * forever → forever, retail → modern, classic(Era) → classic1x, mop → classic, anniversary → classicann
+     */
+    public static function websiteArmoryGame(string $game): string
+    {
+        return match (self::normalize($game)) {
+            'forever' => 'forever',
+            'classic' => 'classic1x',
+            'mop' => 'classic',
+            'anniversary' => 'classicann',
+            default => 'modern',
+        };
+    }
+
+    /** Games that should use Blizzard website armory HTML (not Raider.IO retail). */
+    public static function usesWebsiteArmorySearch(string $game): bool
+    {
+        return in_array(self::normalize($game), ['forever', 'classic', 'mop', 'anniversary'], true);
     }
 }

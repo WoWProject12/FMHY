@@ -3,9 +3,9 @@ declare(strict_types=1);
 
 /**
  * Fuzzy character lookup when realm is unknown.
- * Retail/Classic: Raider.IO search index (prefix / similar names).
- * Forever: official Blizzard Forever armory HTML search (no profile search API),
- * with exact slug tries as a fast path / fallback.
+ * Retail: Raider.IO search index (prefix / similar names).
+ * Forever / Era / Classic (MoP) / Anniversary: official Blizzard armory HTML
+ * (classic1x / classic / classicann / forever) — never retail Raider.IO.
  */
 final class CharacterSearch
 {
@@ -44,38 +44,69 @@ final class CharacterSearch
         $limit = max(1, min(40, $limit));
         $realm = trim($realm);
 
-        if ($game === 'forever') {
-            if (count($regions) === 1) {
-                return $this->searchForever($query, $regions[0], $limit);
-            }
-            $rows = [];
-            $seen = [];
-            foreach ($regions as $reg) {
-                foreach ($this->searchForever($query, $reg, $limit) as $row) {
-                    $key = mb_strtolower(
-                        (string) ($row['slug'] ?? $row['name'] ?? '') . '|' . (string) ($row['region'] ?? $reg),
-                        'UTF-8'
-                    );
-                    if (isset($seen[$key])) {
-                        continue;
-                    }
-                    $seen[$key] = true;
-                    $rows[] = $row;
+        // Forever + Era/Classic/Anniv: official Blizzard armory HTML (not retail Raider.IO).
+        if (ArmoryGames::usesWebsiteArmorySearch($game)) {
+            if ($game === 'forever') {
+                if (count($regions) === 1) {
+                    return $this->searchForever($query, $regions[0], $limit);
                 }
+                return $this->mergeRegionSearches(
+                    $regions,
+                    fn (string $reg): array => $this->searchForever($query, $reg, $limit),
+                    $limit
+                );
             }
-            usort($rows, static function (array $a, array $b): int {
-                $sc = ((int) ($b['score'] ?? 0)) <=> ((int) ($a['score'] ?? 0));
-                if ($sc !== 0) {
-                    return $sc;
-                }
-                return strcasecmp((string) ($a['name'] ?? ''), (string) ($b['name'] ?? ''));
-            });
-            return array_slice($rows, 0, $limit);
+            return $this->mergeRegionSearches(
+                $regions,
+                fn (string $reg): array => $this->searchRealmArmory($query, $reg, $game, $limit, $realm),
+                $limit
+            );
         }
 
-        // Raider.IO is already multi-region; "all" means no single-region preference.
+        // Retail: Raider.IO is already multi-region; "all" means no single-region preference.
         $prefer = $regionKey === 'all' ? '' : $regions[0];
         return $this->searchRaiderIo($query, $prefer !== '' ? $prefer : 'eu', $game, $limit, $realm, $regionKey === 'all');
+    }
+
+    /**
+     * @param list<string> $regions
+     * @param callable(string):list<array<string,mixed>> $searchOne
+     * @return list<array<string,mixed>>
+     */
+    private function mergeRegionSearches(array $regions, callable $searchOne, int $limit): array
+    {
+        if (count($regions) === 1) {
+            return $searchOne($regions[0]);
+        }
+        $rows = [];
+        $seen = [];
+        foreach ($regions as $reg) {
+            foreach ($searchOne($reg) as $row) {
+                $key = mb_strtolower(
+                    (string) ($row['name'] ?? '')
+                    . '|'
+                    . (string) ($row['realm_slug'] ?? $row['slug'] ?? '')
+                    . '|'
+                    . (string) ($row['region'] ?? $reg)
+                    . '|'
+                    . (string) ($row['game'] ?? ''),
+                    'UTF-8'
+                );
+                if (isset($seen[$key])) {
+                    continue;
+                }
+                $seen[$key] = true;
+                $rows[] = $row;
+            }
+        }
+        usort($rows, static function (array $a, array $b): int {
+            $sc = ((int) ($b['score'] ?? 0)) <=> ((int) ($a['score'] ?? 0));
+            if ($sc !== 0) {
+                return $sc;
+            }
+            return strcasecmp((string) ($a['name'] ?? ''), (string) ($b['name'] ?? ''));
+        });
+        return array_slice($rows, 0, $limit);
     }
 
     /** Fold accents so Endorä ≈ Endora for scoring / URL names. */
@@ -86,6 +117,250 @@ final class CharacterSearch
             return '';
         }
         return preg_replace('/[^a-z0-9]+/u', '', $value) ?? $value;
+    }
+
+    /**
+     * Era / MoP Classic / Anniversary: scrape
+     * worldofwarcraft.blizzard.com/{locale}/{classic1x|classic|classicann}/{region}/armory/character?q=
+     * Links are /{game}/{region}/armory/character/{realm-slug}/{name}.
+     *
+     * @return list<array<string,mixed>>
+     */
+    private function searchRealmArmory(
+        string $query,
+        string $region,
+        string $game,
+        int $limit,
+        string $realmHint = ''
+    ): array {
+        $siteGame = ArmoryGames::websiteArmoryGame($game);
+        $cacheKey = 'realm_armory_v1_' . md5(
+            mb_strtolower($query, 'UTF-8') . '|' . $region . '|' . $game . '|' . $realmHint . '|' . $limit
+        );
+        $cached = $this->cacheGetJson($cacheKey);
+        if (is_array($cached) && isset($cached['rows']) && is_array($cached['rows'])) {
+            /** @var list<array<string,mixed>> $rows */
+            $rows = $cached['rows'];
+            return array_slice($rows, 0, $limit);
+        }
+
+        $localePath = match ($region) {
+            'us' => 'en-us',
+            'kr' => 'ko-kr',
+            'tw' => 'zh-tw',
+            default => 'en-gb',
+        };
+        $url = 'https://worldofwarcraft.blizzard.com/'
+            . $localePath
+            . '/'
+            . rawurlencode($siteGame)
+            . '/'
+            . rawurlencode($region)
+            . '/armory/character?q='
+            . rawurlencode($query);
+
+        $html = $this->httpGet($url, [
+            'Accept: text/html,application/xhtml+xml',
+            'User-Agent: Mozilla/5.0 (compatible; HiddenArmory/1.0; +https://www.chillflix.lol/blizzardarmory)',
+            'Accept-Language: en-GB,en;q=0.8',
+        ]);
+        if ($html === null || $html === '') {
+            return [];
+        }
+
+        $rows = $this->parseRealmArmoryHtml($html, $region, $game, $siteGame, $query, $realmHint);
+        usort($rows, static function (array $a, array $b): int {
+            $sc = ((int) ($b['score'] ?? 0)) <=> ((int) ($a['score'] ?? 0));
+            if ($sc !== 0) {
+                return $sc;
+            }
+            return strcasecmp((string) ($a['name'] ?? ''), (string) ($b['name'] ?? ''));
+        });
+        $rows = array_slice($rows, 0, $limit);
+        $this->cacheSetJson($cacheKey, ['rows' => $rows], $this->foreverSearchTtl);
+        return $rows;
+    }
+
+    /**
+     * @return list<array<string,mixed>>
+     */
+    private function parseRealmArmoryHtml(
+        string $html,
+        string $region,
+        string $game,
+        string $siteGame,
+        string $query,
+        string $realmHint = ''
+    ): array {
+        $qFold = self::fold($query);
+        $realmHintSlug = $realmHint !== '' ? ba_realm_slug($realmHint) : '';
+        $rows = [];
+        $seen = [];
+        $html = html_entity_decode($html, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
+        $pathPrefix = '/' . $siteGame . '/' . $region . '/armory/character/';
+        $pathQuoted = preg_quote($pathPrefix, '#');
+
+        // Prefer per-card parse: SortTable rows stay isolated (avatars are often missing).
+        $cards = preg_split('/(?=<a class="Link SortTable-row")/i', $html) ?: [];
+        foreach ($cards as $card) {
+            if ($card === '' || !str_contains($card, 'SortTable-row')) {
+                continue;
+            }
+            if (!preg_match(
+                '#href="' . $pathQuoted . '([a-z0-9\-]+)/([a-z0-9\-]+)/?"#i',
+                $card,
+                $hm
+            )) {
+                continue;
+            }
+            $realmSlug = strtolower(trim((string) ($hm[1] ?? '')));
+            $nameSlug = strtolower(trim((string) ($hm[2] ?? '')));
+            if ($realmSlug === '' || $nameSlug === '') {
+                continue;
+            }
+            $dedupe = $nameSlug . '|' . $realmSlug . '|' . $region;
+            if (isset($seen[$dedupe])) {
+                continue;
+            }
+            $seen[$dedupe] = true;
+
+            $name = ba_display_name_from_slug($nameSlug);
+            if (preg_match('#Character-name[^>]*>\s*([^<]+)#i', $card, $nm)) {
+                $parsed = trim((string) $nm[1]);
+                if ($parsed !== '') {
+                    $name = preg_replace('/\s+/u', ' ', $parsed) ?? $parsed;
+                }
+            }
+            $realmName = ba_display_name_from_slug($realmSlug);
+            if (preg_match('#Character-realm[^>]*>\s*([^<]+)#i', $card, $rm)) {
+                $parsed = trim((string) $rm[1]);
+                if ($parsed !== '') {
+                    $realmName = preg_replace('/\s+/u', ' ', $parsed) ?? $parsed;
+                }
+            }
+
+            $classLabel = null;
+            $level = null;
+            if (preg_match('#Character-level[^>]*>\s*<b>(\d+)</b>\s*([^<]*)#i', $card, $lm)) {
+                $level = (int) $lm[1];
+                $classLabel = trim((string) ($lm[2] ?? ''));
+                $classLabel = preg_replace('/\s+/u', ' ', $classLabel) ?? $classLabel;
+                if ($classLabel === '') {
+                    $classLabel = null;
+                }
+            }
+            if ($classLabel === null && preg_match('#Character--([A-Z]+)#', $card, $cm)) {
+                $classLabel = ucwords(strtolower(str_replace('_', ' ', $cm[1])));
+            }
+
+            $thumb = null;
+            if (preg_match(
+                '#https://render\.worldofwarcraft\.com/[^"\'\s)]+-avatar[^"\'\s)]*#i',
+                $card,
+                $tm
+            )) {
+                $thumb = $tm[0];
+            }
+
+            $faction = null;
+            if (preg_match(
+                '#SortTable-col SortTable-data text-nowrap">\s*(Alliance|Horde)\s*<#i',
+                $card,
+                $fm
+            )) {
+                $faction = ucfirst(strtolower($fm[1]));
+            }
+
+            $score = $this->foreverScore($qFold, $name, $nameSlug);
+            if ($realmHintSlug !== '' && $realmSlug === $realmHintSlug) {
+                $score += 25;
+            }
+
+            $row = [
+                'name' => $name,
+                'realm' => $realmName,
+                'realm_slug' => $realmSlug,
+                'region' => $region,
+                'game' => $game,
+                'class' => $classLabel,
+                'faction' => $faction,
+                'thumbnail' => $thumb,
+                'url' => ArmoryGames::characterUrl($game, $region, $name, $realmSlug),
+                'score' => $score,
+                'same_region' => true,
+                'same_realm' => $realmHintSlug !== '' && $realmSlug === $realmHintSlug,
+            ];
+            if ($level !== null && $level > 0) {
+                $row['level'] = $level;
+            }
+            $rows[] = $row;
+        }
+
+        // Fallback: unique realm/name links when SortTable markup is absent.
+        if ($rows === [] && preg_match_all(
+            '#' . $pathQuoted . '([a-z0-9\-]+)/([a-z0-9\-]+)/?#i',
+            $html,
+            $linkMatches,
+            PREG_SET_ORDER | PREG_OFFSET_CAPTURE
+        )) {
+            foreach ($linkMatches as $lm) {
+                $realmSlug = strtolower(trim((string) ($lm[1][0] ?? '')));
+                $nameSlug = strtolower(trim((string) ($lm[2][0] ?? '')));
+                if ($realmSlug === '' || $nameSlug === '') {
+                    continue;
+                }
+                $dedupe = $nameSlug . '|' . $realmSlug . '|' . $region;
+                if (isset($seen[$dedupe])) {
+                    continue;
+                }
+                $seen[$dedupe] = true;
+                $pos = (int) ($lm[0][1] ?? 0);
+                $window = substr($html, max(0, $pos - 200), 1600);
+                $thumb = null;
+                if (preg_match(
+                    '#https://render\.worldofwarcraft\.com/[^"\'\s)]+-avatar[^"\'\s)]*#i',
+                    $window,
+                    $tm
+                )) {
+                    $thumb = $tm[0];
+                }
+                $name = ba_display_name_from_slug($nameSlug);
+                if (preg_match('#Character-name[^>]*>\s*([^<]+)#i', $window, $nm)) {
+                    $parsed = trim((string) $nm[1]);
+                    if ($parsed !== '') {
+                        $name = preg_replace('/\s+/u', ' ', $parsed) ?? $parsed;
+                    }
+                }
+                $realmName = ba_display_name_from_slug($realmSlug);
+                if (preg_match('#Character-realm[^>]*>\s*([^<]+)#i', $window, $rm)) {
+                    $parsed = trim((string) $rm[1]);
+                    if ($parsed !== '') {
+                        $realmName = preg_replace('/\s+/u', ' ', $parsed) ?? $parsed;
+                    }
+                }
+                $score = $this->foreverScore($qFold, $name, $nameSlug);
+                if ($realmHintSlug !== '' && $realmSlug === $realmHintSlug) {
+                    $score += 25;
+                }
+                $rows[] = [
+                    'name' => $name,
+                    'realm' => $realmName,
+                    'realm_slug' => $realmSlug,
+                    'region' => $region,
+                    'game' => $game,
+                    'class' => null,
+                    'faction' => null,
+                    'thumbnail' => $thumb,
+                    'url' => ArmoryGames::characterUrl($game, $region, $name, $realmSlug),
+                    'score' => $score,
+                    'same_region' => true,
+                    'same_realm' => $realmHintSlug !== '' && $realmSlug === $realmHintSlug,
+                ];
+            }
+        }
+
+        return $rows;
     }
 
     /**
