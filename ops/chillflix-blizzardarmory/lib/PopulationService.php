@@ -117,7 +117,9 @@ final class PopulationService
         $raw = $this->fetchIronforgeServers($key);
         if ($raw === null) {
             if ($game === 'forever') {
-                $empty['notice'] = 'Forever is listed, but Ironforge’s Forever population API is currently returning errors (HTTP 500). Era / MoP / Anniversary still have live feeds.';
+                $empty['notice'] = 'Forever is listed, but Ironforge’s Forever population API is currently returning errors (HTTP 500). MoP / Anniversary still have live feeds.';
+            } elseif ($game === 'classic') {
+                $empty['notice'] = 'Classic Era’s Ironforge feed is returning errors right now (HTTP 500). MoP / Anniversary still work; Retail uses Blizzard PvP ladders.';
             } else {
                 $empty['notice'] = 'Could not reach Ironforge.pro right now. Try again in a minute.';
             }
