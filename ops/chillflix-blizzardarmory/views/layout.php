@@ -136,7 +136,7 @@ $clientSkin = match ($activeGame) {
               ? 'No Auction House for this client — opens Armory'
               : '';
             $popTitle = $isPop && !$hasLivePop
-              ? 'No live Ironforge counts for this client yet — page still opens'
+              ? 'No live population feed for this client yet — page still opens'
               : '';
           ?>
           <a

@@ -12,7 +12,7 @@ $client = new BlizzardClient($config);
 $service = new CharacterService($client);
 $search = new CharacterSearch($client);
 $auctions = new AuctionService($client, (string) ($config['cache_dir'] ?? ''));
-$population = new PopulationService((string) ($config['cache_dir'] ?? ''));
+$population = new PopulationService((string) ($config['cache_dir'] ?? ''), $client);
 
 $uri = $_SERVER['REQUEST_URI'] ?? '/';
 $path = parse_url($uri, PHP_URL_PATH) ?: '/';

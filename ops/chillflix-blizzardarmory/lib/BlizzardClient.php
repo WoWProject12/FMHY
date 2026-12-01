@@ -328,6 +328,50 @@ final class BlizzardClient
         return $this->get($region, '/data/wow/connected-realm/index', $ns, $locale, 86400, 20);
     }
 
+    public function getRealmIndex(string $game, string $region, string $locale): ?array
+    {
+        $ns = ArmoryGames::dynamicNamespace($game, $region);
+        return $this->get($region, '/data/wow/realm/index', $ns, $locale, 86400, 30);
+    }
+
+    public function getPvpSeasonIndex(string $region, string $locale): ?array
+    {
+        $ns = ArmoryGames::dynamicNamespace('retail', $region);
+        return $this->get($region, '/data/wow/pvp-season/index', $ns, $locale, 3600, 20);
+    }
+
+    public function getPvpLeaderboardIndex(string $region, int $seasonId, string $locale): ?array
+    {
+        if ($seasonId <= 0) {
+            return null;
+        }
+        $ns = ArmoryGames::dynamicNamespace('retail', $region);
+        return $this->get(
+            $region,
+            '/data/wow/pvp-season/' . $seasonId . '/pvp-leaderboard/index',
+            $ns,
+            $locale,
+            1800,
+            20
+        );
+    }
+
+    public function getPvpLeaderboard(string $region, int $seasonId, string $bracket, string $locale): ?array
+    {
+        if ($seasonId <= 0 || $bracket === '') {
+            return null;
+        }
+        $ns = ArmoryGames::dynamicNamespace('retail', $region);
+        return $this->get(
+            $region,
+            '/data/wow/pvp-season/' . $seasonId . '/pvp-leaderboard/' . rawurlencode($bracket),
+            $ns,
+            $locale,
+            1800,
+            45
+        );
+    }
+
     public function getConnectedRealm(string $game, string $region, int $connectedRealmId, string $locale): ?array
     {
         if ($connectedRealmId <= 0) {
