@@ -359,6 +359,9 @@ body.is-leaving .footer {
 .ha-nav-link.is-disabled {
   opacity: 0.42;
 }
+.ha-nav-link.is-muted {
+  opacity: 0.72;
+}
 
 @media (max-width: 900px) {
   :root { --dock-h: 0px; }

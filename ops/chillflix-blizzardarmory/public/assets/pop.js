@@ -178,15 +178,20 @@
   if (gameEl) gameEl.addEventListener("change", load);
   if (regionEl) regionEl.addEventListener("change", load);
 
-  // Sync header game pills → this page
+  // Sync header game pills → this page (all clients stay on Pop)
   document.querySelectorAll(".ha-nav-link[data-game]").forEach(function (a) {
     a.addEventListener("click", function (ev) {
       var g = a.getAttribute("data-game");
       if (!g || !gameEl) return;
-      if (!PopulationSupports(g)) return; // let navigation fall through to armory
       if (a.getAttribute("href") && a.getAttribute("href").indexOf("/pop") !== -1) {
         ev.preventDefault();
+        if (![].some.call(gameEl.options, function (o) { return o.value === g; })) {
+          return;
+        }
         gameEl.value = g;
+        document.querySelectorAll(".ha-nav-link[data-game]").forEach(function (x) {
+          x.classList.toggle("is-on", x.getAttribute("data-game") === g);
+        });
         load();
         try {
           var u = new URL(window.location.href);
@@ -196,10 +201,6 @@
       }
     });
   });
-
-  function PopulationSupports(g) {
-    return g === "classic" || g === "mop" || g === "anniversary";
-  }
 
   load();
 })();

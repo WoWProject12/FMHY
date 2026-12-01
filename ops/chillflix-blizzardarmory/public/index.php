@@ -64,9 +64,6 @@ if (preg_match('#^/ah/?$#', $path)) {
 // Realm population (Ironforge methodology)
 if (preg_match('#^/pop/?$#', $path)) {
     $game = ArmoryGames::normalize((string) ($_GET['game'] ?? 'classic'));
-    if (!PopulationService::supports($game)) {
-        $game = 'classic';
-    }
     $region = ba_region((string) ($_GET['region'] ?? $config['default_region'] ?? 'eu'));
     if ($region === 'all') {
         $region = 'eu';

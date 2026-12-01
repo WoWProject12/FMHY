@@ -125,9 +125,7 @@
   }
 
   function popGameFor(game) {
-    var link = document.querySelector('.ha-nav-link[data-game="' + game + '"]');
-    if (link && link.getAttribute("data-supports-pop") === "1") return game;
-    return "classic";
+    return game || "classic";
   }
 
   function goMode(nextMode) {

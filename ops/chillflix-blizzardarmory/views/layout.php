@@ -14,7 +14,7 @@ $popUrl = ba_url('/pop');
 $games = ArmoryGames::all();
 $activeGame = ArmoryGames::normalize((string) ($game ?? ($character['game'] ?? ($default_game ?? 'forever'))));
 $ahGame = ArmoryGames::supportsAuctionHouse($activeGame) ? $activeGame : 'retail';
-$popGame = PopulationService::supports($activeGame) ? $activeGame : 'classic';
+$popGame = $activeGame;
 $mode = $isPop ? 'pop' : ($isAh ? 'ah' : 'armory');
 $bodyClass = $isCharacter ? 'page-character' : ($isPop ? 'page-pop' : ($isAh ? 'page-ah' : 'page-home'));
 $clientSkin = match ($activeGame) {
@@ -116,11 +116,10 @@ $clientSkin = match ($activeGame) {
           <?php
             $supportsAh = ArmoryGames::supportsAuctionHouse($id);
             $supportsPop = PopulationService::supports($id);
+            $hasLivePop = PopulationService::hasLiveCounts($id);
             if ($isPop) {
-              $href = $supportsPop
-                ? ba_url('/pop?game=' . rawurlencode($id))
-                : ba_url('/?game=' . rawurlencode($id));
-              $disabled = !$supportsPop;
+              $href = ba_url('/pop?game=' . rawurlencode($id));
+              $disabled = false;
             } elseif ($isAh) {
               $href = $supportsAh
                 ? ba_url('/ah?game=' . rawurlencode($id))
@@ -133,20 +132,24 @@ $clientSkin = match ($activeGame) {
               $href = '#game-' . rawurlencode($id);
               $disabled = false;
             }
-            $disabledTitle = $isPop
-              ? 'No Ironforge population feed for this client — opens Armory'
-              : ($isAh ? 'No Auction House for this client — opens Armory' : '');
+            $disabledTitle = $isAh && $disabled
+              ? 'No Auction House for this client — opens Armory'
+              : '';
+            $popTitle = $isPop && !$hasLivePop
+              ? 'No live Ironforge counts for this client yet — page still opens'
+              : '';
           ?>
           <a
             href="<?= ba_e($href) ?>"
-            class="ha-nav-link<?= $activeGame === $id ? ' is-on' : '' ?><?= !empty($disabled) ? ' is-disabled' : '' ?>"
+            class="ha-nav-link<?= $activeGame === $id ? ' is-on' : '' ?><?= !empty($disabled) ? ' is-disabled' : '' ?><?= $isPop && !$hasLivePop ? ' is-muted' : '' ?>"
             data-game="<?= ba_e($id) ?>"
             data-requires-realm="<?= !empty($meta['requires_realm']) ? '1' : '0' ?>"
             data-supports-ah="<?= $supportsAh ? '1' : '0' ?>"
             data-supports-pop="<?= $supportsPop ? '1' : '0' ?>"
+            data-has-live-pop="<?= $hasLivePop ? '1' : '0' ?>"
             <?= !$isCharacter ? 'role="tab"' : '' ?>
             <?= !$isCharacter ? 'aria-selected="' . ($activeGame === $id ? 'true' : 'false') . '"' : '' ?>
-            <?= !empty($disabled) ? 'title="' . ba_e($disabledTitle) . '"' : '' ?>
+            <?= $disabledTitle !== '' ? 'title="' . ba_e($disabledTitle) . '"' : ($popTitle !== '' ? 'title="' . ba_e($popTitle) . '"' : '') ?>
           ><?= ba_e($meta['short']) ?></a>
         <?php endforeach; ?>
       </nav>

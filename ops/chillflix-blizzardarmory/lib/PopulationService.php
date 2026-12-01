@@ -8,9 +8,9 @@ require_once __DIR__ . '/helpers.php';
  * Realm population snapshots using Ironforge.pro’s public methodology:
  * active characters from Warcraft Logs raid uploads + PvP leaderboards.
  *
- * This is the most reliable *relative* Classic population signal available
- * without Blizzard publishing live online counts. It undercounts casual /
- * non-logging players and can double-count alts.
+ * All armory clients are selectable. Era / MoP / Anniversary have live IFP
+ * feeds. Forever’s IFP endpoint currently 500s; Retail is not published by
+ * Ironforge or Blizzard as live player counts.
  */
 final class PopulationService
 {
@@ -29,9 +29,16 @@ final class PopulationService
         }
     }
 
+    /** Every client is shown in Pop mode. */
     public static function supports(string $game): bool
     {
-        return self::ironforgeKey(ArmoryGames::normalize($game)) !== null;
+        return ArmoryGames::get(ArmoryGames::normalize($game)) !== null;
+    }
+
+    /** Games with a working Ironforge servers feed today. */
+    public static function hasLiveCounts(string $game): bool
+    {
+        return in_array(ArmoryGames::normalize($game), ['classic', 'mop', 'anniversary'], true);
     }
 
     /** Ironforge timeframe key for our armory game id. */
@@ -41,13 +48,14 @@ final class PopulationService
             'classic' => 'era',
             'mop' => 'classic', // Ironforge calls MoP “classic”
             'anniversary' => 'anniversary',
-            default => null, // Forever currently 500s; Retail not published
+            'forever' => 'forever', // endpoint exists but currently 500s upstream
+            default => null, // retail
         };
     }
 
     /**
      * @return array{
-     *   game:string,ironforge_key:?string,supported:bool,source:string,methodology:string,
+     *   game:string,ironforge_key:?string,supported:bool,has_live_counts:bool,source:string,methodology:string,
      *   week:?int,as_of:?string,as_of_ts:?int,region:string,notice:?string,
      *   totals:array{total:int,alliance:int,horde:int},
      *   groups:list<array<string,mixed>>,
@@ -65,9 +73,10 @@ final class PopulationService
         $empty = [
             'game' => $game,
             'ironforge_key' => self::ironforgeKey($game),
-            'supported' => false,
+            'supported' => true,
+            'has_live_counts' => self::hasLiveCounts($game),
             'source' => 'ironforge.pro',
-            'methodology' => 'Active characters from Warcraft Logs raid uploads and PvP leaderboards (same methodology as Ironforge.pro). Not a live “players online” count.',
+            'methodology' => 'Active characters from Warcraft Logs raid uploads and PvP leaderboards (same methodology as Ironforge.pro). Not a live “players online” count — alts count separately; non-logging players are missing.',
             'week' => null,
             'as_of' => null,
             'as_of_ts' => null,
@@ -80,16 +89,17 @@ final class PopulationService
 
         $key = self::ironforgeKey($game);
         if ($key === null) {
-            $empty['notice'] = $game === 'retail'
-                ? 'Retail population is not published by Ironforge (or Blizzard). Use Classic Era / MoP / Anniversary for raid-active counts.'
-                : 'Forever population is not currently available from Ironforge’s public API.';
+            $empty['notice'] = 'Retail has no public Ironforge (or Blizzard) population feed. Blizzard does not publish live player counts for Modern realms.';
             return $empty;
         }
 
         $raw = $this->fetchIronforgeServers($key);
         if ($raw === null) {
-            $empty['supported'] = true;
-            $empty['notice'] = 'Could not load population snapshot from Ironforge right now.';
+            if ($game === 'forever') {
+                $empty['notice'] = 'Forever is listed, but Ironforge’s Forever population API is currently returning errors (HTTP 500). Era / MoP / Anniversary still have live feeds.';
+            } else {
+                $empty['notice'] = 'Could not load population snapshot from Ironforge right now.';
+            }
             return $empty;
         }
 
@@ -113,21 +123,17 @@ final class PopulationService
             $horde = (int) ($row['horde'] ?? 0);
             $total = (int) ($row['total'] ?? ($alliance + $horde));
             $servers = [];
-            foreach (($row['servers'] ?? []) as $srv) {
-                if (!is_array($srv)) {
-                    continue;
-                }
-                $vals = is_array($srv['values'] ?? null) ? $srv['values'] : [];
-                $a = (int) ($vals['Alliance'] ?? $vals['alliance'] ?? 0);
-                $h = (int) ($vals['Horde'] ?? $vals['horde'] ?? 0);
-                $t = (int) ($vals['total'] ?? ($a + $h));
+            $nested = is_array($row['servers'] ?? null) ? $row['servers'] : [];
+
+            if ($nested === []) {
+                // Anniversary (and some feeds) return flat realm rows with no nested servers[].
                 $realm = [
-                    'name' => (string) ($srv['name'] ?? 'Unknown'),
-                    'alliance' => $a,
-                    'horde' => $h,
-                    'total' => $t,
-                    'alliance_pct' => $t > 0 ? round(100 * $a / $t, 1) : 0.0,
-                    'horde_pct' => $t > 0 ? round(100 * $h / $t, 1) : 0.0,
+                    'name' => (string) ($row['name'] ?? 'Unknown'),
+                    'alliance' => $alliance,
+                    'horde' => $horde,
+                    'total' => $total,
+                    'alliance_pct' => $total > 0 ? round(100 * $alliance / $total, 1) : 0.0,
+                    'horde_pct' => $total > 0 ? round(100 * $horde / $total, 1) : 0.0,
                     'group' => (string) ($row['name'] ?? ''),
                     'locale' => $locale,
                     'realm_type' => (string) ($row['realmType'] ?? ''),
@@ -135,7 +141,32 @@ final class PopulationService
                 ];
                 $servers[] = $realm;
                 $realms[] = $realm;
+            } else {
+                foreach ($nested as $srv) {
+                    if (!is_array($srv)) {
+                        continue;
+                    }
+                    $vals = is_array($srv['values'] ?? null) ? $srv['values'] : [];
+                    $a = (int) ($vals['Alliance'] ?? $vals['alliance'] ?? 0);
+                    $h = (int) ($vals['Horde'] ?? $vals['horde'] ?? 0);
+                    $t = (int) ($vals['total'] ?? ($a + $h));
+                    $realm = [
+                        'name' => (string) ($srv['name'] ?? 'Unknown'),
+                        'alliance' => $a,
+                        'horde' => $h,
+                        'total' => $t,
+                        'alliance_pct' => $t > 0 ? round(100 * $a / $t, 1) : 0.0,
+                        'horde_pct' => $t > 0 ? round(100 * $h / $t, 1) : 0.0,
+                        'group' => (string) ($row['name'] ?? ''),
+                        'locale' => $locale,
+                        'realm_type' => (string) ($row['realmType'] ?? ''),
+                        'language' => (string) ($row['language'] ?? ''),
+                    ];
+                    $servers[] = $realm;
+                    $realms[] = $realm;
+                }
             }
+
             usort($servers, static fn (array $a, array $b): int => $b['total'] <=> $a['total']);
             $groups[] = [
                 'name' => (string) ($row['name'] ?? 'Group'),
@@ -163,6 +194,7 @@ final class PopulationService
             'game' => $game,
             'ironforge_key' => $key,
             'supported' => true,
+            'has_live_counts' => self::hasLiveCounts($game),
             'source' => 'ironforge.pro',
             'methodology' => $empty['methodology'],
             'week' => isset($raw['week']) ? (int) $raw['week'] : null,
@@ -192,9 +224,10 @@ final class PopulationService
         }
 
         // Trailing-slash quirks: era wants slash; classic/anniversary want none.
-        $candidates = $key === 'era'
-            ? ['servers/era/', 'servers/era']
-            : ['servers/' . $key, 'servers/' . $key . '/'];
+        $candidates = match ($key) {
+            'era' => ['servers/era/', 'servers/era'],
+            default => ['servers/' . $key, 'servers/' . $key . '/'],
+        };
 
         $data = null;
         foreach ($candidates as $path) {

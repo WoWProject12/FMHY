@@ -7,12 +7,9 @@ $defaultRegion = strtoupper(ba_region((string) ($default_region ?? 'eu')));
 if ($defaultRegion === 'ALL') {
     $defaultRegion = 'EU';
 }
-$popGames = array_filter(
-    ArmoryGames::all(),
-    static fn (array $g): bool => PopulationService::supports((string) ($g['id'] ?? ''))
-);
+$popGames = ArmoryGames::all();
 if (!isset($popGames[$defaultGame])) {
-    $defaultGame = array_key_first($popGames) ?: 'classic';
+    $defaultGame = 'classic';
 }
 ?>
 <section
