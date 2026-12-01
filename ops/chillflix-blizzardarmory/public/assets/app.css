@@ -36,7 +36,8 @@ body {
   position: relative;
 }
 body.page-home,
-body.page-ah {
+body.page-ah,
+body.page-pop {
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -44,7 +45,8 @@ body.page-ah {
   max-height: 100dvh;
 }
 body.page-home .wrap--home,
-body.page-ah .wrap--ah {
+body.page-ah .wrap--ah,
+body.page-pop .wrap--pop {
   flex: 1 1 auto;
   min-height: 0;
 }
@@ -210,10 +212,10 @@ body.is-leaving .footer {
 .ha-mode {
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
+  gap: 0.2rem;
   margin-left: 0.55rem;
   margin-right: auto;
-  padding: 0.28rem 0.45rem;
+  padding: 0.2rem;
   border-radius: 999px;
   border: 1px solid rgba(248, 183, 0, 0.32);
   background:
@@ -221,6 +223,24 @@ body.is-leaving .footer {
     rgba(0, 0, 0, 0.42);
   flex: 0 0 auto;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+.ha-mode-chip {
+  color: rgba(244, 239, 230, 0.55);
+  text-decoration: none;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  line-height: 1;
+  white-space: nowrap;
+  padding: 0.42rem 0.62rem;
+  border-radius: 999px;
+  transition: color 0.12s ease, background 0.12s ease;
+}
+.ha-mode-chip:hover { color: var(--wow-text); background: rgba(255,255,255,0.05); }
+.ha-mode-chip.is-on {
+  color: #1a1208;
+  background: var(--wow-gold);
 }
 .ha-mode-label,
 .ha-dock-mode-label {
@@ -2935,4 +2955,178 @@ body.page-ah .footer {
   .AhCol--buy { grid-area: buy; justify-self: end; }
   .AhFrame-tabs { align-items: stretch; }
   .AhMiniField { width: calc(50% - 0.4rem); }
+}
+
+/* ——— Population (Ironforge methodology) ——— */
+body.page-pop {
+  background:
+    radial-gradient(ellipse 80% 50% at 50% 0%, #1a1814 0%, #0c0b0a 55%, #080706 100%);
+}
+.wrap--pop {
+  width: min(980px, 100%);
+  margin: 0 auto;
+  padding: 0.55rem 0.75rem 0.75rem;
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.PopPage { color: #f0e6c8; }
+.PopHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  margin-bottom: 0.85rem;
+}
+.PopTitle {
+  margin: 0;
+  font-family: var(--font-brand);
+  font-size: clamp(1.45rem, 3vw, 1.9rem);
+  color: #ffe9a0;
+  letter-spacing: 0.02em;
+}
+.PopSub {
+  margin: 0.25rem 0 0;
+  color: rgba(220, 210, 185, 0.72);
+  font-size: 0.82rem;
+  max-width: 36rem;
+  line-height: 1.4;
+}
+.PopControls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+.PopField {
+  display: grid;
+  gap: 0.22rem;
+  min-width: 7.5rem;
+}
+.PopField span {
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(220, 210, 185, 0.65);
+}
+.PopField select {
+  appearance: none;
+  border: 1px solid rgba(180, 150, 80, 0.45);
+  background: rgba(10, 9, 8, 0.88);
+  color: #f5ecd4;
+  border-radius: 0.25rem;
+  padding: 0.55rem 0.65rem;
+  font: inherit;
+  min-height: 2.4rem;
+}
+.PopSummary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.55rem;
+  margin-bottom: 0.55rem;
+}
+.PopStat {
+  border: 1px solid rgba(140, 120, 70, 0.35);
+  background: rgba(0, 0, 0, 0.28);
+  border-radius: 0.3rem;
+  padding: 0.55rem 0.65rem;
+}
+.PopStat-label {
+  display: block;
+  font-size: 0.65rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(220, 210, 185, 0.6);
+  margin-bottom: 0.2rem;
+}
+.PopStat-value {
+  font-size: 1.15rem;
+  color: #fff4d0;
+}
+.PopStat--alliance .PopStat-value { color: #8eb7ff; }
+.PopStat--horde .PopStat-value { color: #ff9a8a; }
+.PopBar {
+  display: flex;
+  height: 0.55rem;
+  border-radius: 999px;
+  overflow: hidden;
+  margin-bottom: 0.75rem;
+  border: 1px solid rgba(120, 100, 60, 0.35);
+}
+.PopBar-alliance { background: linear-gradient(90deg, #3a6fbf, #6aa0ff); }
+.PopBar-horde { background: linear-gradient(90deg, #c05040, #ff8a78); }
+.PopStatus {
+  margin: 0 0 0.35rem;
+  color: rgba(220, 210, 185, 0.7);
+  font-size: 0.8rem;
+}
+.PopNote {
+  margin: 0 0 0.75rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid rgba(190, 140, 60, 0.35);
+  background: rgba(80, 50, 10, 0.22);
+  color: #f0d9a0;
+  border-radius: 0.3rem;
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+.PopList { display: grid; gap: 0.75rem; padding-bottom: 1rem; }
+.PopGroup {
+  border: 1px solid rgba(140, 120, 70, 0.35);
+  background: rgba(12, 11, 9, 0.72);
+  border-radius: 0.35rem;
+  overflow: hidden;
+}
+.PopGroup-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.35rem 0.75rem;
+  align-items: center;
+  padding: 0.65rem 0.75rem 0.45rem;
+  border-bottom: 1px solid rgba(120, 100, 60, 0.28);
+}
+.PopGroup-title { display: grid; gap: 0.15rem; min-width: 0; }
+.PopGroup-title strong { color: #ffe9a0; font-size: 0.95rem; }
+.PopGroup-meta { color: rgba(210, 200, 175, 0.62); font-size: 0.72rem; }
+.PopGroup-count {
+  font-weight: 800;
+  color: #fff4d0;
+  font-size: 1.05rem;
+}
+.PopGroup-head .PopFaction { grid-column: 1 / -1; }
+.PopFaction {
+  display: flex;
+  height: 0.38rem;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(0,0,0,0.35);
+}
+.PopFaction-a { background: #5b8fe0; }
+.PopFaction-h { background: #d46452; }
+.PopRealms { display: grid; }
+.PopRealm {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) 4.2rem minmax(5rem, 1fr) 5.5rem;
+  gap: 0.45rem 0.65rem;
+  align-items: center;
+  padding: 0.45rem 0.75rem;
+  border-top: 1px solid rgba(255,255,255,0.04);
+  font-size: 0.84rem;
+}
+.PopRealm-name { color: #f2ead4; font-weight: 650; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.PopRealm-total { text-align: right; color: #ffe9a0; font-weight: 700; }
+.PopRealm-split { text-align: right; color: rgba(210, 200, 175, 0.72); font-variant-numeric: tabular-nums; font-size: 0.75rem; }
+@media (max-width: 720px) {
+  .PopSummary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .PopRealm {
+    grid-template-columns: minmax(0, 1fr) 3.5rem;
+    grid-template-areas:
+      "name total"
+      "bar bar"
+      "split split";
+  }
+  .PopRealm-name { grid-area: name; }
+  .PopRealm-total { grid-area: total; }
+  .PopRealm .PopFaction { grid-area: bar; }
+  .PopRealm-split { grid-area: split; text-align: left; }
+  .ha-mode-chip { padding: 0.38rem 0.48rem; font-size: 0.62rem; }
 }

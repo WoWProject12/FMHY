@@ -5,12 +5,14 @@ require_once dirname(__DIR__) . '/lib/helpers.php';
 require_once dirname(__DIR__) . '/lib/CharacterService.php';
 require_once dirname(__DIR__) . '/lib/CharacterSearch.php';
 require_once dirname(__DIR__) . '/lib/AuctionService.php';
+require_once dirname(__DIR__) . '/lib/PopulationService.php';
 
 $config = ba_config();
 $client = new BlizzardClient($config);
 $service = new CharacterService($client);
 $search = new CharacterSearch($client);
 $auctions = new AuctionService($client, (string) ($config['cache_dir'] ?? ''));
+$population = new PopulationService((string) ($config['cache_dir'] ?? ''));
 
 $uri = $_SERVER['REQUEST_URI'] ?? '/';
 $path = parse_url($uri, PHP_URL_PATH) ?: '/';
@@ -56,6 +58,36 @@ if (preg_match('#^/ah/?$#', $path)) {
         'game' => $game,
         'is_ah' => true,
     ]);
+    exit;
+}
+
+// Realm population (Ironforge methodology)
+if (preg_match('#^/pop/?$#', $path)) {
+    $game = ArmoryGames::normalize((string) ($_GET['game'] ?? 'classic'));
+    if (!PopulationService::supports($game)) {
+        $game = 'classic';
+    }
+    $region = ba_region((string) ($_GET['region'] ?? $config['default_region'] ?? 'eu'));
+    if ($region === 'all') {
+        $region = 'eu';
+    }
+    ba_render('pop', [
+        'title' => 'Population — ' . (string) ($config['site_name'] ?? 'HiddenArmory'),
+        'default_game' => $game,
+        'default_region' => $region,
+        'game' => $game,
+        'is_pop' => true,
+    ]);
+    exit;
+}
+
+// Population JSON
+if (preg_match('#^/api/pop/?$#', $path)) {
+    $game = ArmoryGames::normalize((string) ($_GET['game'] ?? 'classic'));
+    $region = strtoupper(ba_region((string) ($_GET['region'] ?? 'eu')));
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: public, max-age=300');
+    echo json_encode($population->snapshot($game, $region), JSON_UNESCAPED_UNICODE);
     exit;
 }
 

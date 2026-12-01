@@ -1,18 +1,22 @@
 <?php
 declare(strict_types=1);
 /** @var string $viewFile */
+require_once dirname(__DIR__) . '/lib/PopulationService.php';
 $config = ba_config();
 $siteName = (string) ($config['site_name'] ?? 'HiddenArmory');
 $pageTitle = $title ?? $siteName;
 $isCharacter = isset($character) && is_array($character);
 $isAh = !empty($is_ah);
+$isPop = !empty($is_pop);
 $homeUrl = ba_url('/');
 $ahUrl = ba_url('/ah');
+$popUrl = ba_url('/pop');
 $games = ArmoryGames::all();
 $activeGame = ArmoryGames::normalize((string) ($game ?? ($character['game'] ?? ($default_game ?? 'forever'))));
 $ahGame = ArmoryGames::supportsAuctionHouse($activeGame) ? $activeGame : 'retail';
-$mode = $isAh ? 'ah' : 'armory';
-$bodyClass = $isCharacter ? 'page-character' : ($isAh ? 'page-ah' : 'page-home');
+$popGame = PopulationService::supports($activeGame) ? $activeGame : 'classic';
+$mode = $isPop ? 'pop' : ($isAh ? 'ah' : 'armory');
+$bodyClass = $isCharacter ? 'page-character' : ($isPop ? 'page-pop' : ($isAh ? 'page-ah' : 'page-home'));
 $clientSkin = match ($activeGame) {
     'retail' => 'retail',
     'mop' => 'mop',
@@ -73,7 +77,7 @@ $clientSkin = match ($activeGame) {
       <span class="PageLoader-label">Loading</span>
     </div>
   </div>
-  <header class="site-header <?= $isCharacter ? 'site-header--armory' : ($isAh ? 'site-header--ah' : 'site-header--home') ?>" id="siteHeader">
+  <header class="site-header <?= $isCharacter ? 'site-header--armory' : ($isPop ? 'site-header--pop' : ($isAh ? 'site-header--ah' : 'site-header--home')) ?>" id="siteHeader">
     <div class="site-header-inner">
       <a class="brand" href="<?= ba_e($homeUrl) ?>" aria-label="<?= ba_e($siteName) ?>">
         <span class="brand-mark" aria-hidden="true">
@@ -83,42 +87,41 @@ $clientSkin = match ($activeGame) {
       </a>
 
       <div
-        class="ha-mode<?= $isAh ? ' is-ah' : ' is-armory' ?>"
+        class="ha-mode ha-mode--tri is-<?= ba_e($mode) ?>"
         role="group"
         aria-label="Site mode"
         data-armory-href="<?= ba_e($homeUrl . '?game=' . rawurlencode($activeGame)) ?>"
         data-ah-href="<?= ba_e($ahUrl . '?game=' . rawurlencode($ahGame)) ?>"
+        data-pop-href="<?= ba_e($popUrl . '?game=' . rawurlencode($popGame)) ?>"
       >
         <a
-          class="ha-mode-label<?= !$isAh ? ' is-on' : '' ?>"
+          class="ha-mode-chip<?= $mode === 'armory' ? ' is-on' : '' ?>"
           href="<?= ba_e($homeUrl . '?game=' . rawurlencode($activeGame)) ?>"
           data-mode="armory"
         >Armory</a>
-        <button
-          type="button"
-          class="ha-mode-toggle"
-          id="ba-mode-toggle"
-          role="switch"
-          aria-checked="<?= $isAh ? 'true' : 'false' ?>"
-          aria-label="<?= $isAh ? 'Switch to Armory' : 'Switch to Auction House' ?>"
-          data-mode="<?= ba_e($mode) ?>"
-        >
-          <span class="ha-mode-track" aria-hidden="true">
-            <span class="ha-mode-knob"></span>
-          </span>
-        </button>
         <a
-          class="ha-mode-label<?= $isAh ? ' is-on' : '' ?>"
+          class="ha-mode-chip<?= $mode === 'ah' ? ' is-on' : '' ?>"
           href="<?= ba_e($ahUrl . '?game=' . rawurlencode($ahGame)) ?>"
           data-mode="ah"
         >AH</a>
+        <a
+          class="ha-mode-chip<?= $mode === 'pop' ? ' is-on' : '' ?>"
+          href="<?= ba_e($popUrl . '?game=' . rawurlencode($popGame)) ?>"
+          data-mode="pop"
+        >Pop</a>
       </div>
 
       <nav class="ha-nav" aria-label="Game client">
         <?php foreach ($games as $id => $meta): ?>
           <?php
             $supportsAh = ArmoryGames::supportsAuctionHouse($id);
-            if ($isAh) {
+            $supportsPop = PopulationService::supports($id);
+            if ($isPop) {
+              $href = $supportsPop
+                ? ba_url('/pop?game=' . rawurlencode($id))
+                : ba_url('/?game=' . rawurlencode($id));
+              $disabled = !$supportsPop;
+            } elseif ($isAh) {
               $href = $supportsAh
                 ? ba_url('/ah?game=' . rawurlencode($id))
                 : ba_url('/?game=' . rawurlencode($id));
@@ -130,6 +133,9 @@ $clientSkin = match ($activeGame) {
               $href = '#game-' . rawurlencode($id);
               $disabled = false;
             }
+            $disabledTitle = $isPop
+              ? 'No Ironforge population feed for this client — opens Armory'
+              : ($isAh ? 'No Auction House for this client — opens Armory' : '');
           ?>
           <a
             href="<?= ba_e($href) ?>"
@@ -137,16 +143,17 @@ $clientSkin = match ($activeGame) {
             data-game="<?= ba_e($id) ?>"
             data-requires-realm="<?= !empty($meta['requires_realm']) ? '1' : '0' ?>"
             data-supports-ah="<?= $supportsAh ? '1' : '0' ?>"
+            data-supports-pop="<?= $supportsPop ? '1' : '0' ?>"
             <?= !$isCharacter ? 'role="tab"' : '' ?>
             <?= !$isCharacter ? 'aria-selected="' . ($activeGame === $id ? 'true' : 'false') . '"' : '' ?>
-            <?= !empty($disabled) ? 'title="No Auction House for this client — opens Armory"' : '' ?>
+            <?= !empty($disabled) ? 'title="' . ba_e($disabledTitle) . '"' : '' ?>
           ><?= ba_e($meta['short']) ?></a>
         <?php endforeach; ?>
       </nav>
     </div>
   </header>
 
-  <main class="<?= $isCharacter ? 'wrap wrap--armory' : ($isAh ? 'wrap wrap--ah' : 'wrap wrap--home') ?>">
+  <main class="<?= $isCharacter ? 'wrap wrap--armory' : ($isPop ? 'wrap wrap--pop' : ($isAh ? 'wrap wrap--ah' : 'wrap wrap--home')) ?>">
     <?php require $viewFile; ?>
   </main>
 

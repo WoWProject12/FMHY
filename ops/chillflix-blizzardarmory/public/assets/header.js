@@ -12,6 +12,7 @@
   var navLinks = document.querySelectorAll(".ha-nav-link, .ha-dock a[data-game]");
   var isCharacter = document.body.classList.contains("page-character");
   var isAh = document.body.classList.contains("page-ah");
+  var isPop = document.body.classList.contains("page-pop");
   var pageLoader = document.getElementById("ba-page-loader");
   var leaving = false;
 
@@ -123,6 +124,12 @@
     return "retail";
   }
 
+  function popGameFor(game) {
+    var link = document.querySelector('.ha-nav-link[data-game="' + game + '"]');
+    if (link && link.getAttribute("data-supports-pop") === "1") return game;
+    return "classic";
+  }
+
   function goMode(nextMode) {
     var wrap =
       document.querySelector(".ha-mode") ||
@@ -131,12 +138,15 @@
     var href =
       nextMode === "ah"
         ? wrap.getAttribute("data-ah-href")
-        : wrap.getAttribute("data-armory-href");
+        : nextMode === "pop"
+          ? wrap.getAttribute("data-pop-href")
+          : wrap.getAttribute("data-armory-href");
     if (!href) return;
     showPageLoader();
     window.location.href = href;
   }
 
+  // Legacy binary toggle (if present) + chip links already navigate via href.
   function wireModeToggle(btn) {
     if (!btn) return;
     btn.addEventListener("click", function () {
@@ -179,8 +189,9 @@
     ["forever", "retail", "mop", "classic"].forEach(function (skin) {
       document.body.classList.toggle("client-" + skin, clientSkin(game) === skin);
     });
-    // Keep Armory ↔ AH toggle destinations tied to the selected client.
+    // Keep Armory / AH / Pop destinations tied to the selected client.
     var ahGame = ahGameFor(game);
+    var popGame = popGameFor(game);
     document.querySelectorAll(".ha-mode, .ha-dock-mode").forEach(function (wrap) {
       try {
         var armoryUrl = new URL(wrap.getAttribute("data-armory-href") || "/", window.location.href);
@@ -189,13 +200,18 @@
         var ahUrl = new URL(wrap.getAttribute("data-ah-href") || "/ah", window.location.href);
         ahUrl.searchParams.set("game", ahGame);
         wrap.setAttribute("data-ah-href", ahUrl.pathname + ahUrl.search);
+        var popUrl = new URL(wrap.getAttribute("data-pop-href") || "/pop", window.location.href);
+        popUrl.searchParams.set("game", popGame);
+        wrap.setAttribute("data-pop-href", popUrl.pathname + popUrl.search);
       } catch (e) {}
       wrap.querySelectorAll("a[data-mode]").forEach(function (a) {
         var mode = a.getAttribute("data-mode");
         a.href =
           mode === "ah"
             ? wrap.getAttribute("data-ah-href")
-            : wrap.getAttribute("data-armory-href");
+            : mode === "pop"
+              ? wrap.getAttribute("data-pop-href")
+              : wrap.getAttribute("data-armory-href");
       });
     });
     if (qInput && (qInput.value || "").trim().length >= 2) {
