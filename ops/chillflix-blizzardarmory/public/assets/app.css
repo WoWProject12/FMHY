@@ -237,6 +237,7 @@ body.is-leaving .footer {
   border-radius: 999px;
   transition: color 0.12s ease, background 0.12s ease;
 }
+.ha-mode-chip-short { display: none; }
 .ha-mode-chip:hover { color: var(--wow-text); background: rgba(255,255,255,0.05); }
 .ha-mode-chip.is-on {
   color: #1a1208;
@@ -411,6 +412,13 @@ body.is-leaving .footer {
     margin-left: auto;
     margin-right: 0;
   }
+  .ha-mode-chip {
+    padding: 0.4rem 0.5rem;
+    font-size: 0.62rem;
+    letter-spacing: 0.04em;
+  }
+  .ha-mode-chip-full { display: none; }
+  .ha-mode-chip-short { display: inline; }
   /* Game pills sit under brand/toggle as a full-width segmented bar */
   .ha-nav {
     display: flex;
@@ -3646,5 +3654,4 @@ body.page-pop {
   .PopRealm-total { grid-area: total; }
   .PopRealm .PopFaction { grid-area: bar; }
   .PopRealm-split { grid-area: split; justify-content: flex-start; }
-  .ha-mode-chip { padding: 0.38rem 0.48rem; font-size: 0.62rem; }
 }

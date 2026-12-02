@@ -18,5 +18,5 @@ return [
     'cache_ttl_seconds' => 600,
     'character_cache_ttl_seconds' => 120,
     'cache_dir' => __DIR__ . '/var/cache',
-    'asset_version' => '165',
+    'asset_version' => '166',
 ];

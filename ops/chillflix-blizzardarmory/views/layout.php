@@ -103,12 +103,14 @@ $clientSkin = match ($activeGame) {
           class="ha-mode-chip<?= $mode === 'ah' ? ' is-on' : '' ?>"
           href="<?= ba_e($ahUrl . '?game=' . rawurlencode($ahGame)) ?>"
           data-mode="ah"
-        >AH</a>
+          title="Auction House"
+        ><span class="ha-mode-chip-full">Auction House</span><span class="ha-mode-chip-short">Auctions</span></a>
         <a
           class="ha-mode-chip<?= $mode === 'pop' ? ' is-on' : '' ?>"
           href="<?= ba_e($popUrl . '?game=' . rawurlencode($popGame)) ?>"
           data-mode="pop"
-        >Pop</a>
+          title="Population"
+        >Population</a>
       </div>
 
       <nav class="ha-nav" aria-label="Game client">
