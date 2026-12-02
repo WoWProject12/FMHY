@@ -14,7 +14,86 @@
   var isAh = document.body.classList.contains("page-ah");
   var isPop = document.body.classList.contains("page-pop");
   var pageLoader = document.getElementById("ba-page-loader");
+  var loaderMsg = document.getElementById("ba-page-loader-msg");
+  var loaderPct = document.getElementById("ba-page-loader-pct");
+  var loaderFill = document.getElementById("ba-page-loader-fill");
   var leaving = false;
+  var progressTimer = null;
+  var messageTimer = null;
+  var progress = 0;
+  var msgIndex = 0;
+  var LOADER_MESSAGES = [
+    "Warming up the forge…",
+    "Gnome is tightening the bolts…",
+    "Polishing the paperdoll stand…",
+    "Sorting transmog crates…",
+    "Goblin says “almost done!”…",
+    "Filing the character dossier…",
+    "Oil for the gears…",
+    "Hammering out the details…",
+    "Dusting off rare toys…",
+    "Checking the anvil twice…",
+    "Crafting something shiny…",
+    "Workshop goblin on coffee break… wait, no—",
+    "Aligning Mechagnome limbs…",
+    "Fetching legends from the archive…",
+  ];
+
+  function setLoaderProgress(n) {
+    progress = Math.max(0, Math.min(100, Math.round(n)));
+    if (loaderPct) loaderPct.textContent = progress + "%";
+    if (loaderFill) loaderFill.style.width = progress + "%";
+  }
+
+  function nextLoaderMessage() {
+    if (!loaderMsg) return;
+    msgIndex = (msgIndex + 1) % LOADER_MESSAGES.length;
+    loaderMsg.classList.add("is-swap");
+    window.setTimeout(function () {
+      loaderMsg.textContent = LOADER_MESSAGES[msgIndex];
+      loaderMsg.classList.remove("is-swap");
+    }, 160);
+  }
+
+  function stopLoaderMotion() {
+    if (progressTimer) {
+      window.clearInterval(progressTimer);
+      progressTimer = null;
+    }
+    if (messageTimer) {
+      window.clearInterval(messageTimer);
+      messageTimer = null;
+    }
+  }
+
+  function startLoaderMotion(from) {
+    stopLoaderMotion();
+    setLoaderProgress(typeof from === "number" ? from : 1);
+    if (loaderMsg) {
+      msgIndex = Math.floor(Math.random() * LOADER_MESSAGES.length);
+      loaderMsg.textContent = LOADER_MESSAGES[msgIndex];
+      loaderMsg.classList.remove("is-swap");
+    }
+    progressTimer = window.setInterval(function () {
+      if (progress >= 92) return;
+      // Ease toward ~90% while waiting — never fake a stuck 100.
+      var step = progress < 30 ? 3 : progress < 60 ? 2 : progress < 80 ? 1 : 1;
+      setLoaderProgress(progress + step);
+    }, 120);
+    messageTimer = window.setInterval(nextLoaderMessage, 1700);
+  }
+
+  function finishLoaderMotion(done) {
+    stopLoaderMotion();
+    setLoaderProgress(100);
+    if (loaderMsg) {
+      loaderMsg.classList.remove("is-swap");
+      loaderMsg.textContent = "Ready!";
+    }
+    window.setTimeout(function () {
+      if (typeof done === "function") done();
+    }, 180);
+  }
 
   function showPageLoader() {
     if (leaving) return;
@@ -22,27 +101,37 @@
     document.body.classList.add("is-leaving");
     document.body.classList.remove("is-ready", "is-entering");
     if (pageLoader) {
+      pageLoader.classList.remove("is-boot");
       pageLoader.hidden = false;
       pageLoader.setAttribute("aria-hidden", "false");
+      startLoaderMotion(1);
     }
   }
 
   function hidePageLoader() {
     leaving = false;
     document.body.classList.remove("is-leaving");
+    stopLoaderMotion();
     if (pageLoader) {
       pageLoader.hidden = true;
+      pageLoader.classList.remove("is-boot");
       pageLoader.setAttribute("aria-hidden", "true");
     }
   }
 
   function markReady() {
-    hidePageLoader();
-    document.body.classList.remove("is-entering");
-    // Next frame so CSS enter transition can play.
-    requestAnimationFrame(function () {
-      document.body.classList.add("is-ready");
-    });
+    function reveal() {
+      hidePageLoader();
+      document.body.classList.remove("is-entering");
+      requestAnimationFrame(function () {
+        document.body.classList.add("is-ready");
+      });
+    }
+    if (pageLoader && (!pageLoader.hidden || pageLoader.classList.contains("is-boot"))) {
+      finishLoaderMotion(reveal);
+      return;
+    }
+    reveal();
   }
 
   function sameOriginNav(href) {
@@ -99,6 +188,11 @@
     },
     true
   );
+
+  // Character boot: loader is already visible — start the workshop progress ticker.
+  if (pageLoader && pageLoader.classList.contains("is-boot")) {
+    startLoaderMotion(8);
+  }
 
   window.addEventListener("pageshow", function (ev) {
     // bfcache restore / back-forward: clear any stuck overlay.

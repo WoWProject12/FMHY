@@ -89,11 +89,68 @@ $clientSkin = match ($activeGame) {
   data-active-game="<?= ba_e($activeGame) ?>"
   data-mode="<?= ba_e($mode) ?>"
 >
-  <div class="PageLoader" id="ba-page-loader" hidden aria-hidden="true">
+  <div class="PageLoader<?= $isCharacter ? ' is-boot' : '' ?>" id="ba-page-loader"<?= $isCharacter ? '' : ' hidden' ?> aria-hidden="<?= $isCharacter ? 'false' : 'true' ?>">
     <div class="PageLoader-veil" aria-hidden="true"></div>
-    <div class="PageLoader-panel" role="status" aria-live="polite">
-      <span class="PageLoader-ring" aria-hidden="true"></span>
-      <span class="PageLoader-label">Loading</span>
+    <div class="PageLoader-panel" role="status" aria-live="polite" aria-atomic="true">
+      <div class="PageLoader-workshop" aria-hidden="true">
+        <svg class="PageLoader-gnome" viewBox="0 0 160 120" width="160" height="120" focusable="false">
+          <defs>
+            <linearGradient id="baAnvil" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#6b7280"/>
+              <stop offset="100%" stop-color="#374151"/>
+            </linearGradient>
+            <linearGradient id="baBench" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#8b5a2b"/>
+              <stop offset="100%" stop-color="#5c3a1a"/>
+            </linearGradient>
+          </defs>
+          <!-- bench -->
+          <rect class="gn-bench" x="18" y="78" width="124" height="14" rx="2" fill="url(#baBench)"/>
+          <rect x="28" y="92" width="10" height="18" rx="1" fill="#4a2f14"/>
+          <rect x="122" y="92" width="10" height="18" rx="1" fill="#4a2f14"/>
+          <!-- anvil -->
+          <g class="gn-anvil">
+            <rect x="88" y="62" width="42" height="10" rx="2" fill="url(#baAnvil)"/>
+            <rect x="98" y="50" width="28" height="14" rx="2" fill="#9ca3af"/>
+            <rect x="104" y="72" width="16" height="8" fill="#4b5563"/>
+          </g>
+          <!-- sparks -->
+          <g class="gn-sparks">
+            <circle class="gn-spark s1" cx="112" cy="48" r="2" fill="#fde68a"/>
+            <circle class="gn-spark s2" cx="120" cy="42" r="1.6" fill="#fbbf24"/>
+            <circle class="gn-spark s3" cx="104" cy="40" r="1.4" fill="#fff7ed"/>
+          </g>
+          <!-- gnome -->
+          <g class="gn-body">
+            <ellipse cx="58" cy="74" rx="16" ry="8" fill="#3f2a14"/>
+            <rect x="46" y="48" width="24" height="28" rx="8" fill="#166534"/>
+            <circle cx="58" cy="42" r="12" fill="#fbbf24"/>
+            <path d="M46 36 Q58 10 70 36 Z" fill="#b91c1c"/>
+            <circle class="gn-pom" cx="58" cy="14" r="3.5" fill="#f8fafc"/>
+            <circle cx="54" cy="41" r="1.4" fill="#1f2937"/>
+            <circle cx="62" cy="41" r="1.4" fill="#1f2937"/>
+            <path d="M54 46 Q58 49 62 46" fill="none" stroke="#92400e" stroke-width="1.2" stroke-linecap="round"/>
+            <rect x="40" y="54" width="8" height="14" rx="3" fill="#fbbf24"/>
+            <g class="gn-arm">
+              <rect x="66" y="52" width="8" height="16" rx="3" fill="#fbbf24"/>
+              <g class="gn-hammer">
+                <rect x="72" y="36" width="5" height="22" rx="1.5" fill="#78716c"/>
+                <rect x="66" y="32" width="17" height="10" rx="2" fill="#a8a29e"/>
+              </g>
+            </g>
+            <rect x="48" y="72" width="8" height="10" rx="2" fill="#14532d"/>
+            <rect x="60" y="72" width="8" height="10" rx="2" fill="#14532d"/>
+          </g>
+        </svg>
+      </div>
+      <div class="PageLoader-copy">
+        <span class="PageLoader-label">Loading</span>
+        <span class="PageLoader-msg" id="ba-page-loader-msg">Warming up the forge…</span>
+        <div class="PageLoader-meter" aria-hidden="true">
+          <span class="PageLoader-meterFill" id="ba-page-loader-fill"></span>
+        </div>
+        <span class="PageLoader-pct" id="ba-page-loader-pct">0%</span>
+      </div>
     </div>
   </div>
   <header class="site-header <?= $isCharacter ? 'site-header--armory' : ($isPop ? 'site-header--pop' : ($isAh ? 'site-header--ah' : 'site-header--home')) ?>" id="siteHeader">
