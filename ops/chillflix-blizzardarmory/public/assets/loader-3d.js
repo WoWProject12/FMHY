@@ -114,23 +114,47 @@ function ensureWhShim() {
   }
 }
 
-function applyDigAnim(viewer, name) {
-  if (!viewer) return false;
-  try {
-    var actor =
-      (viewer.renderer &&
-        viewer.renderer.actors &&
-        viewer.renderer.actors[0]) ||
-      (viewer.actors && viewer.actors[0]) ||
-      null;
-    // Second arg true = loop (otherwise dig plays once then Stand).
-    if (actor && typeof actor.setAnimation === "function") {
-      actor.setAnimation(name, true);
-    } else if (typeof viewer.setAnimation === "function") {
-      viewer.setAnimation(name);
-    } else {
-      return false;
+function actorList(viewer) {
+  var r = getRenderer(viewer);
+  return (r && r.actors) || viewer.actors || [];
+}
+
+async function awaitActors(viewer, timeoutMs) {
+  var r = getRenderer(viewer);
+  var promises = (r && r.actorPromises) || viewer.actorPromises || [];
+  if (promises && promises.length) {
+    try {
+      await Promise.race([
+        Promise.all(
+          promises.map(function (p) {
+            return Promise.resolve(p).catch(function () {
+              return null;
+            });
+          })
+        ),
+        sleep(Math.min(timeoutMs || 3000, 4000)),
+      ]);
+    } catch (e) {}
+  }
+  var start = Date.now();
+  var saw = 0;
+  while (Date.now() - start < (timeoutMs || 3000)) {
+    if (actorList(viewer).length > 0) {
+      if (!saw) saw = Date.now();
+      if (Date.now() - saw >= 150) return true;
     }
+    await sleep(40);
+  }
+  return actorList(viewer).length > 0;
+}
+
+function applyDigAnim(viewer, name) {
+  if (!viewer || !name) return false;
+  var actor = actorList(viewer)[0] || null;
+  if (!actor || typeof actor.setAnimation !== "function") return false;
+  try {
+    // Second arg true = loop (otherwise dig plays once then Stand).
+    actor.setAnimation(name, true);
     if (typeof viewer.setAnimPaused === "function") viewer.setAnimPaused(false);
     return true;
   } catch (e) {
@@ -270,53 +294,80 @@ async function bootLoaderModel() {
   }
 
   liveViewer = viewer;
-
-  try {
-    if (typeof liveViewer.updateItemViewer === "function") {
-      liveViewer.updateItemViewer(PICK_SLOT, PICK_DISPLAY_ID, 0);
-    } else if (typeof liveViewer.method === "function") {
-      liveViewer.method("setItems", [
-        [{ slot: PICK_SLOT, display: PICK_DISPLAY_ID, visual: 0 }],
-      ]);
-    }
-  } catch (e) {}
+  // Do NOT call updateItemViewer — that stacked a second pick.
 
   clearCanvas(host);
+
+  if (!(await awaitActors(liveViewer, 3500))) {
+    console.warn("loader 3D: actors not ready");
+  }
+  if (token !== bootToken) {
+    bootInFlight = false;
+    window.__baBootInFlight = false;
+    return false;
+  }
 
   var DIG_ANIMS = [
     "WorkMine",
     "Work",
     "WorkChop",
+    "ReadyWorkMine",
     "EmoteWork",
     "EmoteWorkNoSheathe",
-    "Attack1H",
+    "Attack2H",
   ];
-  var digAnim = DIG_ANIMS[0];
-  for (var wi = 0; wi < DIG_ANIMS.length; wi++) {
-    if (applyDigAnim(liveViewer, DIG_ANIMS[wi])) {
-      digAnim = DIG_ANIMS[wi];
-      break;
+
+  function listAnims() {
+    try {
+      return typeof liveViewer.getListAnimations === "function"
+        ? liveViewer.getListAnimations() || []
+        : [];
+    } catch (e) {
+      return [];
     }
   }
-  window.setTimeout(function () {
-    if (!liveViewer) return;
-    var list = [];
-    try {
-      list =
-        typeof liveViewer.getListAnimations === "function"
-          ? liveViewer.getListAnimations() || []
-          : [];
-    } catch (e) {}
-    for (var i = 0; i < DIG_ANIMS.length; i++) {
-      if (list.indexOf(DIG_ANIMS[i]) !== -1) {
-        digAnim = DIG_ANIMS[i];
-        break;
+
+  function pickDigAnim(list) {
+    var i;
+    for (i = 0; i < DIG_ANIMS.length; i++) {
+      if (list.indexOf(DIG_ANIMS[i]) !== -1) return DIG_ANIMS[i];
+    }
+    for (i = 0; i < list.length; i++) {
+      var n = String(list[i] || "");
+      if (/mine|dig|work/i.test(n) && !/death|walk|run|stand/i.test(n)) {
+        return n;
       }
     }
-    if (!list.length) digAnim = "WorkMine";
-    applyDigAnim(liveViewer, digAnim);
-    window.__baLoaderAnim = digAnim;
-  }, 400);
+    return null;
+  }
+
+  var digAnim = null;
+  var animList = [];
+  for (var aw = 0; aw < 30; aw++) {
+    animList = listAnims();
+    digAnim = pickDigAnim(animList);
+    if (digAnim) break;
+    // Even with an empty list, try known dig names once actors exist.
+    if (actorList(liveViewer).length) {
+      for (var ti = 0; ti < DIG_ANIMS.length; ti++) {
+        if (applyDigAnim(liveViewer, DIG_ANIMS[ti])) {
+          digAnim = DIG_ANIMS[ti];
+          break;
+        }
+      }
+      if (digAnim) break;
+    }
+    await sleep(60);
+    if (token !== bootToken) {
+      bootInFlight = false;
+      window.__baBootInFlight = false;
+      return false;
+    }
+  }
+  if (!digAnim) digAnim = "WorkMine";
+  applyDigAnim(liveViewer, digAnim);
+  window.__baLoaderAnim = digAnim;
+  window.__baLoaderAnimList = animList;
 
   try {
     if (typeof liveViewer.setZenith === "function") liveViewer.setZenith(Math.PI / 2);
@@ -343,11 +394,18 @@ async function bootLoaderModel() {
     if (!liveViewer || !loaderVisible()) return;
     try {
       var t = (performance.now() - t0) / 1000;
-      var yaw = baseAz + Math.sin(t * 0.4) * 0.28;
+      // Keep yaw almost still while digging — sway made it look idle.
+      var yaw = baseAz + Math.sin(t * 0.25) * 0.08;
       if (typeof liveViewer.setAzimuth === "function") liveViewer.setAzimuth(yaw);
       if (typeof liveViewer.setZenith === "function") liveViewer.setZenith(Math.PI / 2);
-      if (t - lastAnimNudge > 1.6) {
+      if (t - lastAnimNudge > 1.2) {
         lastAnimNudge = t;
+        // Re-resolve if the list hydrated late.
+        var late = listAnims();
+        if (late.length) {
+          var better = pickDigAnim(late);
+          if (better) digAnim = better;
+        }
         applyDigAnim(liveViewer, digAnim);
       }
     } catch (e) {}
