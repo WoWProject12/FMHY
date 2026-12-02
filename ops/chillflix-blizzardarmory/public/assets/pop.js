@@ -393,9 +393,10 @@
     animateValue(hordeEl, fmt(horde));
 
     if (weekEl) {
-      weekEl.textContent =
+      var when =
         relativeTime(data && data.as_of) ||
-        (data && data.week != null ? "Week " + data.week : "");
+        (data && data.week != null ? "Season " + data.week : "");
+      weekEl.textContent = when ? when + " · refreshes hourly" : "Refreshes hourly";
     }
 
     var factionKnown = alliance + horde > 0;
@@ -518,6 +519,10 @@
     a.addEventListener("click", function (ev) {
       var g = a.getAttribute("data-game");
       if (!g || !gameEl) return;
+      if (a.classList.contains("is-soon") || a.getAttribute("data-has-live-pop") === "0") {
+        ev.preventDefault();
+        return;
+      }
       if (a.getAttribute("href") && a.getAttribute("href").indexOf("/pop") !== -1) {
         ev.preventDefault();
         if (

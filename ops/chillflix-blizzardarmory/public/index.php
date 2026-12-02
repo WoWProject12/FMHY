@@ -64,6 +64,10 @@ if (preg_match('#^/ah/?$#', $path)) {
 // Realm population
 if (preg_match('#^/pop/?$#', $path)) {
     $game = ArmoryGames::normalize((string) ($_GET['game'] ?? 'mop'));
+    // Forever (and any client without a live feed) stays locked — default to MoP.
+    if (!PopulationService::hasLiveCounts($game)) {
+        $game = 'mop';
+    }
     $region = strtoupper(ba_region((string) ($_GET['region'] ?? 'all')));
     if (!in_array($region, ['EU', 'US', 'ALL'], true)) {
         $region = 'ALL';

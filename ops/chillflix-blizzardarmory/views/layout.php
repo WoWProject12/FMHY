@@ -135,22 +135,28 @@ $clientSkin = match ($activeGame) {
             $disabledTitle = $isAh && $disabled
               ? 'No Auction House for this client — opens Armory'
               : '';
-            $popTitle = $isPop && !$hasLivePop
-              ? 'No live population feed for this client yet — page still opens'
+            $popLocked = $isPop && !$hasLivePop;
+            $popTitle = $popLocked
+              ? 'Population for this client is coming soon'
               : '';
+            if ($popLocked) {
+              $href = '#';
+              $disabled = true;
+            }
           ?>
           <a
             href="<?= ba_e($href) ?>"
-            class="ha-nav-link<?= $activeGame === $id ? ' is-on' : '' ?><?= !empty($disabled) ? ' is-disabled' : '' ?><?= $isPop && !$hasLivePop ? ' is-muted' : '' ?>"
+            class="ha-nav-link<?= $activeGame === $id ? ' is-on' : '' ?><?= !empty($disabled) ? ' is-disabled' : '' ?><?= $popLocked ? ' is-muted is-soon' : '' ?>"
             data-game="<?= ba_e($id) ?>"
             data-requires-realm="<?= !empty($meta['requires_realm']) ? '1' : '0' ?>"
             data-supports-ah="<?= $supportsAh ? '1' : '0' ?>"
             data-supports-pop="<?= $supportsPop ? '1' : '0' ?>"
             data-has-live-pop="<?= $hasLivePop ? '1' : '0' ?>"
+            <?= $popLocked ? 'aria-disabled="true" tabindex="-1"' : '' ?>
             <?= !$isCharacter ? 'role="tab"' : '' ?>
             <?= !$isCharacter ? 'aria-selected="' . ($activeGame === $id ? 'true' : 'false') . '"' : '' ?>
             <?= $disabledTitle !== '' ? 'title="' . ba_e($disabledTitle) . '"' : ($popTitle !== '' ? 'title="' . ba_e($popTitle) . '"' : '') ?>
-          ><?= ba_e($meta['short']) ?></a>
+          ><?= ba_e($meta['short']) ?><?php if ($popLocked): ?><span class="ha-nav-soon">Soon</span><?php endif; ?></a>
         <?php endforeach; ?>
       </nav>
     </div>

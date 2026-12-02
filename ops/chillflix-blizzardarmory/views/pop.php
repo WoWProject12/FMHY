@@ -9,8 +9,8 @@ if (!in_array($defaultRegion, ['EU', 'US', 'ALL'], true)) {
     $defaultRegion = 'ALL';
 }
 $popGames = ArmoryGames::all();
-if (!isset($popGames[$defaultGame])) {
-    $defaultGame = 'classic';
+if (!isset($popGames[$defaultGame]) || !PopulationService::hasLiveCounts($defaultGame)) {
+    $defaultGame = 'mop';
 }
 $activeLabel = (string) ($popGames[$defaultGame]['label'] ?? $defaultGame);
 $regions = [
@@ -83,15 +83,16 @@ $crestH = ba_url('/assets/blizzard/3edbc547ab318bd385b2.png');
     </header>
 
     <!-- Hidden game select kept for JS / header pill sync -->
-    <select id="ba-pop-game" class="PopSeg-native" aria-hidden="true" tabindex="-1">
-      <?php foreach ($popGames as $id => $meta): ?>
-        <option
-          value="<?= ba_e($id) ?>"
-          data-label="<?= ba_e((string) $meta['label']) ?>"
-          <?= $defaultGame === $id ? 'selected' : '' ?>
-        ><?= ba_e((string) $meta['label']) ?></option>
-      <?php endforeach; ?>
-    </select>
+  <select id="ba-pop-game" class="PopSeg-native" aria-hidden="true" tabindex="-1">
+    <?php foreach ($popGames as $id => $meta): ?>
+      <?php if (!PopulationService::hasLiveCounts($id)) { continue; } ?>
+      <option
+        value="<?= ba_e($id) ?>"
+        data-label="<?= ba_e((string) $meta['label']) ?>"
+        <?= $defaultGame === $id ? 'selected' : '' ?>
+      ><?= ba_e((string) $meta['label']) ?></option>
+    <?php endforeach; ?>
+  </select>
 
     <div class="PopDash" id="ba-pop-dash">
       <div class="PopHero" id="ba-pop-summary" hidden>

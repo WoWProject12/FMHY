@@ -371,6 +371,34 @@ body.is-leaving .footer {
 .ha-nav-link.is-muted {
   opacity: 0.7;
 }
+.ha-nav-link.is-soon {
+  position: relative;
+  pointer-events: none;
+  cursor: default;
+  opacity: 0.55;
+  gap: 0.28rem;
+  display: inline-flex;
+  align-items: center;
+}
+.ha-nav-link.is-soon.is-on {
+  color: rgba(244, 239, 230, 0.62);
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: none;
+  font-weight: 750;
+}
+.ha-nav-soon {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.34rem;
+  border-radius: 999px;
+  font-size: 0.55rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #1a1208;
+  background: linear-gradient(180deg, #ffe9a0, var(--wow-gold));
+  line-height: 1;
+}
 
 @media (max-width: 900px) {
   :root { --dock-h: 0px; }
@@ -412,6 +440,10 @@ body.is-leaving .footer {
     font-size: 0.62rem;
     font-weight: 750;
     border-radius: 999px;
+  }
+  .ha-nav-soon {
+    font-size: 0.48rem;
+    padding: 0.1rem 0.26rem;
   }
   .ha-nav-link.is-on {
     color: #1a1208;
