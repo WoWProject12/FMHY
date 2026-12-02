@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+  <defs>
+    <linearGradient id="haGold" x1="12" y1="6" x2="52" y2="58" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFE7A3"/>
+      <stop offset=".45" stop-color="#F0C14A"/>
+      <stop offset="1" stop-color="#9A6508"/>
+    </linearGradient>
+  </defs>
+  <!-- outer hex -->
+  <path stroke="url(#haGold)" stroke-width="2.4" stroke-linejoin="round"
+        d="M32 5.5 52.5 17.2v29.6L32 58.5 11.5 46.8V17.2L32 5.5Z"/>
+  <!-- inner hex -->
+  <path stroke="url(#haGold)" stroke-width="1.3" stroke-opacity=".55" stroke-linejoin="round"
+        d="M32 12.2 46.2 20.4v23.2L32 51.8 17.8 43.6V20.4L32 12.2Z"/>
+  <!-- keyhole -->
+  <circle cx="32" cy="28.5" r="6.4" stroke="url(#haGold)" stroke-width="2.2"/>
+  <path fill="url(#haGold)" d="M29.55 33.2h4.9v12.4c0 1.35-.95 2.45-2.45 2.45s-2.45-1.1-2.45-2.45V33.2Z"/>
+  <!-- blade tip -->
+  <path stroke="url(#haGold)" stroke-width="1.8" stroke-linecap="round"
+        d="M32 9.8v5.4"/>
+</svg>

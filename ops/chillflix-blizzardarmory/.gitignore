@@ -1,0 +1,6 @@
+/var/cache/*
+!/var/cache/.gitkeep
+.env
+.env.local
+config.php
+config.local.php
