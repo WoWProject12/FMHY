@@ -145,6 +145,10 @@ final class ModelOptions
             }
         }
 
+        // Resolve unsupported transmog meshes on the server so the browser can
+        // start generateModels immediately (no armor-meta round-trip first).
+        $items = self::resolveItemsForRace($items, $itemFallbacks, $race);
+
         $look = self::defaultAppearance($race, $gender);
         $chrModelId = self::chrModelId($race, $gender);
         // wow-model-viewer loads meta/character/{race*2-1+gender}.json — remap
@@ -173,14 +177,210 @@ final class ModelOptions
             'gender' => $gender,
             'chr_model_id' => $chrModelId,
             'items' => $items,
+            'armor_resolved' => true,
         ]);
         if ($customizations !== []) {
             $out['customizations'] = $customizations;
         }
-        if ($itemFallbacks !== []) {
-            $out['item_fallbacks'] = $itemFallbacks;
+        return $out;
+    }
+
+    /** Armor inventory slots that use meta/armor/{slot}/{display}.json */
+    private const ARMOR_SLOTS = [
+        1 => true, 3 => true, 4 => true, 5 => true, 6 => true, 7 => true, 8 => true,
+        9 => true, 10 => true, 16 => true, 19 => true, 20 => true,
+    ];
+
+    /**
+     * Swap/drop armor displays that lack a mesh for this race (cached Zam meta).
+     *
+     * @param list<array{0:int,1:int}> $items
+     * @param array<int,int> $fallbacks
+     * @return list<array{0:int,1:int}>
+     */
+    private static function resolveItemsForRace(array $items, array $fallbacks, int $race): array
+    {
+        if ($race <= 0 || $items === []) {
+            return $items;
+        }
+        $needed = [];
+        foreach ($items as $pair) {
+            $slot = (int) ($pair[0] ?? 0);
+            $displayId = (int) ($pair[1] ?? 0);
+            if ($slot <= 0 || $displayId <= 0 || !isset(self::ARMOR_SLOTS[$slot])) {
+                continue;
+            }
+            $needed[$slot . ':' . $displayId] = [$slot, $displayId];
+            $fb = (int) ($fallbacks[$slot] ?? 0);
+            if ($fb > 0 && $fb !== $displayId) {
+                $needed[$slot . ':' . $fb] = [$slot, $fb];
+            }
+        }
+        $meta = self::fetchArmorRaceMeta(array_values($needed));
+        $out = [];
+        foreach ($items as $pair) {
+            $slot = (int) ($pair[0] ?? 0);
+            $displayId = (int) ($pair[1] ?? 0);
+            if ($slot <= 0 || $displayId <= 0 || !isset(self::ARMOR_SLOTS[$slot])) {
+                $out[] = [$slot, $displayId];
+                continue;
+            }
+            $support = self::classifyArmorSupport($meta[$slot . ':' . $displayId] ?? null, $race, $slot);
+            if ($support === 'yes' || $support === 'texture') {
+                $out[] = [$slot, $displayId];
+                continue;
+            }
+            $fb = (int) ($fallbacks[$slot] ?? 0);
+            if ($fb > 0 && $fb !== $displayId) {
+                $fbSupport = self::classifyArmorSupport($meta[$slot . ':' . $fb] ?? null, $race, $slot);
+                if ($fbSupport === 'yes' || $fbSupport === 'texture') {
+                    $out[] = [$slot, $fb];
+                    continue;
+                }
+            }
+            // Omit — leave geosets for race customizations (e.g. Mechagnome limbs).
         }
         return $out;
+    }
+
+    /**
+     * @param list<array{0:int,1:int}> $pairs
+     * @return array<string, array{has_models:bool,races:list<int>}>
+     */
+    private static function fetchArmorRaceMeta(array $pairs): array
+    {
+        $dir = dirname(__DIR__) . '/var/cache/armor-race';
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0775, true);
+        }
+        $out = [];
+        $miss = [];
+        foreach ($pairs as $pair) {
+            $slot = (int) $pair[0];
+            $displayId = (int) $pair[1];
+            $key = $slot . ':' . $displayId;
+            $file = $dir . '/' . $slot . '-' . $displayId . '.json';
+            if (is_file($file) && filemtime($file) > time() - 86400 * 14) {
+                $cached = json_decode((string) file_get_contents($file), true);
+                if (is_array($cached)) {
+                    $out[$key] = [
+                        'has_models' => !empty($cached['has_models']),
+                        'races' => array_map('intval', $cached['races'] ?? []),
+                    ];
+                    continue;
+                }
+            }
+            // Reuse /mv/ disk cache when the browser already warmed this meta.
+            $rel = 'modelviewer/live/meta/armor/' . $slot . '/' . $displayId . '.json';
+            $mvFile = dirname(__DIR__) . '/var/cache/mv/' . md5($rel) . '.bin';
+            if (is_file($mvFile)) {
+                $parsed = self::parseArmorRaceMeta((string) file_get_contents($mvFile));
+                if ($parsed !== null) {
+                    $out[$key] = $parsed;
+                    @file_put_contents($file, json_encode($parsed));
+                    continue;
+                }
+            }
+            $miss[$key] = [$slot, $displayId, $file];
+        }
+        if ($miss === [] || !function_exists('curl_multi_init')) {
+            return $out;
+        }
+
+        $mh = curl_multi_init();
+        $handles = [];
+        foreach ($miss as $key => [$slot, $displayId, $file]) {
+            $url = 'https://wow.zamimg.com/modelviewer/live/meta/armor/' . $slot . '/' . $displayId . '.json';
+            $ch = curl_init($url);
+            curl_setopt_array($ch, [
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_FOLLOWLOCATION => true,
+                CURLOPT_CONNECTTIMEOUT => 2,
+                CURLOPT_TIMEOUT => 4,
+                CURLOPT_HTTPHEADER => [
+                    'User-Agent: Mozilla/5.0',
+                    'Accept: application/json',
+                    'Referer: https://www.wowhead.com/modelviewer',
+                ],
+            ]);
+            curl_multi_add_handle($mh, $ch);
+            $handles[(int) $ch] = [$key, $ch, $file];
+        }
+        $running = null;
+        do {
+            curl_multi_exec($mh, $running);
+            if ($running) {
+                curl_multi_select($mh, 0.2);
+            }
+        } while ($running);
+        foreach ($handles as [$key, $ch, $file]) {
+            $body = curl_multi_getcontent($ch);
+            $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            curl_multi_remove_handle($mh, $ch);
+            curl_close($ch);
+            $parsed = ($code >= 200 && $code < 300 && is_string($body))
+                ? self::parseArmorRaceMeta($body)
+                : null;
+            if ($parsed === null) {
+                $parsed = ['has_models' => false, 'races' => []];
+            }
+            $out[$key] = $parsed;
+            @file_put_contents($file, json_encode($parsed));
+        }
+        curl_multi_close($mh);
+        return $out;
+    }
+
+    /** @return array{has_models:bool,races:list<int>}|null */
+    private static function parseArmorRaceMeta(string $body): ?array
+    {
+        $json = json_decode($body, true);
+        if (!is_array($json)) {
+            return null;
+        }
+        $mf = $json['ModelFiles'] ?? null;
+        if (!is_array($mf) || $mf === []) {
+            return ['has_models' => false, 'races' => []];
+        }
+        $races = [];
+        foreach ($mf as $rows) {
+            if (!is_array($rows)) {
+                continue;
+            }
+            foreach ($rows as $row) {
+                if (!is_array($row)) {
+                    continue;
+                }
+                $races[] = (int) ($row['Race'] ?? -1);
+            }
+        }
+        return [
+            'has_models' => true,
+            'races' => array_values(array_unique($races)),
+        ];
+    }
+
+    /**
+     * @param array{has_models:bool,races:list<int>}|null $meta
+     * @return 'yes'|'no'|'texture'|'unknown'
+     */
+    private static function classifyArmorSupport(?array $meta, int $race, int $slot): string
+    {
+        if ($meta === null) {
+            return 'unknown';
+        }
+        if (empty($meta['has_models'])) {
+            // Geoset-only boots/pants blank Mechagnome Leg Upgrade — treat as unsupported.
+            if (($slot === 7 || $slot === 8) && $race === 37) {
+                return 'no';
+            }
+            return 'texture';
+        }
+        $races = $meta['races'] ?? [];
+        if (in_array($race, $races, true) || in_array(0, $races, true)) {
+            return 'yes';
+        }
+        return 'no';
     }
 
     public static function chrModelId(int $race, int $gender): int

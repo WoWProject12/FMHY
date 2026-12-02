@@ -180,8 +180,8 @@ import { generateModels } from "./vendor/wow-model-viewer.js";
     while (Date.now() - start < timeoutMs) {
       if (actorList(viewer).length > 0) {
         if (!sawActorAt) sawActorAt = Date.now();
-        // Paint as soon as the actor has been visible briefly — don't wait forever for quiescent.
-        if (Date.now() - sawActorAt >= 280) return true;
+        // Paint ASAP once an actor exists — don't wait forever for quiescent.
+        if (Date.now() - sawActorAt >= 120) return true;
       }
       if (isQ) {
         try {
@@ -449,7 +449,8 @@ import { generateModels } from "./vendor/wow-model-viewer.js";
   }
 
   try {
-    await Promise.race([metaWarm, sleep(2500)]);
+    // Don't stall boot — character/customization metas are also preloaded in <head>.
+    await Promise.race([metaWarm, sleep(600)]);
   } catch (e) {}
 
   var lastErr = null;
@@ -519,16 +520,19 @@ import { generateModels } from "./vendor/wow-model-viewer.js";
       el.classList.add("is-loading");
       el.classList.remove("is-ready", "is-failed");
 
+      // Server already resolved race-safe armor displays — skip client meta scan.
       var bootCharacter = character;
-      try {
-        bootCharacter = await Promise.race([
-          filterUnsupportedArmorItems(character),
-          sleep(2000).then(function () {
-            return character;
-          }),
-        ]);
-      } catch (e) {
-        bootCharacter = character;
+      if (!character.armor_resolved) {
+        try {
+          bootCharacter = await Promise.race([
+            filterUnsupportedArmorItems(character),
+            sleep(800).then(function () {
+              return character;
+            }),
+          ]);
+        } catch (e) {
+          bootCharacter = character;
+        }
       }
       if (gen !== bootGeneration) return;
 
@@ -541,13 +545,13 @@ import { generateModels } from "./vendor/wow-model-viewer.js";
 
       if (!el.querySelector("canvas")) throw new Error("no canvas");
 
-      if (!(await awaitReady(viewer, 5500))) {
+      // Paint as soon as an actor exists — textures can finish after is-ready.
+      if (!(await awaitReady(viewer, 2800))) {
         throw new Error("character actor not ready");
       }
 
       syncSize(viewer);
       await raf();
-      await sleep(80);
 
       if (!el.querySelector("canvas") || actorList(viewer).length < 1) {
         throw new Error("viewer incomplete after settle");

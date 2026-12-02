@@ -62,6 +62,25 @@ $clientSkin = match ($activeGame) {
           echo '<link rel="preload" href="' . ba_e($baContentPath . 'meta/character/' . $baRaceGender . '.json') . '" as="fetch" crossorigin>' . "\n";
           echo '<link rel="preload" href="' . ba_e($baContentPath . 'meta/charactercustomization/' . $baRaceGender . '.json') . '" as="fetch" crossorigin>' . "\n";
       }
+      // Warm a few armor metas the viewer will need right after boot.
+      $baItems = is_array($baModel['items'] ?? null) ? $baModel['items'] : [];
+      $armorPreload = 0;
+      foreach ($baItems as $pair) {
+          if ($armorPreload >= 6 || !is_array($pair) || count($pair) < 2) {
+              continue;
+          }
+          $slot = (int) $pair[0];
+          $displayId = (int) $pair[1];
+          if ($slot <= 0 || $displayId <= 0) {
+              continue;
+          }
+          // Weapons use meta/item — skip here.
+          if (in_array($slot, [13, 14, 15, 17, 21, 22, 23, 25, 26], true)) {
+              continue;
+          }
+          echo '<link rel="preload" href="' . ba_e($baContentPath . 'meta/armor/' . $slot . '/' . $displayId . '.json') . '" as="fetch" crossorigin>' . "\n";
+          $armorPreload += 1;
+      }
   }
   ?>
 </head>
