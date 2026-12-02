@@ -1044,8 +1044,7 @@ if ($overview === [] && !empty($c['stats'])) {
     }
   })();
 </script>
-<script src="<?= ba_e(ba_asset('vendor/jquery-3.6.0.min.js')) ?>" defer></script>
-<script src="<?= ba_e(ba_asset('vendor/zam-viewer.min.js')) ?>" defer></script>
+<?php /* jquery + zam-viewer loaded once from layout.php (also powers page-loader 3D) */ ?>
 <script type="module" src="<?= ba_e(ba_asset('armory-3d.js')) ?>"></script>
 <?php endif; ?>
 <script type="application/json" id="ba-item-tips"><?= $itemTipsJson ?></script>

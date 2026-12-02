@@ -40,6 +40,8 @@ $clientSkin = match ($activeGame) {
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700;800&family=Cormorant+Garamond:wght@600;700&family=IBM+Plex+Sans:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="<?= ba_e(ba_asset('app.css')) ?>">
+  <script src="<?= ba_e(ba_asset('vendor/jquery-3.6.0.min.js')) ?>" defer></script>
+  <script src="<?= ba_e(ba_asset('vendor/zam-viewer.min.js')) ?>" defer></script>
   <?php
   // Kick off 3D viewer downloads while the character page HTML is still parsing.
   if ($isCharacter && is_array($character ?? null) && (!array_key_exists('preview_3d', $character) || !empty($character['preview_3d']))) {
@@ -93,7 +95,14 @@ $clientSkin = match ($activeGame) {
     <div class="PageLoader-veil" aria-hidden="true"></div>
     <div class="PageLoader-panel" role="status" aria-live="polite" aria-atomic="true">
       <div class="PageLoader-workshop" aria-hidden="true">
-        <svg class="PageLoader-gnome" viewBox="0 0 160 120" width="160" height="120" focusable="false">
+        <?php $loaderMv = rtrim(ba_url('/mv/modelviewer/live'), '/') . '/'; ?>
+        <div
+          id="ba-loader-model"
+          class="PageLoader-model"
+          data-content-path="<?= ba_e($loaderMv) ?>"
+          data-env="live"
+        ></div>
+        <svg id="ba-loader-fallback" class="PageLoader-gnome" viewBox="0 0 160 120" width="160" height="120" focusable="false">
           <defs>
             <linearGradient id="baAnvil" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stop-color="#6b7280"/>
@@ -104,23 +113,19 @@ $clientSkin = match ($activeGame) {
               <stop offset="100%" stop-color="#5c3a1a"/>
             </linearGradient>
           </defs>
-          <!-- bench -->
           <rect class="gn-bench" x="18" y="78" width="124" height="14" rx="2" fill="url(#baBench)"/>
           <rect x="28" y="92" width="10" height="18" rx="1" fill="#4a2f14"/>
           <rect x="122" y="92" width="10" height="18" rx="1" fill="#4a2f14"/>
-          <!-- anvil -->
           <g class="gn-anvil">
             <rect x="88" y="62" width="42" height="10" rx="2" fill="url(#baAnvil)"/>
             <rect x="98" y="50" width="28" height="14" rx="2" fill="#9ca3af"/>
             <rect x="104" y="72" width="16" height="8" fill="#4b5563"/>
           </g>
-          <!-- sparks -->
           <g class="gn-sparks">
             <circle class="gn-spark s1" cx="112" cy="48" r="2" fill="#fde68a"/>
             <circle class="gn-spark s2" cx="120" cy="42" r="1.6" fill="#fbbf24"/>
             <circle class="gn-spark s3" cx="104" cy="40" r="1.4" fill="#fff7ed"/>
           </g>
-          <!-- gnome -->
           <g class="gn-body">
             <ellipse cx="58" cy="74" rx="16" ry="8" fill="#3f2a14"/>
             <rect x="46" y="48" width="24" height="28" rx="8" fill="#166534"/>
@@ -250,6 +255,7 @@ $clientSkin = match ($activeGame) {
   </footer>
   <?php endif; ?>
 
+  <script type="module" src="<?= ba_e(ba_asset('loader-3d.js')) ?>"></script>
   <script src="<?= ba_e(ba_asset('header.js')) ?>" defer></script>
 </body>
 </html>

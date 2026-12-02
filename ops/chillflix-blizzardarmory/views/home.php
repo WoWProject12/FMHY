@@ -277,6 +277,4 @@ $modelJson = json_encode($heroModel, JSON_UNESCAPED_UNICODE);
     }
   })();
 </script>
-<script src="<?= ba_e(ba_asset('vendor/jquery-3.6.0.min.js')) ?>" defer></script>
-<script src="<?= ba_e(ba_asset('vendor/zam-viewer.min.js')) ?>" defer></script>
 <script type="module" src="<?= ba_e(ba_asset('home-hero.js')) ?>"></script>

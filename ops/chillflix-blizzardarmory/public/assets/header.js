@@ -95,6 +95,22 @@
     }, 180);
   }
 
+  function bootLoaderNpc() {
+    if (typeof window.__baBootLoaderNpc === "function") {
+      try {
+        window.__baBootLoaderNpc();
+      } catch (e) {}
+    }
+  }
+
+  function destroyLoaderNpc() {
+    if (typeof window.__baDestroyLoaderNpc === "function") {
+      try {
+        window.__baDestroyLoaderNpc();
+      } catch (e) {}
+    }
+  }
+
   function showPageLoader() {
     if (leaving) return;
     leaving = true;
@@ -104,7 +120,10 @@
       pageLoader.classList.remove("is-boot");
       pageLoader.hidden = false;
       pageLoader.setAttribute("aria-hidden", "false");
+      var fallback = document.getElementById("ba-loader-fallback");
+      if (fallback) fallback.hidden = false;
       startLoaderMotion(1);
+      bootLoaderNpc();
     }
   }
 
@@ -112,6 +131,7 @@
     leaving = false;
     document.body.classList.remove("is-leaving");
     stopLoaderMotion();
+    destroyLoaderNpc();
     if (pageLoader) {
       pageLoader.hidden = true;
       pageLoader.classList.remove("is-boot");
@@ -189,9 +209,10 @@
     true
   );
 
-  // Character boot: loader is already visible — start the workshop progress ticker.
+  // Character boot: loader is already visible — start progress + retail 3D gnome/goblin.
   if (pageLoader && pageLoader.classList.contains("is-boot")) {
     startLoaderMotion(8);
+    bootLoaderNpc();
   }
 
   window.addEventListener("pageshow", function (ev) {
