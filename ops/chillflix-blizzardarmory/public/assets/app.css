@@ -2973,23 +2973,167 @@ body.page-ah .footer {
 
 /* ——— Population ——— */
 body.page-pop {
-  background:
-    radial-gradient(ellipse 90% 55% at 50% -10%, rgba(248, 183, 0, 0.08), transparent 55%),
-    radial-gradient(ellipse 70% 45% at 100% 20%, rgba(70, 110, 180, 0.08), transparent 50%),
-    radial-gradient(ellipse 60% 40% at 0% 30%, rgba(160, 60, 50, 0.07), transparent 45%),
-    linear-gradient(180deg, #14110e 0%, #0b0a09 45%, #080706 100%);
+  background: #070605;
 }
 .wrap--pop {
-  width: min(980px, 100%);
+  position: relative;
+  width: min(1040px, 100%);
   margin: 0 auto;
   padding: 0.55rem 0.75rem 0.75rem;
   overflow: auto;
   -webkit-overflow-scrolling: touch;
 }
 .PopPage {
+  position: relative;
   color: #f0e6c8;
-  --pop-line: rgba(248, 183, 0, 0.28);
-  --pop-panel: rgba(10, 9, 8, 0.72);
+  --pop-a: #6aa0ff;
+  --pop-a-deep: #2a4f96;
+  --pop-h: #ff8a78;
+  --pop-h-deep: #9a3028;
+  isolation: isolate;
+}
+.PopStage {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.PopStage-bg {
+  position: absolute;
+  inset: -4%;
+  background-color: #070605;
+  background-image:
+    linear-gradient(90deg, rgba(8, 14, 28, 0.55) 0%, transparent 42%, transparent 58%, rgba(28, 8, 8, 0.55) 100%),
+    linear-gradient(180deg, rgba(6, 5, 4, 0.35) 0%, transparent 30%, rgba(6, 5, 4, 0.72) 100%),
+    var(--pop-bg);
+  background-size: cover;
+  background-position: center 42%;
+  filter: brightness(0.78) contrast(1.12) saturate(1.05);
+  transform: scale(1.06);
+  animation: popBgDrift 28s ease-in-out infinite alternate;
+  will-change: transform;
+}
+.PopStage-faction {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.PopStage-faction--a {
+  background:
+    radial-gradient(ellipse 48% 70% at 8% 45%, rgba(58, 111, 191, 0.28), transparent 70%),
+    radial-gradient(ellipse 30% 40% at 18% 80%, rgba(90, 150, 255, 0.12), transparent 72%);
+  animation: popFactionPulseA 9s ease-in-out infinite alternate;
+}
+.PopStage-faction--h {
+  background:
+    radial-gradient(ellipse 48% 70% at 92% 45%, rgba(176, 48, 40, 0.28), transparent 70%),
+    radial-gradient(ellipse 30% 40% at 82% 80%, rgba(255, 110, 80, 0.12), transparent 72%);
+  animation: popFactionPulseH 10s ease-in-out infinite alternate;
+}
+.PopStage-shade {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 70% 50% at 50% 0%, rgba(248, 183, 0, 0.08), transparent 60%),
+    radial-gradient(circle at 50% 120%, rgba(0, 0, 0, 0.55), transparent 55%);
+  animation: popShadePulse 11s ease-in-out infinite alternate;
+}
+.PopStage-fog {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  filter: blur(22px);
+  mix-blend-mode: screen;
+  opacity: 0.75;
+}
+.PopStage-fog--a {
+  background:
+    radial-gradient(ellipse 40% 28% at 22% 70%, rgba(140, 180, 255, 0.14), transparent 70%),
+    radial-gradient(ellipse 34% 24% at 78% 40%, rgba(255, 140, 110, 0.12), transparent 70%);
+  animation: popFogA 17s ease-in-out infinite alternate;
+}
+.PopStage-fog--b {
+  background:
+    radial-gradient(ellipse 36% 22% at 48% 78%, rgba(230, 210, 170, 0.1), transparent 70%);
+  opacity: 0.45;
+  animation: popFogB 22s ease-in-out infinite alternate;
+}
+.PopStage-embers {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.PopStage-embers span {
+  position: absolute;
+  bottom: -4%;
+  left: calc(4% + (var(--i) * 5.2%));
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #ffd27a;
+  box-shadow: 0 0 8px 2px rgba(248, 183, 0, 0.42);
+  opacity: 0;
+  animation: popEmber 8s linear infinite;
+  animation-delay: calc(var(--i) * -0.45s);
+}
+.PopStage-embers span:nth-child(3n) {
+  background: #9cbcff;
+  box-shadow: 0 0 8px 2px rgba(106, 160, 255, 0.4);
+}
+.PopStage-embers span:nth-child(3n + 1) {
+  background: #ff8a78;
+  box-shadow: 0 0 8px 2px rgba(255, 120, 100, 0.4);
+}
+.PopStage-veil {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, rgba(5, 4, 3, 0.42) 0%, rgba(5, 4, 3, 0.18) 28%, rgba(5, 4, 3, 0.78) 100%);
+}
+.PopShell {
+  position: relative;
+  z-index: 1;
+}
+@keyframes popBgDrift {
+  from { transform: scale(1.06) translate3d(-0.8%, 0, 0); }
+  to { transform: scale(1.1) translate3d(0.8%, -0.6%, 0); }
+}
+@keyframes popFactionPulseA {
+  from { opacity: 0.7; }
+  to { opacity: 1; }
+}
+@keyframes popFactionPulseH {
+  from { opacity: 0.65; }
+  to { opacity: 1; }
+}
+@keyframes popShadePulse {
+  from { opacity: 0.85; }
+  to { opacity: 1; }
+}
+@keyframes popFogA {
+  from { transform: translate3d(-2%, 1%, 0); }
+  to { transform: translate3d(2%, -1%, 0); }
+}
+@keyframes popFogB {
+  from { transform: translate3d(1.5%, -1%, 0); }
+  to { transform: translate3d(-1.5%, 1.5%, 0); }
+}
+@keyframes popEmber {
+  0% { transform: translate3d(0, 0, 0) scale(0.6); opacity: 0; }
+  12% { opacity: 0.85; }
+  100% { transform: translate3d(12px, -110vh, 0) scale(1); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .PopStage-bg,
+  .PopStage-faction--a,
+  .PopStage-faction--h,
+  .PopStage-shade,
+  .PopStage-fog--a,
+  .PopStage-fog--b,
+  .PopStage-embers span {
+    animation: none !important;
+  }
 }
 .PopPage.is-loading:not(.is-softload) .PopDash,
 .PopPage.is-loading:not(.is-softload) .PopList {
@@ -3059,9 +3203,7 @@ body.page-pop {
   gap: 0.38rem;
   min-width: 0;
 }
-.PopSwitch--region {
-  flex: 0 0 auto;
-}
+.PopSwitch--region { flex: 0 0 auto; }
 .PopSwitch-label {
   font-size: 0.66rem;
   letter-spacing: 0.12em;
@@ -3080,17 +3222,13 @@ body.page-pop {
   border: 1px solid rgba(248, 183, 0, 0.34);
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.05), transparent 55%),
-    rgba(0, 0, 0, 0.48);
+    rgba(0, 0, 0, 0.55);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
 }
 .PopSeg::-webkit-scrollbar { display: none; }
-.PopSeg--wrap {
-  display: flex;
-  width: 100%;
-}
 .PopSeg-btn {
   appearance: none;
   border: 0;
@@ -3109,11 +3247,6 @@ body.page-pop {
   border-radius: 999px;
   transition: color 0.14s ease, background 0.14s ease, transform 0.14s ease, box-shadow 0.14s ease;
 }
-.PopSeg--wrap .PopSeg-btn {
-  flex: 1 1 0;
-  text-align: center;
-  padding-inline: 0.55rem;
-}
 .PopSeg-btn:hover {
   color: var(--wow-text);
   background: rgba(255, 255, 255, 0.05);
@@ -3123,9 +3256,6 @@ body.page-pop {
   background: var(--wow-gold);
   box-shadow: 0 1px 0 rgba(255, 255, 255, 0.28) inset;
   transform: translateY(-1px);
-}
-.PopSeg-btn.is-soft:not(.is-on) {
-  opacity: 0.72;
 }
 .PopSeg-btn:focus-visible {
   outline: 2px solid rgba(248, 183, 0, 0.7);
@@ -3142,25 +3272,26 @@ body.page-pop {
   white-space: nowrap;
   border: 0;
 }
-.PopDash {
-  margin-bottom: 0.95rem;
-}
+.PopDash { margin-bottom: 0.95rem; }
 .PopHero {
   display: grid;
-  gap: 0.85rem;
+  gap: 0.95rem;
   margin-bottom: 0.7rem;
-  padding: 1rem 1.05rem 1.05rem;
-  border: 1px solid rgba(248, 183, 0, 0.28);
-  border-left: 3px solid var(--wow-gold);
-  border-radius: 0.75rem;
+  padding: 1.05rem 1.1rem 1.1rem;
+  border: 1px solid rgba(248, 183, 0, 0.24);
+  border-radius: 0.9rem;
   background:
-    linear-gradient(135deg, rgba(248, 183, 0, 0.07), transparent 42%),
-    linear-gradient(180deg, rgba(255,255,255,0.03), transparent 55%),
-    rgba(8, 7, 6, 0.72);
+    linear-gradient(135deg, rgba(42, 79, 150, 0.12), transparent 40%),
+    linear-gradient(225deg, rgba(154, 48, 40, 0.12), transparent 40%),
+    linear-gradient(180deg, rgba(255,255,255,0.035), transparent 55%),
+    rgba(8, 7, 6, 0.78);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.28);
 }
 .PopHero-main {
   display: grid;
   gap: 0.22rem;
+  text-align: center;
 }
 .PopHero-label {
   font-size: 0.68rem;
@@ -3171,7 +3302,7 @@ body.page-pop {
 }
 .PopHero-total {
   font-family: var(--font-brand);
-  font-size: clamp(2.15rem, 6vw, 2.85rem);
+  font-size: clamp(2.25rem, 6vw, 3rem);
   line-height: 1;
   color: #fff4d0;
   font-weight: 700;
@@ -3179,8 +3310,7 @@ body.page-pop {
   font-variant-numeric: tabular-nums;
 }
 .PopHero-total.is-pop,
-.PopHero-a strong.is-pop,
-.PopHero-h strong.is-pop {
+.PopFactionCard-count.is-pop {
   animation: popStatIn 0.28s ease;
 }
 @keyframes popStatIn {
@@ -3193,67 +3323,91 @@ body.page-pop {
 }
 .PopHero-factions {
   display: grid;
-  gap: 0.45rem;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.7rem;
 }
-.PopHero-split {
+.PopFactionCard {
   display: flex;
-  justify-content: space-between;
-  gap: 1rem;
+  align-items: center;
+  gap: 0.7rem;
+  min-width: 0;
+  padding: 0.75rem 0.85rem;
+  border-radius: 0.75rem;
+  border: 1px solid transparent;
 }
-.PopHero-a,
-.PopHero-h {
+.PopFactionCard--a {
+  border-color: rgba(106, 160, 255, 0.35);
+  background:
+    linear-gradient(135deg, rgba(58, 111, 191, 0.28), rgba(20, 28, 48, 0.55));
+  box-shadow: inset 0 0 0 1px rgba(120, 170, 255, 0.08);
+}
+.PopFactionCard--h {
+  justify-content: flex-end;
+  text-align: right;
+  border-color: rgba(255, 120, 100, 0.35);
+  background:
+    linear-gradient(225deg, rgba(176, 48, 40, 0.28), rgba(42, 16, 14, 0.55));
+  box-shadow: inset 0 0 0 1px rgba(255, 140, 120, 0.08);
+}
+.PopFactionCard-crest {
+  width: 3.1rem;
+  height: auto;
+  flex: 0 0 auto;
+  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.45));
+  object-fit: contain;
+}
+.PopFactionCard-copy {
   display: grid;
-  gap: 0.12rem;
+  gap: 0.1rem;
   min-width: 0;
 }
-.PopHero-h { text-align: right; }
-.PopHero-a i,
-.PopHero-h i {
-  font-style: normal;
+.PopFactionCard-name {
   font-size: 0.66rem;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
-  font-weight: 750;
-  opacity: 0.8;
+  font-weight: 800;
 }
-.PopHero-a i { color: #9cbcff; }
-.PopHero-h i { color: #ffb0a2; }
-.PopHero-a strong,
-.PopHero-h strong {
-  font-size: 1.25rem;
+.PopFactionCard--a .PopFactionCard-name { color: #9cbcff; }
+.PopFactionCard--h .PopFactionCard-name { color: #ffb0a2; }
+.PopFactionCard-count {
+  font-size: clamp(1.25rem, 3vw, 1.55rem);
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
   line-height: 1.1;
 }
-.PopHero-a strong { color: #9cbcff; }
-.PopHero-h strong { color: #ffb0a2; }
-.PopHero-a em,
-.PopHero-h em {
+.PopFactionCard--a .PopFactionCard-count { color: #c5d8ff; }
+.PopFactionCard--h .PopFactionCard-count { color: #ffc4b8; }
+.PopFactionCard-pct {
   font-style: normal;
-  font-size: 0.75rem;
-  opacity: 0.72;
-  color: inherit;
+  font-size: 0.78rem;
+  opacity: 0.78;
 }
+.PopFactionCard--a .PopFactionCard-pct { color: #9cbcff; }
+.PopFactionCard--h .PopFactionCard-pct { color: #ffb0a2; }
 .PopBar {
   display: flex;
-  height: 0.7rem;
+  height: 0.85rem;
   border-radius: 999px;
   overflow: hidden;
   border: 1px solid rgba(120, 100, 60, 0.35);
-  background: rgba(0,0,0,0.35);
+  background: rgba(0,0,0,0.4);
 }
 .PopBar-alliance {
-  background: linear-gradient(90deg, #3a6fbf, #6aa0ff);
+  background: linear-gradient(90deg, var(--pop-a-deep), var(--pop-a));
+  box-shadow: inset 0 0 12px rgba(150, 190, 255, 0.35);
   transition: width 0.35s ease;
 }
 .PopBar-horde {
-  background: linear-gradient(90deg, #c05040, #ff8a78);
+  background: linear-gradient(90deg, var(--pop-h-deep), var(--pop-h));
+  box-shadow: inset 0 0 12px rgba(255, 150, 130, 0.3);
   transition: width 0.35s ease;
 }
 .PopStatus {
   margin: 0 0 0.45rem;
-  color: rgba(220, 210, 185, 0.68);
+  color: rgba(220, 210, 185, 0.72);
   font-size: 0.78rem;
   letter-spacing: 0.02em;
+  min-height: 1.1em;
 }
 .PopPage.is-loading .PopStatus::after {
   content: "";
@@ -3273,21 +3427,58 @@ body.page-pop {
   padding: 0.55rem 0.75rem;
   border: 1px solid rgba(190, 140, 60, 0.3);
   border-left: 3px solid rgba(248, 183, 0, 0.75);
-  background: rgba(80, 50, 10, 0.2);
+  background: rgba(80, 50, 10, 0.28);
   color: #f0d9a0;
   border-radius: 0.4rem;
   font-size: 0.8rem;
   line-height: 1.4;
 }
+.PopEmpty {
+  display: grid;
+  justify-items: center;
+  gap: 0.45rem;
+  margin: 0.4rem 0 1rem;
+  padding: 1.4rem 1rem;
+  text-align: center;
+  border: 1px dashed rgba(248, 183, 0, 0.28);
+  border-radius: 0.85rem;
+  background: rgba(8, 7, 6, 0.55);
+}
+.PopEmpty-crests {
+  display: flex;
+  align-items: center;
+  gap: 1.1rem;
+  margin-bottom: 0.25rem;
+  opacity: 0.85;
+}
+.PopEmpty-crests img {
+  width: 2.6rem;
+  height: auto;
+  filter: drop-shadow(0 6px 12px rgba(0,0,0,0.4));
+}
+.PopEmpty-title {
+  margin: 0;
+  color: #ffe9a0;
+  font-weight: 800;
+  font-size: 0.98rem;
+}
+.PopEmpty-copy {
+  margin: 0;
+  color: rgba(220, 210, 185, 0.7);
+  font-size: 0.82rem;
+  max-width: 26rem;
+  line-height: 1.45;
+}
 .PopList { display: grid; gap: 0.8rem; padding-bottom: 1rem; }
 .PopGroup {
-  border: 1px solid rgba(180, 150, 80, 0.28);
+  border: 1px solid rgba(180, 150, 80, 0.26);
   background:
-    linear-gradient(180deg, rgba(255,255,255,0.025), transparent 28%),
-    rgba(12, 11, 9, 0.78);
-  border-radius: 0.7rem;
+    linear-gradient(180deg, rgba(255,255,255,0.03), transparent 28%),
+    rgba(10, 9, 8, 0.82);
+  border-radius: 0.8rem;
   overflow: hidden;
-  box-shadow: 0 10px 28px rgba(0,0,0,0.18);
+  box-shadow: 0 12px 30px rgba(0,0,0,0.22);
+  backdrop-filter: blur(6px);
   animation: popRise 0.34s ease both;
   animation-delay: calc(var(--pop-i, 0) * 40ms);
 }
@@ -3298,38 +3489,79 @@ body.page-pop {
 .PopGroup-head {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0.35rem 0.75rem;
+  gap: 0.4rem 0.85rem;
   align-items: center;
-  padding: 0.75rem 0.85rem 0.55rem;
+  padding: 0.8rem 0.9rem 0.6rem;
   border-bottom: 1px solid rgba(120, 100, 60, 0.28);
-  border-left: 3px solid rgba(248, 183, 0, 0.55);
+  background:
+    linear-gradient(90deg, rgba(58, 111, 191, 0.08), transparent 35%, rgba(176, 48, 40, 0.08));
 }
-.PopGroup-title { display: grid; gap: 0.15rem; min-width: 0; }
+.PopGroup-title { display: grid; gap: 0.18rem; min-width: 0; }
 .PopGroup-title strong { color: #ffe9a0; font-size: 0.98rem; }
 .PopGroup-meta { color: rgba(210, 200, 175, 0.62); font-size: 0.72rem; }
+.PopGroup-meta .is-a { color: #9cbcff; font-weight: 700; }
+.PopGroup-meta .is-h { color: #ffb0a2; font-weight: 700; }
+.PopGroup-side {
+  display: grid;
+  justify-items: end;
+  gap: 0.28rem;
+}
 .PopGroup-count {
   font-weight: 800;
   color: #fff4d0;
   font-size: 1.08rem;
   font-variant-numeric: tabular-nums;
 }
+.PopGroup-factions {
+  display: inline-flex;
+  gap: 0.35rem;
+}
+.PopGroup-pill,
+.PopRealm-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  padding: 0.18rem 0.42rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 750;
+}
+.PopGroup-pill img,
+.PopRealm-mini {
+  width: 0.85rem;
+  height: auto;
+  display: block;
+}
+.PopGroup-pill.is-a,
+.PopRealm-pill.is-a {
+  color: #c5d8ff;
+  background: rgba(58, 111, 191, 0.22);
+  border: 1px solid rgba(106, 160, 255, 0.28);
+}
+.PopGroup-pill.is-h,
+.PopRealm-pill.is-h {
+  color: #ffc4b8;
+  background: rgba(176, 48, 40, 0.22);
+  border: 1px solid rgba(255, 138, 120, 0.28);
+}
 .PopGroup-head .PopFaction { grid-column: 1 / -1; }
 .PopFaction {
   display: flex;
-  height: 0.4rem;
+  height: 0.45rem;
   border-radius: 999px;
   overflow: hidden;
-  background: rgba(0,0,0,0.35);
+  background: rgba(0,0,0,0.4);
 }
-.PopFaction-a { background: linear-gradient(90deg, #4a7fd0, #7eb0ff); }
-.PopFaction-h { background: linear-gradient(90deg, #c05040, #ff8a78); }
+.PopFaction-a { background: linear-gradient(90deg, var(--pop-a-deep), var(--pop-a)); }
+.PopFaction-h { background: linear-gradient(90deg, var(--pop-h-deep), var(--pop-h)); }
 .PopRealms { display: grid; }
 .PopRealm {
   display: grid;
-  grid-template-columns: 1.6rem minmax(0, 1.2fr) 4.2rem minmax(5rem, 1fr) 5.6rem;
+  grid-template-columns: 1.6rem minmax(0, 1.15fr) 4.2rem minmax(5rem, 1fr) minmax(8.4rem, auto);
   gap: 0.45rem 0.55rem;
   align-items: center;
-  padding: 0.5rem 0.85rem;
+  padding: 0.55rem 0.9rem;
   border-top: 1px solid rgba(255,255,255,0.04);
   font-size: 0.84rem;
   animation: popRise 0.3s ease both;
@@ -3342,19 +3574,25 @@ body.page-pop {
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
-.PopRealm-name { color: #f2ead4; font-weight: 650; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.PopRealm-total { text-align: right; color: #ffe9a0; font-weight: 750; font-variant-numeric: tabular-nums; }
+.PopRealm-name {
+  color: #f2ead4;
+  font-weight: 650;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.PopRealm-total {
+  text-align: right;
+  color: #ffe9a0;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
 .PopRealm-split {
   display: inline-flex;
   justify-content: flex-end;
-  gap: 0.25rem;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-  font-size: 0.75rem;
+  gap: 0.3rem;
 }
-.PopRealm-split i { font-style: normal; color: rgba(210, 200, 175, 0.35); }
-.PopRealm-split .is-a { color: #9cbcff; }
-.PopRealm-split .is-h { color: #ffb0a2; }
 @media (max-width: 720px) {
   .PopSeg-btn {
     font-size: 0.68rem;
@@ -3363,9 +3601,16 @@ body.page-pop {
   .PopHero {
     padding: 0.9rem 0.85rem 0.95rem;
   }
-  .PopHero-a strong,
-  .PopHero-h strong {
-    font-size: 1.1rem;
+  .PopHero-factions {
+    grid-template-columns: 1fr;
+  }
+  .PopFactionCard--h {
+    justify-content: flex-start;
+    text-align: left;
+    flex-direction: row-reverse;
+  }
+  .PopFactionCard-crest {
+    width: 2.7rem;
   }
   .PopRealm {
     grid-template-columns: 1.35rem minmax(0, 1fr) 3.5rem;

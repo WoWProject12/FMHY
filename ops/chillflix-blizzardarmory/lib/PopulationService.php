@@ -461,20 +461,35 @@ final class PopulationService
                         continue;
                     }
                     $row = $this->normalizeIronforgeServer($srv, $regionHint);
+                    // Drop empty stubs Ironforge still lists inside clusters.
+                    if ($row['total'] <= 0) {
+                        continue;
+                    }
                     $gRealms[] = $row;
                     $flat[] = $row;
+                }
+                // Skip empty clusters entirely so the UI doesn’t look like “all zeros”.
+                if ($gRealms === []) {
+                    continue;
                 }
                 usort($gRealms, static fn (array $a, array $b): int => ($b['total'] <=> $a['total']) ?: strcmp((string) $a['name'], (string) $b['name']));
 
                 $gAlliance = (int) ($entry['alliance'] ?? 0);
                 $gHorde = (int) ($entry['horde'] ?? 0);
                 $gTotal = (int) ($entry['total'] ?? ($gAlliance + $gHorde));
-                if ($gTotal === 0 && $gRealms !== []) {
-                    foreach ($gRealms as $r) {
-                        $gAlliance += $r['alliance'];
-                        $gHorde += $r['horde'];
-                        $gTotal += $r['total'];
-                    }
+                // Prefer live sum of active realms over stale cluster rollups that include zeros.
+                $sumA = 0;
+                $sumH = 0;
+                $sumT = 0;
+                foreach ($gRealms as $r) {
+                    $sumA += $r['alliance'];
+                    $sumH += $r['horde'];
+                    $sumT += $r['total'];
+                }
+                if ($sumT > 0) {
+                    $gAlliance = $sumA;
+                    $gHorde = $sumH;
+                    $gTotal = $sumT;
                 }
                 $gTotals = ['total' => $gTotal, 'alliance' => $gAlliance, 'horde' => $gHorde];
                 $groups[] = [
@@ -562,6 +577,7 @@ final class PopulationService
         }
 
         usort($flat, static fn (array $a, array $b): int => ($b['total'] <=> $a['total']) ?: strcmp((string) $a['name'], (string) $b['name']));
+        usort($groups, static fn (array $a, array $b): int => ((int) ($b['total'] ?? 0) <=> (int) ($a['total'] ?? 0)) ?: strcmp((string) ($a['name'] ?? ''), (string) ($b['name'] ?? '')));
 
         $notice = null;
         if ($groups === [] && $flat === []) {

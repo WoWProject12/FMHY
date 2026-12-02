@@ -1,17 +1,21 @@
 /**
- * Realm population browser — fast toggles, clean player-facing stats.
+ * Realm population browser — Alliance / Horde first, clean empty states.
  */
 (function () {
   var root = document.getElementById("ba-pop");
   if (!root) return;
   var api = root.getAttribute("data-api") || "";
+  var crestA = root.getAttribute("data-crest-a") || "";
+  var crestH = root.getAttribute("data-crest-h") || "";
   var gameEl = document.getElementById("ba-pop-game");
   var regionEl = document.getElementById("ba-pop-region");
   var statusEl = document.getElementById("ba-pop-status");
   var noteEl = document.getElementById("ba-pop-note");
   var listEl = document.getElementById("ba-pop-list");
   var summaryEl = document.getElementById("ba-pop-summary");
-  var barWrap = document.getElementById("ba-pop-bar");
+  var emptyEl = document.getElementById("ba-pop-empty");
+  var emptyTitle = document.getElementById("ba-pop-empty-title");
+  var emptyCopy = document.getElementById("ba-pop-empty-copy");
   var totalEl = document.getElementById("ba-pop-total");
   var allianceEl = document.getElementById("ba-pop-alliance");
   var hordeEl = document.getElementById("ba-pop-horde");
@@ -43,6 +47,58 @@
     if (gameNameEl) gameNameEl.textContent = selectedGameLabel();
   }
 
+  function escapeHtml(s) {
+    return String(s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function activeServers(g) {
+    if (!g) return [];
+    var raw =
+      Array.isArray(g.servers) && g.servers.length
+        ? g.servers
+        : Array.isArray(g.realms)
+          ? g.realms
+          : [];
+    return raw.filter(function (r) {
+      return Number(r && r.total ? r.total : 0) > 0;
+    });
+  }
+
+  function groupTotals(g) {
+    var servers = activeServers(g);
+    var totals = g && g.totals ? g.totals : null;
+    var alliance =
+      totals && totals.alliance != null
+        ? Number(totals.alliance)
+        : Number(g.alliance || 0);
+    var horde =
+      totals && totals.horde != null ? Number(totals.horde) : Number(g.horde || 0);
+    var total =
+      totals && totals.total != null
+        ? Number(totals.total)
+        : Number(g.total || alliance + horde);
+    if (!servers.length) {
+      return { alliance: 0, horde: 0, total: 0 };
+    }
+    // Prefer sum of active realms so empty stubs never inflate / flatten the UI.
+    var sumA = 0;
+    var sumH = 0;
+    var sumT = 0;
+    servers.forEach(function (r) {
+      sumA += Number(r.alliance || 0);
+      sumH += Number(r.horde || 0);
+      sumT += Number(r.total || 0);
+    });
+    if (sumT > 0) {
+      return { alliance: sumA, horde: sumH, total: sumT };
+    }
+    return { alliance: alliance, horde: horde, total: total };
+  }
+
   function factionBar(a, h, t) {
     var ap = t > 0 ? (100 * a) / t : 50;
     var hp = t > 0 ? (100 * h) / t : 50;
@@ -62,44 +118,6 @@
     );
   }
 
-  function escapeHtml(s) {
-    return String(s)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
-  }
-
-  function groupServers(g) {
-    if (!g) return [];
-    if (Array.isArray(g.servers) && g.servers.length) return g.servers;
-    if (Array.isArray(g.realms) && g.realms.length) return g.realms;
-    return [];
-  }
-
-  function groupTotals(g) {
-    var servers = groupServers(g);
-    var totals = g && g.totals ? g.totals : null;
-    var alliance =
-      totals && totals.alliance != null
-        ? Number(totals.alliance)
-        : Number(g.alliance || 0);
-    var horde =
-      totals && totals.horde != null ? Number(totals.horde) : Number(g.horde || 0);
-    var total =
-      totals && totals.total != null
-        ? Number(totals.total)
-        : Number(g.total || alliance + horde);
-    if (!total && servers.length) {
-      servers.forEach(function (r) {
-        alliance += Number(r.alliance || 0);
-        horde += Number(r.horde || 0);
-        total += Number(r.total || 0);
-      });
-    }
-    return { alliance: alliance, horde: horde, total: total };
-  }
-
   function relativeTime(iso) {
     if (!iso) return null;
     var ts = Date.parse(iso);
@@ -115,17 +133,38 @@
     if (!data) return null;
     var n = (data.notice || "").toString();
     if (!n) return null;
-    if (/could not|returning errors|not configured|try again|no realms|http 500|unavailable|temporarily/i.test(n)) {
+    if (
+      /could not|returning errors|not configured|try again|no realms|http 500|unavailable|temporarily/i.test(
+        n
+      )
+    ) {
       if (/forever/i.test(n)) return "Forever population is temporarily unavailable.";
-      if (/classic era|era’s|era'/i.test(n)) return "Classic Era population is temporarily unavailable.";
-      if (/could not reach|try again/i.test(n)) return "Population is temporarily unavailable. Try again shortly.";
+      if (/classic era|era’s|era'/i.test(n))
+        return "Classic Era population is temporarily unavailable.";
+      if (/could not reach|try again/i.test(n))
+        return "Population is temporarily unavailable. Try again shortly.";
       if (/not configured/i.test(n)) return "Population is temporarily unavailable.";
       return "No population data for this filter right now.";
     }
-    return null;
+    return n;
+  }
+
+  function showEmpty(title, copy) {
+    if (summaryEl) summaryEl.hidden = true;
+    if (listEl) listEl.innerHTML = "";
+    if (emptyEl) emptyEl.hidden = false;
+    if (emptyTitle) emptyTitle.textContent = title || "No population data";
+    if (emptyCopy) emptyCopy.textContent = copy || "Try another client or region.";
+  }
+
+  function hideEmpty() {
+    if (emptyEl) emptyEl.hidden = true;
   }
 
   function renderRealmRow(r, rank) {
+    var a = Number(r.alliance || 0);
+    var h = Number(r.horde || 0);
+    var t = Number(r.total || 0);
     var row = document.createElement("div");
     row.className = "PopRealm";
     row.style.setProperty("--pop-i", String(rank));
@@ -137,17 +176,28 @@
       escapeHtml(r.name || "") +
       "</span>" +
       '<span class="PopRealm-total">' +
-      fmt(r.total) +
+      fmt(t) +
       "</span>" +
-      factionBar(r.alliance || 0, r.horde || 0, r.total || 0) +
+      factionBar(a, h, t) +
       '<span class="PopRealm-split">' +
-      '<span class="is-a">' +
-      fmt(r.alliance) +
-      "</span>" +
-      "<i>/</i>" +
-      '<span class="is-h">' +
-      fmt(r.horde) +
-      "</span></span>";
+      '<span class="PopRealm-pill is-a" title="Alliance">' +
+      (crestA
+        ? '<img class="PopRealm-mini" src="' +
+          escapeHtml(crestA) +
+          '" alt="" width="14" height="18" loading="lazy">'
+        : "") +
+      "<b>" +
+      fmt(a) +
+      "</b></span>" +
+      '<span class="PopRealm-pill is-h" title="Horde">' +
+      (crestH
+        ? '<img class="PopRealm-mini" src="' +
+          escapeHtml(crestH) +
+          '" alt="" width="14" height="18" loading="lazy">'
+        : "") +
+      "<b>" +
+      fmt(h) +
+      "</b></span></span>";
     return row;
   }
 
@@ -156,7 +206,9 @@
     section.className = "PopGroup";
     section.style.setProperty("--pop-i", String(index));
     var t = groupTotals(g);
-    var servers = groupServers(g);
+    var servers = activeServers(g);
+    var ap = t.total > 0 ? Math.round((100 * t.alliance) / t.total) : 0;
+    var hp = t.total > 0 ? Math.round((100 * t.horde) / t.total) : 0;
     var head = document.createElement("header");
     head.className = "PopGroup-head";
     head.innerHTML =
@@ -166,10 +218,32 @@
       "</strong>" +
       '<span class="PopGroup-meta">' +
       escapeHtml(servers.length + (servers.length === 1 ? " realm" : " realms")) +
-      "</span></div>" +
+      " · " +
+      '<span class="is-a">A ' +
+      ap +
+      "%</span> / " +
+      '<span class="is-h">H ' +
+      hp +
+      "%</span></span></div>" +
+      '<div class="PopGroup-side">' +
       '<div class="PopGroup-count">' +
       fmt(t.total) +
       "</div>" +
+      '<div class="PopGroup-factions">' +
+      '<span class="PopGroup-pill is-a">' +
+      (crestA
+        ? '<img src="' + escapeHtml(crestA) + '" alt="" width="16" height="20" loading="lazy">'
+        : "") +
+      "<b>" +
+      fmt(t.alliance) +
+      "</b></span>" +
+      '<span class="PopGroup-pill is-h">' +
+      (crestH
+        ? '<img src="' + escapeHtml(crestH) + '" alt="" width="16" height="20" loading="lazy">'
+        : "") +
+      "<b>" +
+      fmt(t.horde) +
+      "</b></span></div></div>" +
       factionBar(t.alliance, t.horde, t.total);
     section.appendChild(head);
 
@@ -184,12 +258,25 @@
 
   function buildDisplayGroups(data) {
     var groups = (data && data.groups) || [];
-    var usable = groups.filter(function (g) {
-      return groupServers(g).length > 0;
-    });
+    var usable = groups
+      .map(function (g) {
+        return {
+          name: g.name,
+          region: g.region,
+          servers: activeServers(g),
+        };
+      })
+      .filter(function (g) {
+        return g.servers.length > 0;
+      })
+      .sort(function (a, b) {
+        return groupTotals(b).total - groupTotals(a).total;
+      });
     if (usable.length) return usable;
 
-    var realms = (data && data.realms) || [];
+    var realms = ((data && data.realms) || []).filter(function (r) {
+      return Number(r && r.total ? r.total : 0) > 0;
+    });
     if (!realms.length) return [];
 
     var byRegion = {};
@@ -199,16 +286,10 @@
         byRegion[key] = {
           name: key,
           region: key,
-          alliance: 0,
-          horde: 0,
-          total: 0,
           servers: [],
         };
       }
       byRegion[key].servers.push(r);
-      byRegion[key].alliance += Number(r.alliance || 0);
-      byRegion[key].horde += Number(r.horde || 0);
-      byRegion[key].total += Number(r.total || 0);
     });
     return Object.keys(byRegion)
       .sort()
@@ -282,9 +363,30 @@
     var total = Number(totals.total || 0);
     var alliance = Number(totals.alliance || 0);
     var horde = Number(totals.horde || 0);
-    var hasData = !!(data && data.supported && total > 0);
+    var displayGroups = buildDisplayGroups(data);
+    var hasData = !!(data && data.supported && total > 0 && displayGroups.length);
 
-    if (summaryEl) summaryEl.hidden = !hasData;
+    if (!hasData) {
+      animateValue(totalEl, "—");
+      animateValue(allianceEl, "—");
+      animateValue(hordeEl, "—");
+      if (pctA) pctA.textContent = "—";
+      if (pctH) pctH.textContent = "—";
+      if (barA) barA.style.width = "50%";
+      if (barH) barH.style.width = "50%";
+      if (weekEl) weekEl.textContent = "";
+      if (statusEl) statusEl.textContent = "";
+      showEmpty(
+        note || "No population data",
+        gameEl && gameEl.value === "forever"
+          ? "Forever’s feed is down upstream — try Era, MoP, Anniversary, or Midnight."
+          : "Try another client or region."
+      );
+      return;
+    }
+
+    hideEmpty();
+    if (summaryEl) summaryEl.hidden = false;
 
     animateValue(totalEl, fmt(total));
     animateValue(allianceEl, fmt(alliance));
@@ -300,22 +402,25 @@
     var hp = total > 0 ? (100 * horde) / total : 50;
     if (pctA) pctA.textContent = ap.toFixed(0) + "%";
     if (pctH) pctH.textContent = hp.toFixed(0) + "%";
-    if (barA && barH && total > 0) {
+    if (barA && barH) {
       barA.style.width = ap + "%";
       barH.style.width = hp + "%";
     }
 
-    var displayGroups = buildDisplayGroups(data);
     listEl.innerHTML = "";
-    if (!displayGroups.length) {
-      if (statusEl) statusEl.textContent = note || "No realms for this filter.";
-      return;
-    }
-
-    var realmCount = (data && data.realms && data.realms.length) || 0;
+    var realmCount = 0;
+    displayGroups.forEach(function (g) {
+      realmCount += activeServers(g).length;
+    });
     if (statusEl) {
       statusEl.textContent =
-        fmt(realmCount) + (realmCount === 1 ? " realm" : " realms");
+        fmt(realmCount) +
+        (realmCount === 1 ? " active realm" : " active realms") +
+        " · " +
+        fmt(alliance) +
+        " Alliance · " +
+        fmt(horde) +
+        " Horde";
     }
 
     displayGroups.forEach(function (g, i) {
@@ -342,6 +447,7 @@
       if (statusEl) statusEl.textContent = "Loading…";
       if (listEl && !opts.keepList) listEl.innerHTML = "";
       if (summaryEl) summaryEl.hidden = true;
+      hideEmpty();
       if (noteEl) {
         noteEl.hidden = true;
         noteEl.textContent = "";
@@ -359,6 +465,9 @@
 
     fetch(url, { signal: abort.signal, headers: { Accept: "application/json" } })
       .then(function (r) {
+        if (!r.ok) {
+          throw new Error("HTTP " + r.status);
+        }
         return r.json();
       })
       .then(function (data) {
@@ -375,11 +484,15 @@
           if (statusEl) statusEl.textContent = "Showing last loaded data.";
           return;
         }
-        if (statusEl) statusEl.textContent = "Couldn’t load population.";
+        if (statusEl) statusEl.textContent = "";
         if (noteEl) {
           noteEl.hidden = false;
           noteEl.textContent = "Population is temporarily unavailable.";
         }
+        showEmpty(
+          "Couldn’t load population",
+          "The feed didn’t respond — try again in a moment."
+        );
       });
   }
 
@@ -405,7 +518,11 @@
       if (!g || !gameEl) return;
       if (a.getAttribute("href") && a.getAttribute("href").indexOf("/pop") !== -1) {
         ev.preventDefault();
-        if (![].some.call(gameEl.options, function (o) { return o.value === g; })) {
+        if (
+          ![].some.call(gameEl.options, function (o) {
+            return o.value === g;
+          })
+        ) {
           return;
         }
         if (gameEl.value === g) return;
