@@ -1,73 +1,76 @@
 /**
- * Platform picker for /apps — Discord-style primary download + dropdown.
+ * Toflix-style /apps OS tabs + phone/desk preview.
  */
 (function () {
-  var root = document.querySelector("[data-apps-primary]");
-  if (!root) return;
+  var page = document.getElementById("ba-apps");
+  if (!page) return;
 
-  var raw = root.getAttribute("data-apps-json") || "[]";
-  var items = [];
-  try {
-    items = JSON.parse(raw);
-  } catch (e) {
-    return;
-  }
-  if (!Array.isArray(items) || !items.length) return;
+  var detected = page.getAttribute("data-detected") || "android";
+  var osRoot = document.getElementById("appOs");
+  var device = document.getElementById("appDevice");
 
-  var byKey = {};
-  items.forEach(function (item) {
-    if (item && item.key) byKey[item.key] = item;
-  });
+  function setOs(os) {
+    var next = ["android", "windows", "mac", "linux", "ios"].indexOf(os) >= 0 ? os : "android";
+    if (osRoot) {
+      osRoot.dataset.os = next;
+      osRoot.querySelectorAll("[data-app-os]").forEach(function (btn) {
+        var key = btn.getAttribute("data-app-os");
+        var on = key === next;
+        btn.classList.toggle("is-on", on);
+        btn.classList.toggle("is-you", key === detected);
+        btn.setAttribute("aria-selected", on ? "true" : "false");
+        var you = btn.querySelector(".app-os-you");
+        if (you) you.hidden = key !== detected;
+      });
+    }
 
-  var download = root.querySelector("[data-apps-download]");
-  var icon = root.querySelector("[data-apps-icon]");
-  var label = root.querySelector("[data-apps-label]");
-  var meta = root.querySelector("[data-apps-meta]");
-  var tip = root.querySelector("[data-apps-tip]");
-  var menu = root.querySelector(".AppsMenu");
-  var icons = {};
-  root.querySelectorAll("[data-apps-pick]").forEach(function (btn) {
-    var key = btn.getAttribute("data-apps-pick");
-    var svg = btn.querySelector(".AppsMenu-icon");
-    if (key && svg) icons[key] = svg.innerHTML;
-  });
-
-  function setActive(key) {
-    var item = byKey[key];
-    if (!item || !download) return;
-
-    download.href = item.href || "#";
-    download.className =
-      "AppsPrimary-btn AppsPrimary-btn--" + (item.id || "android") + (item.ready ? "" : " is-disabled");
-    if (item.ready) download.removeAttribute("aria-disabled");
-    else download.setAttribute("aria-disabled", "true");
-
-    if (label) label.textContent = item.label || ("Download for " + (item.name || ""));
-    if (icon && icons[key]) icon.innerHTML = icons[key];
-
-    var bits = [];
-    if (item.meta) bits.push(item.meta);
-    if (item.size) bits.push(item.size);
-    if (item.count > 0) bits.push(Number(item.count).toLocaleString() + " downloads");
-    if (meta) meta.textContent = bits.join(" · ");
-    if (tip) tip.textContent = item.tip || "";
-
-    root.querySelectorAll("[data-apps-pick]").forEach(function (btn) {
-      btn.classList.toggle("is-active", btn.getAttribute("data-apps-pick") === key);
+    document.querySelectorAll("[data-app-pane]").forEach(function (pane) {
+      var on = pane.getAttribute("data-app-pane") === next;
+      pane.classList.toggle("is-on", on);
+      pane.hidden = !on;
     });
 
-    if (menu) menu.open = false;
+    document.querySelectorAll("[data-app-steps]").forEach(function (steps) {
+      steps.hidden = steps.getAttribute("data-app-steps") !== next;
+    });
+
+    if (device) {
+      device.dataset.kind = next === "windows" || next === "mac" || next === "linux" ? "desk" : "phone";
+      var deskFrame = document.getElementById("appPreviewDesk");
+      if (device.dataset.kind === "desk" && deskFrame && !deskFrame.getAttribute("src") && deskFrame.dataset.src) {
+        deskFrame.src = deskFrame.dataset.src;
+      }
+    }
+
+    document.querySelectorAll("[data-detect]").forEach(function (el) {
+      if (el.hasAttribute("data-ios-hint")) return;
+      var key = el.getAttribute("data-detect");
+      el.hidden = !(key === detected && key === next);
+    });
   }
 
-  root.querySelectorAll("[data-apps-pick]").forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      setActive(btn.getAttribute("data-apps-pick"));
+  if (osRoot) {
+    osRoot.querySelectorAll("[data-app-os]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        setOs(btn.getAttribute("data-app-os") || "android");
+      });
+    });
+  }
+
+  setOs(detected);
+
+  document.querySelectorAll(".app-preview").forEach(function (frame) {
+    frame.addEventListener("load", function () {
+      var screen = frame.closest(".app-phone-screen, .app-desk-screen");
+      if (screen) screen.classList.add("is-live");
     });
   });
 
-  document.addEventListener("click", function (e) {
-    if (!menu || !menu.open) return;
-    if (menu.contains(e.target)) return;
-    menu.open = false;
-  });
+  var iosAdd = document.getElementById("appIosAdd");
+  var iosSheet = document.getElementById("appIosSheet");
+  if (iosAdd && iosSheet) {
+    iosAdd.addEventListener("click", function () {
+      iosSheet.hidden = !iosSheet.hidden;
+    });
+  }
 })();

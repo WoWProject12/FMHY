@@ -3789,211 +3789,389 @@ body.page-apps .site-header--apps {
   border-bottom-color: rgba(248, 183, 0, 0.12);
 }
 .wrap--apps {
-  width: min(720px, 100%);
+  width: min(1080px, 100%);
   margin: 0 auto;
-  padding: 1.25rem 0.9rem 2rem;
+  padding: 0.75rem 0.9rem 2rem;
   overflow: auto;
   -webkit-overflow-scrolling: touch;
 }
-.AppsPage {
-  color: #f0e6c8;
-  min-height: min(70vh, 640px);
-  display: grid;
-  place-items: center;
+.page-apps {
+  --app-ink: #f4efe6;
+  --app-mute: rgba(220, 210, 185, 0.68);
+  --app-accent: #f0b400;
 }
-.AppsStage {
-  position: relative;
-  width: min(420px, 100%);
-  text-align: center;
-  padding: 1.6rem 1.2rem 1.4rem;
-  border-radius: 22px;
-  border: 1px solid rgba(248, 183, 0, 0.18);
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.035), transparent 40%),
-    rgba(12, 10, 8, 0.72);
-  overflow: hidden;
+.app-page {
+  padding: 0.35rem 0 1.5rem;
+  min-height: calc(100dvh - 180px);
+  color: var(--app-ink);
 }
-.AppsStage-glow {
-  position: absolute;
-  inset: -20% -10% auto;
-  height: 55%;
-  background: radial-gradient(ellipse at 50% 0%, rgba(248, 183, 0, 0.22), transparent 70%);
-  pointer-events: none;
+.app-head {
+  max-width: 560px;
+  margin: 0 0 1.4rem;
+  animation: haAppRise .65s cubic-bezier(.22, 1, .36, 1) both;
 }
-.AppsStage-mark {
-  position: relative;
-  width: 72px;
-  height: 72px;
-  border-radius: 18px;
-  margin: 0 auto 0.95rem;
-  display: block;
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+.app-kicker {
+  margin: 0 0 0.55rem;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(255, 233, 160, 0.55);
 }
-.AppsTitle {
-  position: relative;
+.app-title {
   margin: 0;
   font-family: var(--font-brand);
-  font-size: clamp(1.7rem, 4vw, 2.1rem);
+  font-size: clamp(1.75rem, 4.2vw, 2.45rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
   color: #ffe9a0;
-  line-height: 1.05;
 }
-.AppsSub {
-  position: relative;
-  margin: 0.45rem auto 0;
-  max-width: 26rem;
-  color: rgba(220, 210, 185, 0.72);
-  font-size: 0.92rem;
-  line-height: 1.4;
+.app-lede {
+  margin: 0.55rem 0 0;
+  font-size: 0.95rem;
+  line-height: 1.5;
+  color: var(--app-mute);
 }
-.AppsPrimary {
-  position: relative;
-  margin: 1.35rem auto 0;
-  width: min(100%, 22rem);
-}
-.AppsPrimary-row {
+.app-stage {
   display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 0.4rem;
-  align-items: stretch;
+  grid-template-columns: 1fr;
+  gap: 2rem;
+  align-items: start;
 }
-.AppsPrimary-btn {
+.app-stage-main { animation: haAppRise .75s cubic-bezier(.22, 1, .36, 1) both; min-width: 0; }
+.app-visual { animation: haAppRise .9s cubic-bezier(.22, 1, .36, 1) .06s both; }
+.app-os {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0;
+  margin: 0 0 1rem;
+  border-bottom: 1px solid rgba(248, 183, 0, 0.14);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.app-os::-webkit-scrollbar { display: none; }
+.app-os-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  height: 2.7rem;
+  padding: 0 0.85rem;
+  border: 0;
+  background: transparent;
+  color: rgba(244, 239, 230, 0.45);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color .22s ease;
+}
+.app-os-btn:hover { color: rgba(255, 233, 160, 0.82); }
+.app-os-btn.is-on { color: #ffe9a0; }
+.app-os-btn.is-on::after {
+  content: "";
+  position: absolute;
+  left: 0.7rem;
+  right: 0.7rem;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--app-accent);
+}
+.app-os-you {
+  display: none;
+  font-style: normal;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--app-accent);
+}
+.app-os-btn.is-you .app-os-you { display: inline; }
+.app-os-pane { display: none; }
+.app-os-pane.is-on { display: block; }
+.app-os-pane[hidden],
+.app-steps[hidden],
+.app-detect[hidden],
+.app-ios-mini[hidden] { display: none !important; }
+.app-card {
+  padding: 0.75rem 0.75rem 0.75rem 0.9rem;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(248, 183, 0, 0.14);
+}
+.app-detect {
+  margin: 0 0 0.65rem;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: var(--app-mute);
+}
+.app-file {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.app-file-mark {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.7rem;
+  background: #0a0806;
+  border: 1px solid rgba(248, 183, 0, 0.16);
+  flex-shrink: 0;
+  overflow: hidden;
+}
+.app-file-mark img {
+  display: block;
+  width: 1.35rem;
+  height: 1.35rem;
+  object-fit: contain;
+}
+.app-file-copy { min-width: 0; flex: 1; }
+.app-file-copy strong {
+  display: block;
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #ffe9a0;
+}
+.app-file-meta {
+  display: block;
+  margin-top: 0.12rem;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: var(--app-mute);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.app-empty {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--app-mute);
+}
+button.app-dl {
+  font: inherit;
+  cursor: pointer;
   appearance: none;
+  border: 0;
+}
+.app-dl {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.55rem;
-  min-height: 3.1rem;
-  padding: 0.7rem 1rem;
-  border-radius: 12px;
-  border: 1px solid transparent;
-  text-decoration: none;
-  font: inherit;
-  font-size: 0.95rem;
-  font-weight: 800;
-  letter-spacing: 0.01em;
-  color: #1a1408;
-  background: linear-gradient(180deg, #ffd56a 0%, #f0b400 55%, #c68600 100%);
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.28);
-}
-.AppsPrimary-btn:hover { filter: brightness(1.04); }
-.AppsPrimary-btn.is-disabled {
-  opacity: 0.5;
-  pointer-events: none;
-}
-.AppsPrimary-icon {
-  width: 1.35rem;
-  height: 1.35rem;
-  display: grid;
-  place-items: center;
+  gap: 0.3rem;
   flex-shrink: 0;
-}
-.AppsPrimary-icon svg {
-  width: 1.25rem;
-  height: 1.25rem;
-  display: block;
-}
-.AppsPrimary-label { line-height: 1.1; text-align: left; }
-.AppsMenu {
-  position: relative;
-}
-.AppsMenu-toggle {
-  list-style: none;
-  appearance: none;
-  width: 3.1rem;
-  height: 100%;
-  min-height: 3.1rem;
-  display: grid;
-  place-items: center;
-  border-radius: 12px;
-  border: 1px solid rgba(248, 183, 0, 0.3);
-  background: rgba(0, 0, 0, 0.4);
-  color: #ffe9a0;
-  cursor: pointer;
-}
-.AppsMenu-toggle::-webkit-details-marker { display: none; }
-.AppsMenu-toggle svg {
-  width: 1.35rem;
-  height: 1.35rem;
-}
-.AppsMenu[open] .AppsMenu-toggle {
-  border-color: rgba(248, 183, 0, 0.55);
-  background: rgba(248, 183, 0, 0.12);
-}
-.AppsMenu-panel {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 0.4rem);
-  z-index: 20;
-  width: min(18.5rem, calc(100vw - 2.5rem));
-  padding: 0.35rem;
-  border-radius: 14px;
-  border: 1px solid rgba(248, 183, 0, 0.22);
-  background: rgba(14, 11, 8, 0.97);
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
-  display: grid;
-  gap: 0.15rem;
-}
-.AppsMenu-item {
-  appearance: none;
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 0.65rem;
-  align-items: center;
-  width: 100%;
-  padding: 0.55rem 0.6rem;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.AppsMenu-item:hover,
-.AppsMenu-item.is-active {
-  background: rgba(248, 183, 0, 0.1);
-}
-.AppsMenu-icon {
-  width: 2rem;
-  height: 2rem;
-  border-radius: 0.55rem;
-  display: grid;
-  place-items: center;
-  color: #fff;
-}
-.AppsMenu-icon svg {
-  width: 1.1rem;
-  height: 1.1rem;
-  display: block;
-}
-.AppsMenu-item--android .AppsMenu-icon { background: #3ddc84; color: #073b21; }
-.AppsMenu-item--windows .AppsMenu-icon { background: #0078d4; }
-.AppsMenu-item--mac .AppsMenu-icon,
-.AppsMenu-item--ios .AppsMenu-icon { background: #f5f5f7; color: #111; }
-.AppsMenu-item--linux .AppsMenu-icon { background: #e95420; }
-.AppsMenu-name {
-  display: block;
-  color: #ffe9a0;
-  font-weight: 700;
-  font-size: 0.9rem;
-  line-height: 1.15;
-}
-.AppsMenu-meta {
-  display: block;
-  margin-top: 0.1rem;
-  color: rgba(220, 210, 185, 0.58);
-  font-size: 0.72rem;
-}
-.AppsPrimary-meta,
-.AppsPrimary-tip,
-.AppsTotal {
-  margin: 0.7rem 0 0;
-  color: rgba(220, 210, 185, 0.58);
+  min-height: 2rem;
+  padding: 0 0.8rem;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ffd56a 0%, #f0b400 55%, #c68600 100%);
+  color: #1a1408;
   font-size: 0.78rem;
-  line-height: 1.35;
+  font-weight: 800;
+  text-decoration: none;
+  white-space: nowrap;
 }
-.AppsPrimary-tip { margin-top: 0.25rem; color: rgba(220, 210, 185, 0.5); }
-.AppsTotal { margin-top: 1.1rem; }
+.app-dl:hover { filter: brightness(1.05); }
+.app-ios-mini {
+  list-style: none;
+  margin: 1rem 0 0;
+  padding: 0.25rem 0 0;
+  border-top: 1px solid rgba(248, 183, 0, 0.12);
+}
+.app-ios-mini li {
+  padding: 0.6rem 0 0;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: var(--app-mute);
+}
+.app-ios-mini strong { color: #ffe9a0; font-weight: 700; }
+.app-visual {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.1rem;
+}
+.app-device { position: relative; }
+.app-device .app-desk { display: none; }
+.app-device[data-kind="desk"] .app-phone { display: none; }
+.app-device[data-kind="desk"] .app-desk { display: block; }
+.app-phone {
+  position: relative;
+  width: 200px;
+  height: 422px;
+}
+.app-phone-aura,
+.app-desk-aura {
+  position: absolute;
+  inset: 8% -18%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(240, 180, 0, 0.22) 0%, rgba(240, 180, 0, 0.05) 42%, transparent 70%);
+  filter: blur(8px);
+  animation: haAppAura 5.4s ease-in-out infinite;
+}
+.app-desk-aura { inset: -18% -12%; }
+.app-phone-frame {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  border-radius: 36px;
+  padding: 8px;
+  background: linear-gradient(180deg, #1a1610 0%, #0a0806 100%);
+  border: 1px solid rgba(248, 183, 0, 0.16);
+  box-shadow: 0 28px 50px -24px rgba(0, 0, 0, 0.85);
+}
+.app-phone-hole {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  z-index: 3;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  border-radius: 50%;
+  background: #050403;
+  box-shadow: inset 0 0 0 1.5px #2a2218, 0 0 0 3px #0b0907;
+}
+.app-phone-screen,
+.app-desk-screen {
+  position: relative;
+  overflow: hidden;
+  height: 100%;
+  border-radius: 28px;
+  background: #070504;
+}
+.app-phone-home {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  z-index: 3;
+  width: 72px;
+  height: 4px;
+  margin-left: -36px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+}
+.app-desk {
+  position: relative;
+  width: 300px;
+  height: 216px;
+}
+.app-desk-frame {
+  position: relative;
+  z-index: 1;
+  height: 100%;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #0a0806;
+  border: 1px solid rgba(248, 183, 0, 0.16);
+  box-shadow: 0 28px 50px -24px rgba(0, 0, 0, 0.85);
+}
+.app-desk-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  background: #16120c;
+  border-bottom: 1px solid rgba(248, 183, 0, 0.08);
+}
+.app-desk-bar i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #3a3428;
+}
+.app-desk-bar i:first-child { background: #f0b400; }
+.app-desk-screen { height: calc(100% - 28px); border-radius: 0; }
+.app-preview-boot {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  background: #070504;
+  pointer-events: none;
+  transition: opacity .35s ease;
+}
+.app-preview-boot img {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+}
+.app-phone-screen.is-live .app-preview-boot,
+.app-desk-screen.is-live .app-preview-boot { opacity: 0; }
+.app-preview {
+  display: block;
+  border: 0;
+  background: #050403;
+}
+.app-preview--phone {
+  width: 390px;
+  height: 844px;
+  transform: scale(calc(184 / 390));
+  transform-origin: top left;
+}
+.app-preview--desk {
+  width: 1280px;
+  height: 800px;
+  transform: scale(calc(300 / 1280));
+  transform-origin: top left;
+}
+.app-preview-hint {
+  margin: 0;
+  font-size: 0.7rem;
+  letter-spacing: 0.04em;
+  color: rgba(220, 210, 185, 0.42);
+  text-align: center;
+}
+.app-steps {
+  list-style: none;
+  margin: 2.4rem 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0;
+  border-top: 1px solid rgba(248, 183, 0, 0.12);
+}
+.app-step {
+  padding: 1.15rem 0.2rem 1rem;
+  border-bottom: 1px solid rgba(248, 183, 0, 0.08);
+}
+.app-step-n {
+  display: block;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: var(--app-accent);
+  margin-bottom: 0.45rem;
+}
+.app-step strong {
+  display: block;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #ffe9a0;
+  margin-bottom: 0.35rem;
+}
+.app-step p {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.55;
+  color: var(--app-mute);
+}
+.app-step em { font-style: normal; color: #ffe9a0; }
+.app-foot {
+  margin: 1.4rem 0 0;
+  max-width: 40rem;
+  font-size: 0.82rem;
+  line-height: 1.6;
+  color: rgba(220, 210, 185, 0.42);
+}
 .AppsInstallBtn {
   appearance: none;
   margin-top: 0.85rem;
@@ -4011,6 +4189,31 @@ body.page-apps .site-header--apps {
   cursor: pointer;
 }
 .AppsInstallBtn:hover { background: rgba(255, 255, 255, 0.05); }
+@keyframes haAppAura {
+  0%, 100% { opacity: .7; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.06); }
+}
+@keyframes haAppRise {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: none; }
+}
+@media (min-width: 860px) {
+  .app-stage {
+    grid-template-columns: minmax(0, 1fr) 300px;
+    gap: 3.5rem;
+    align-items: center;
+  }
+  .app-visual { align-items: center; padding-top: 0.4rem; }
+  .app-steps {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0 1.5rem;
+    margin-top: 2.8rem;
+  }
+  .app-step {
+    padding: 1.25rem 0 0;
+    border-bottom: 0;
+  }
+}
 .ha-apps-entry {
   appearance: none;
   display: inline-flex;
@@ -4068,12 +4271,15 @@ body.page-apps .site-header--apps {
 html.ha-installed .footer-apps,
 html.ha-installed .ha-apps-entry,
 html.ha-installed [data-ha-apps],
-html.ha-installed [data-ha-install] {
+html.ha-installed [data-ha-install],
+html.ha-preview .footer-apps,
+html.ha-preview .ha-apps-entry,
+html.ha-preview [data-ha-apps],
+html.ha-preview [data-ha-install],
+html.ha-preview .footer {
   display: none !important;
 }
 @media (max-width: 720px) {
-  .AppsStage { padding: 1.35rem 1rem 1.2rem; }
-  .AppsPrimary-row { width: 100%; }
   .ha-apps-entry {
     margin-left: 0.2rem;
     padding: 0.32rem 0.58rem;

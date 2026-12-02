@@ -44,6 +44,7 @@ $clientSkin = match ($activeGame) {
   <script>
     (function () {
       try {
+        if (window !== window.top) document.documentElement.classList.add("ha-preview");
         var ua = navigator.userAgent || "";
         var native = /HiddenArmory(?:Android|Desktop)\//i.test(ua);
         var standalone = (window.matchMedia && (
