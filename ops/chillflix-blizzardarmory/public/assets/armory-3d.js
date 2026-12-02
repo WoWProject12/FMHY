@@ -310,6 +310,10 @@ import { generateModels } from "./vendor/wow-model-viewer.js";
     "76_1": 128,
     "84_0": 195,
     "84_1": 196,
+    "25_0": 47,
+    "25_1": 48,
+    "26_0": 47,
+    "26_1": 48,
   };
 
   function resolveViewerCharacter(raw) {

@@ -203,6 +203,12 @@ final class CharacterService
                 }
             }
         }
+        // Talent trees, professions, reputations, and any nested media still on CDN.
+        foreach (['specializations', 'professions', 'reputations', 'stats', 'stats_overview'] as $treeKey) {
+            if (!empty($character[$treeKey]) && is_array($character[$treeKey])) {
+                $character[$treeKey] = ba_rewrite_cached_media_tree($character[$treeKey]);
+            }
+        }
 
         $character['model_transmog'] = ModelOptions::fromCharacter($character, 'transmog');
         $character['model_real'] = ModelOptions::fromCharacter($character, 'real');

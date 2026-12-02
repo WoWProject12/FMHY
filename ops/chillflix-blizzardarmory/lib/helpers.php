@@ -611,6 +611,27 @@ function ba_cached_media_url(?string $url): string
     return ba_url('/img/' . $token);
 }
 
+/**
+ * Recursively rewrite Blizzard/Zamimg media URLs inside character payloads
+ * (talents, professions, collections, equipment, etc.).
+ *
+ * @param mixed $value
+ * @return mixed
+ */
+function ba_rewrite_cached_media_tree(mixed $value): mixed
+{
+    if (is_string($value)) {
+        return ba_cached_media_url($value);
+    }
+    if (!is_array($value)) {
+        return $value;
+    }
+    foreach ($value as $k => $v) {
+        $value[$k] = ba_rewrite_cached_media_tree($v);
+    }
+    return $value;
+}
+
 /** Serve a cached upstream icon/portrait/render through our origin. */
 function ba_proxy_remote_media(string $token): void
 {

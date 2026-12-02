@@ -54,6 +54,8 @@ final class ModelOptions
         'draenei' => 11,
         'worgen' => 22,
         'pandaren' => 24,
+        'alliance pandaren' => 25,
+        'horde pandaren' => 26,
         'nightborne' => 27,
         'highmountain tauren' => 28,
         'void elf' => 29,
@@ -90,6 +92,11 @@ final class ModelOptions
         // Earthen
         '84_0' => 195,
         '84_1' => 196,
+        // Pandaren faction race ids share the base Pandaren ChrModelIds
+        '25_0' => 47,
+        '25_1' => 48,
+        '26_0' => 47,
+        '26_1' => 48,
     ];
 
     /**
