@@ -130,8 +130,9 @@
       pageLoader.classList.remove("is-boot");
       pageLoader.hidden = false;
       pageLoader.setAttribute("aria-hidden", "false");
+      // Never revive the SVG cartoon — only the retail Zam NPC.
       var fallback = document.getElementById("ba-loader-fallback");
-      if (fallback) fallback.hidden = false;
+      if (fallback) fallback.hidden = true;
       startLoaderMotion(1);
       bootLoaderNpc();
     }

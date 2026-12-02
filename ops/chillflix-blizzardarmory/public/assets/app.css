@@ -126,14 +126,8 @@ a { color: var(--wow-gold); text-decoration: none; }
   background: transparent !important;
 }
 .PageLoader-gnome {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  display: block;
-  width: 100%;
-  height: auto;
-  margin: auto;
-  overflow: visible;
+  /* Kept in DOM only as a last-resort empty host — never show the cartoon. */
+  display: none !important;
 }
 .PageLoader-model.is-ready ~ .PageLoader-gnome,
 #ba-loader-fallback[hidden] {

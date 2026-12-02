@@ -222,6 +222,16 @@ async function bootLoaderModel() {
 
   liveViewer = viewer;
 
+  // Re-attach the engineering spanner on MAIN_HAND (21). Slot 13 is filtered out
+  // by wow-model-viewer character.items, which previously left empty hands.
+  try {
+    if (typeof liveViewer.updateItemViewer === "function") {
+      liveViewer.updateItemViewer(21, 7494, 0);
+    } else if (typeof liveViewer.method === "function") {
+      liveViewer.method("setItems", [[{ slot: 21, display: 7494, visual: 0 }]]);
+    }
+  } catch (e) {}
+
   // Transparent clear so the dark panel shows through (same trick as home hero).
   try {
     var gl = canvas.getContext("webgl2") || canvas.getContext("webgl");

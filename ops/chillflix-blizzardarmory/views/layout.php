@@ -97,10 +97,11 @@ $clientSkin = match ($activeGame) {
       <div class="PageLoader-workshop" aria-hidden="true">
         <?php
           $loaderMv = rtrim(ba_url('/mv/modelviewer/live'), '/') . '/';
-          // Bare-headed engineer with Arclight Spanner (display 7494) — no helm, no mace.
+          // Bare-headed engineer. Slot MUST be 21 (MAIN_HAND) — wow-model-viewer
+          // strips 13 (ONE_HAND) from character.items, which left empty hands.
           $loaderNpc = (random_int(0, 1) === 0)
             ? [
-                // Gnome male — working with engineering spanner
+                // Gnome male — Arclight Spanner
                 'race' => 7,
                 'gender' => 0,
                 'skin' => 5,
@@ -109,11 +110,11 @@ $clientSkin = match ($activeGame) {
                 'hairColor' => 1,
                 'facialStyle' => 3,
                 'items' => [
-                  [13, 7494], // Arclight Spanner (1H)
+                  [21, 7494], // Arclight Spanner
                 ],
               ]
             : [
-                // Goblin male — same spanner, work anim (no rocket helm)
+                // Goblin male — same spanner
                 'race' => 9,
                 'gender' => 0,
                 'skin' => 3,
@@ -122,7 +123,7 @@ $clientSkin = match ($activeGame) {
                 'hairColor' => 4,
                 'facialStyle' => 1,
                 'items' => [
-                  [13, 7494], // Arclight Spanner (1H)
+                  [21, 7494], // Arclight Spanner
                 ],
               ];
           $loaderModelJson = json_encode($loaderNpc, JSON_UNESCAPED_UNICODE);
@@ -134,7 +135,8 @@ $clientSkin = match ($activeGame) {
           data-env="live"
           data-character="<?= ba_e($loaderModelJson) ?>"
         ></div>
-        <svg id="ba-loader-fallback" class="PageLoader-gnome" viewBox="0 0 160 120" width="160" height="120" focusable="false">
+        <?php /* SVG cartoon removed — it flashed before the retail model and looked like the "old" loader. */ ?>
+        <svg id="ba-loader-fallback" class="PageLoader-gnome" viewBox="0 0 160 120" width="160" height="120" focusable="false" hidden>
           <defs>
             <linearGradient id="baAnvil" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stop-color="#6b7280"/>
