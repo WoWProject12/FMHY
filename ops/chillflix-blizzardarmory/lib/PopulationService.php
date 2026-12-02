@@ -617,12 +617,36 @@ final class PopulationService
         $cacheFile = $this->cacheDir . '/ifp-' . $key . '.json';
         if (is_file($cacheFile) && (time() - (int) filemtime($cacheFile)) < $this->ttl) {
             $cached = json_decode((string) file_get_contents($cacheFile), true);
-            if (is_array($cached)) {
+            if (is_array($cached) && isset($cached['values']) && is_array($cached['values'])) {
                 return $cached;
             }
         }
 
-        $url = 'https://ironforge.pro/api/servers/' . rawurlencode($key);
+        // Ironforge is inconsistent about trailing slashes:
+        // era needs /era/ (bare /era returns 500); classic/anniversary/sod need no slash.
+        $encoded = rawurlencode($key);
+        $urls = [
+            'https://ironforge.pro/api/servers/' . $encoded,
+            'https://ironforge.pro/api/servers/' . $encoded . '/',
+        ];
+        if (in_array($key, ['era', 'forever'], true)) {
+            $urls = array_reverse($urls);
+        }
+
+        foreach ($urls as $url) {
+            $json = $this->httpGetJson($url);
+            if (is_array($json) && isset($json['values']) && is_array($json['values'])) {
+                @file_put_contents($cacheFile, json_encode($json, JSON_UNESCAPED_SLASHES));
+                return $json;
+            }
+        }
+
+        return null;
+    }
+
+    /** @return array<string,mixed>|null */
+    private function httpGetJson(string $url): ?array
+    {
         $ch = curl_init($url);
         if ($ch === false) {
             return null;
@@ -644,10 +668,7 @@ final class PopulationService
             return null;
         }
         $json = json_decode((string) $body, true);
-        if (!is_array($json)) {
-            return null;
-        }
-        @file_put_contents($cacheFile, json_encode($json, JSON_UNESCAPED_SLASHES));
-        return $json;
+
+        return is_array($json) ? $json : null;
     }
 }

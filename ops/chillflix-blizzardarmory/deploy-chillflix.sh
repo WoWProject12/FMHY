@@ -20,6 +20,7 @@ sshpass -e ssh -o StrictHostKeyChecking=accept-new "root@${HOST}" \
    # Drop legacy negative display-id caches (failed Wowhead fetches stored as 0). \
    find ${DEST}/var/cache/display -type f -name '*.json' -exec grep -l '\"display_id\":0' {} + 2>/dev/null | xargs -r rm -f; \
    find ${DEST}/var/cache/characters -type f -name '*.json' -delete 2>/dev/null || true; \
+   rm -f ${DEST}/var/cache/population/ifp-*.json ${DEST}/var/cache/ifp-*.json; \
    chown -R www-data:www-data ${DEST}; chmod -R ug+rwX ${DEST}/var/cache"
 
 SITE_NAME="$(php -r '$c=include "'"$ROOT"'/config.php"; echo $c["site_name"] ?? "";')"
