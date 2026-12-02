@@ -336,15 +336,39 @@ import { generateModels } from "./vendor/wow-model-viewer.js";
     });
   }
 
+  function armorMetaSupportsRace(meta, raceId) {
+    var mf = meta && meta.ModelFiles ? meta.ModelFiles : null;
+    var keys = mf ? Object.keys(mf) : [];
+    // No ModelFiles = texture/geoset-only piece; OK unless caller overrides.
+    if (!keys.length) return "texture";
+    for (var i = 0; i < keys.length; i++) {
+      var rows = mf[keys[i]] || [];
+      for (var j = 0; j < rows.length; j++) {
+        var r = parseInt(rows[j] && rows[j].Race, 10);
+        if (r === raceId || r === 0) return "yes";
+      }
+    }
+    return "no";
+  }
+
+  async function fetchArmorMeta(slot, displayId) {
+    var res = await fetch(
+      contentPath + "meta/armor/" + slot + "/" + displayId + ".json",
+      { credentials: "same-origin" }
+    );
+    if (!res || !res.ok) return null;
+    return res.json();
+  }
+
   /**
-   * Drop armor pieces whose Zam ModelFiles have race meshes but none for this
-   * character (common on Mechagnome + older transmogs). Those pieces hide leg
-   * geosets without attaching a replacement mesh → missing legs/feet.
+   * Older transmogs often lack Mechagnome (etc.) meshes — they hide geosets and
+   * attach nothing. Swap those slots to real-gear display IDs when available.
    */
   async function filterUnsupportedArmorItems(raw) {
     if (!raw || !Array.isArray(raw.items) || !raw.items.length) return raw;
     var raceId = parseInt(raw.race_id || raw.race, 10) || 0;
     if (raceId <= 0) return raw;
+    var fallbacks = raw.item_fallbacks || {};
     var armorSlots = {
       1: 1,
       3: 1,
@@ -366,33 +390,22 @@ import { generateModels } from "./vendor/wow-model-viewer.js";
         var displayId = parseInt(pair[1], 10) || 0;
         if (!armorSlots[slot] || displayId <= 0) return pair;
         try {
-          var res = await fetch(
-            contentPath + "meta/armor/" + slot + "/" + displayId + ".json",
-            { credentials: "same-origin" }
-          );
-          if (!res || !res.ok) return pair;
-          var meta = await res.json();
-          var mf = meta && meta.ModelFiles ? meta.ModelFiles : null;
-          var keys = mf ? Object.keys(mf) : [];
-          // Texture-only armor (no ModelFiles) is usually fine — except legs/feet
-          // geoset-only boots that still hide Mechagnome Leg Upgrade meshes.
-          if (!keys.length) {
-            if ((slot === 7 || slot === 8) && raceId === 37) return null;
-            return pair;
-          }
-          var supported = false;
-          for (var i = 0; i < keys.length; i++) {
-            var rows = mf[keys[i]] || [];
-            for (var j = 0; j < rows.length; j++) {
-              var r = parseInt(rows[j] && rows[j].Race, 10);
-              if (r === raceId || r === 0) {
-                supported = true;
-                break;
-              }
+          var meta = await fetchArmorMeta(slot, displayId);
+          if (!meta) return pair;
+          var support = armorMetaSupportsRace(meta, raceId);
+          // Geoset-only boots/pants on Mechagnome still blank the lower body.
+          var needsMesh = support === "yes" || (support === "texture" && slot !== 7 && slot !== 8);
+          if (needsMesh && support !== "no") return pair;
+
+          var fb = parseInt(fallbacks[slot] || fallbacks[String(slot)], 10) || 0;
+          if (fb > 0 && fb !== displayId) {
+            var fbMeta = await fetchArmorMeta(slot, fb);
+            if (fbMeta && armorMetaSupportsRace(fbMeta, raceId) === "yes") {
+              return [slot, fb];
             }
-            if (supported) break;
           }
-          return supported ? pair : null;
+          // Last resort: omit so customization limbs can show.
+          return null;
         } catch (e) {
           return pair;
         }

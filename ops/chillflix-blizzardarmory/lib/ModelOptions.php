@@ -118,12 +118,15 @@ final class ModelOptions
         $appearance = $appearance === 'real' ? 'real' : 'transmog';
 
         $items = [];
+        /** @var array<int,int> slot → real display id (fallback when transmog lacks this race) */
+        $itemFallbacks = [];
         foreach ($character['equipment'] ?? [] as $eq) {
             $slot = strtoupper((string) ($eq['slot'] ?? ''));
             $inv = strtoupper((string) ($eq['inventory_type'] ?? ''));
             $displayId = $appearance === 'real'
                 ? (int) ($eq['display_id_real'] ?? $eq['display_id'] ?? 0)
                 : (int) ($eq['display_id_mog'] ?? $eq['display_id'] ?? 0);
+            $realId = (int) ($eq['display_id_real'] ?? $eq['display_id'] ?? 0);
             // Skip jewelry / trinkets — not rendered on body
             if (in_array($slot, ['NECK', 'FINGER_1', 'FINGER_2', 'TRINKET_1', 'TRINKET_2'], true)) {
                 continue;
@@ -137,6 +140,9 @@ final class ModelOptions
                 continue;
             }
             $items[] = [$mvSlot, $displayId];
+            if ($appearance === 'transmog' && $realId > 0 && $realId !== $displayId) {
+                $itemFallbacks[$mvSlot] = $realId;
+            }
         }
 
         $look = self::defaultAppearance($race, $gender);
@@ -146,7 +152,6 @@ final class ModelOptions
         $viewerRace = self::viewerRaceForChrModel($chrModelId, $gender);
 
         $customizations = [];
-        $hasLegUpgrade = false;
         foreach ($character['viewer_customizations'] ?? [] as $row) {
             if (!is_array($row)) {
                 continue;
@@ -156,22 +161,10 @@ final class ModelOptions
             if ($optionId <= 0 || $choiceId <= 0) {
                 continue;
             }
-            if ($optionId === 367) {
-                $hasLegUpgrade = true;
-            }
             $customizations[] = [
                 'optionId' => $optionId,
                 'choiceId' => $choiceId,
             ];
-        }
-
-        // Mechagnome Leg Upgrade uses collection leg meshes. Pants/boots that lack a
-        // race-37 ModelFiles entry still hide those geosets → invisible lower body.
-        if ($race === 37 && $hasLegUpgrade) {
-            $items = array_values(array_filter(
-                $items,
-                static fn(array $pair): bool => !in_array((int) ($pair[0] ?? 0), [7, 8], true)
-            ));
         }
 
         $out = array_merge($look, [
@@ -183,6 +176,9 @@ final class ModelOptions
         ]);
         if ($customizations !== []) {
             $out['customizations'] = $customizations;
+        }
+        if ($itemFallbacks !== []) {
+            $out['item_fallbacks'] = $itemFallbacks;
         }
         return $out;
     }
