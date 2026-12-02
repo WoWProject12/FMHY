@@ -65,8 +65,10 @@ final class ModelOptions
         'maghar orc' => 36,
         "mag'har orc" => 36,
         'mechagnome' => 37,
+        'megagon' => 37, // slang / mishear for Mechagnome
         'dracthyr' => 52,
         'earthen' => 84,
+        'earthen dwarf' => 84,
     ];
 
     /**
@@ -136,13 +138,33 @@ final class ModelOptions
         // race so that formula hits the real Zam ChrModelId for modern races.
         $viewerRace = self::viewerRaceForChrModel($chrModelId, $gender);
 
-        return array_merge($look, [
+        $customizations = [];
+        foreach ($character['viewer_customizations'] ?? [] as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $optionId = (int) ($row['optionId'] ?? $row['option_id'] ?? 0);
+            $choiceId = (int) ($row['choiceId'] ?? $row['choice_id'] ?? 0);
+            if ($optionId <= 0 || $choiceId <= 0) {
+                continue;
+            }
+            $customizations[] = [
+                'optionId' => $optionId,
+                'choiceId' => $choiceId,
+            ];
+        }
+
+        $out = array_merge($look, [
             'race' => $viewerRace,
             'race_id' => $race,
             'gender' => $gender,
             'chr_model_id' => $chrModelId,
             'items' => $items,
         ]);
+        if ($customizations !== []) {
+            $out['customizations'] = $customizations;
+        }
+        return $out;
     }
 
     public static function chrModelId(int $race, int $gender): int

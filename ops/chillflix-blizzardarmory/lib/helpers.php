@@ -583,6 +583,129 @@ function ba_proxy_zamimg(string $relPath): void
     echo $body;
 }
 
+/**
+ * Rewrite Blizzard / Zamimg media to our same-origin cache proxy.
+ * Browser then caches from chillflix (Cache-Control immutable) instead of
+ * re-hitting render.worldofwarcraft.com / wow.zamimg.com every visit.
+ */
+function ba_cached_media_url(?string $url): string
+{
+    $url = trim((string) $url);
+    if ($url === '' || !preg_match('#^https?://#i', $url)) {
+        return $url;
+    }
+    $host = strtolower((string) (parse_url($url, PHP_URL_HOST) ?? ''));
+    $allowed = [
+        'render.worldofwarcraft.com',
+        'wow.zamimg.com',
+        'nether.wowhead.com',
+    ];
+    if (!in_array($host, $allowed, true)) {
+        return $url;
+    }
+    // Already proxied
+    if (str_contains($url, '/blizzardarmory/img/')) {
+        return $url;
+    }
+    $token = rtrim(strtr(base64_encode($url), '+/', '-_'), '=');
+    return ba_url('/img/' . $token);
+}
+
+/** Serve a cached upstream icon/portrait/render through our origin. */
+function ba_proxy_remote_media(string $token): void
+{
+    $token = trim($token);
+    if ($token === '' || strlen($token) > 2048) {
+        http_response_code(400);
+        return;
+    }
+    $pad = strlen($token) % 4;
+    if ($pad > 0) {
+        $token .= str_repeat('=', 4 - $pad);
+    }
+    $url = base64_decode(strtr($token, '-_', '+/'), true);
+    if (!is_string($url) || !preg_match('#^https?://#i', $url)) {
+        http_response_code(400);
+        return;
+    }
+    $host = strtolower((string) (parse_url($url, PHP_URL_HOST) ?? ''));
+    $allowed = [
+        'render.worldofwarcraft.com',
+        'wow.zamimg.com',
+        'nether.wowhead.com',
+    ];
+    if (!in_array($host, $allowed, true)) {
+        http_response_code(403);
+        return;
+    }
+    $path = (string) (parse_url($url, PHP_URL_PATH) ?? '');
+    // Only cache media-like paths (icons, character renders, npc zooms, textures).
+    if (!preg_match('#\.(jpg|jpeg|png|webp|gif)(\?|$)|/icons/|/character/|/npcs/|/profile-#i', $path . $url)) {
+        http_response_code(403);
+        return;
+    }
+
+    $cacheDir = dirname(__DIR__) . '/var/cache/img';
+    if (!is_dir($cacheDir)) {
+        @mkdir($cacheDir, 0775, true);
+    }
+    $key = md5($url);
+    $cacheFile = $cacheDir . '/' . $key . '.bin';
+    $metaFile = $cacheFile . '.meta';
+    $diskTtl = 86400 * 30;
+    if (is_file($cacheFile) && is_file($metaFile) && filemtime($cacheFile) > time() - $diskTtl) {
+        $meta = json_decode((string) file_get_contents($metaFile), true) ?: [];
+        $ctype = (string) ($meta['type'] ?? 'image/jpeg');
+        header('Content-Type: ' . $ctype);
+        header('Cache-Control: public, max-age=604800, immutable');
+        header('X-BA-IMG-Cache: HIT');
+        readfile($cacheFile);
+        return;
+    }
+
+    if (!function_exists('curl_init')) {
+        http_response_code(502);
+        return;
+    }
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_FOLLOWLOCATION => true,
+        CURLOPT_CONNECTTIMEOUT => 4,
+        CURLOPT_TIMEOUT => 20,
+        CURLOPT_HTTPHEADER => [
+            'User-Agent: Mozilla/5.0',
+            'Accept: image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+            'Referer: https://worldofwarcraft.blizzard.com/',
+        ],
+    ]);
+    $body = curl_exec($ch);
+    $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $ctype = (string) curl_getinfo($ch, CURLINFO_CONTENT_TYPE);
+    curl_close($ch);
+    if ($body === false || $code < 200 || $code >= 300 || $body === '') {
+        if (is_file($cacheFile) && is_file($metaFile)) {
+            $meta = json_decode((string) file_get_contents($metaFile), true) ?: [];
+            header('Content-Type: ' . (string) ($meta['type'] ?? 'image/jpeg'));
+            header('Cache-Control: public, max-age=300');
+            header('X-BA-IMG-Cache: STALE');
+            readfile($cacheFile);
+            return;
+        }
+        http_response_code(502);
+        return;
+    }
+    if ($ctype === '' || !str_starts_with(strtolower($ctype), 'image/')) {
+        $ctype = 'image/jpeg';
+    }
+    @file_put_contents($cacheFile, $body);
+    @file_put_contents($metaFile, json_encode(['type' => $ctype, 'src' => $url]));
+    header('Content-Type: ' . $ctype);
+    header('Cache-Control: public, max-age=604800, immutable');
+    header('X-BA-IMG-Cache: MISS');
+    echo $body;
+}
+
 
 /**
  * Load Forever talent-tree layout for a class (Holy/Prot/Ret grids).

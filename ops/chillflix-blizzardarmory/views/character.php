@@ -108,7 +108,7 @@ if (!function_exists('ba_profile_item')) {
         $label = ba_slot_label($slot);
         if ($item === null) {
             $file = $emptyIcons[$slot] ?? '134400';
-            $src = 'https://render.worldofwarcraft.com/' . $renderHost . '/icons/56/' . $file . '.jpg';
+            $src = ba_cached_media_url('https://render.worldofwarcraft.com/' . $renderHost . '/icons/56/' . $file . '.jpg');
             echo '<div class="CharacterProfile-item is-empty" title="' . ba_e($label) . '">';
             echo '<span class="CharacterProfile-itemIcon GameIcon GameIcon--empty">';
             echo '<img class="Icon-image" src="' . ba_e($src) . '" alt="' . ba_e($label) . '" width="56" height="56" decoding="async">';

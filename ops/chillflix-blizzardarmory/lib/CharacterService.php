@@ -166,9 +166,40 @@ final class CharacterService
                 }
                 foreach (['icon', 'image'] as $field) {
                     $val = (string) ($row[$field] ?? '');
-                    if ($val !== '' && str_starts_with($val, '/assets/')) {
-                        $character[$collectionKey][$i][$field] = ba_url($val);
+                    if ($val === '') {
+                        continue;
                     }
+                    if (str_starts_with($val, '/assets/')) {
+                        $character[$collectionKey][$i][$field] = ba_url($val);
+                    } else {
+                        $character[$collectionKey][$i][$field] = ba_cached_media_url($val);
+                    }
+                }
+            }
+        }
+        if (!empty($character['equipment']) && is_array($character['equipment'])) {
+            foreach ($character['equipment'] as $i => $eq) {
+                if (!is_array($eq)) {
+                    continue;
+                }
+                foreach (['icon_url', 'icon'] as $field) {
+                    $val = (string) ($eq[$field] ?? '');
+                    if ($val !== '' && str_starts_with($val, 'http')) {
+                        $character['equipment'][$i][$field] = ba_cached_media_url($val);
+                    }
+                }
+            }
+        }
+        foreach (['portrait', 'render'] as $field) {
+            $val = (string) ($character[$field] ?? '');
+            if ($val !== '' && str_starts_with($val, 'http')) {
+                $character[$field] = ba_cached_media_url($val);
+            }
+        }
+        if (!empty($character['media']) && is_array($character['media'])) {
+            foreach ($character['media'] as $k => $val) {
+                if (is_string($val) && str_starts_with($val, 'http')) {
+                    $character['media'][$k] = ba_cached_media_url($val);
                 }
             }
         }
@@ -310,6 +341,7 @@ final class CharacterService
         $equipment = $bundle['equipment'];
         $specs = $bundle['specializations'];
         $media = $bundle['media'];
+        $appearance = $bundle['appearance'] ?? [];
         $pvp = $bundle['pvp'];
         $statistics = $bundle['statistics'];
         $professions = $bundle['professions'];
@@ -356,7 +388,8 @@ final class CharacterService
             $reputations,
             $collections,
             $mountsRaw,
-            $toysRaw
+            $toysRaw,
+            is_array($appearance) ? $appearance : []
         );
 
         // Forever collections/reputation endpoints are still sparse — keep Endora demo
@@ -836,7 +869,8 @@ final class CharacterService
         array $reputations = [],
         array $collections = [],
         array $mountsRaw = [],
-        array $toysRaw = []
+        array $toysRaw = [],
+        array $appearance = []
     ): array {
         $game = ArmoryGames::normalize($game);
         if ($locale === '') {
@@ -1281,8 +1315,37 @@ final class CharacterService
             'stats_overview' => $statsOverview,
             'professions' => $professionRows,
             'reputations' => $this->normalizeReputations($reputations),
+            // Retail allied races (Mechagnome, Dracthyr, Earthen…) need full option/choice IDs.
+            'viewer_customizations' => $this->normalizeViewerCustomizations($appearance),
             'preview_3d' => true,
         ];
+    }
+
+    /**
+     * @return list<array{optionId:int,choiceId:int}>
+     */
+    private function normalizeViewerCustomizations(array $appearance): array
+    {
+        $rows = $appearance['customizations'] ?? null;
+        if (!is_array($rows)) {
+            return [];
+        }
+        $out = [];
+        foreach ($rows as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $optionId = (int) ($row['option']['id'] ?? $row['option_id'] ?? 0);
+            $choiceId = (int) ($row['choice']['id'] ?? $row['choice_id'] ?? 0);
+            if ($optionId <= 0 || $choiceId <= 0) {
+                continue;
+            }
+            $out[] = [
+                'optionId' => $optionId,
+                'choiceId' => $choiceId,
+            ];
+        }
+        return $out;
     }
 
     /** @return list<array<string,mixed>> */

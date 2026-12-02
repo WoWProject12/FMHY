@@ -41,6 +41,12 @@ if (preg_match('#^/mv/(modelviewer/(?:classic|live|wrath)/.+)$#', $path, $m)) {
     exit;
 }
 
+// Same-origin cache for Blizzard / Zamimg icons & portraits (faster repeat loads)
+if (preg_match('#^/img/([^/]+)/?$#', $path, $m)) {
+    ba_proxy_remote_media(rawurldecode((string) $m[1]));
+    exit;
+}
+
 // Auction House page
 if (preg_match('#^/ah/?$#', $path)) {
     $game = ArmoryGames::normalize((string) ($_GET['game'] ?? 'retail'));
