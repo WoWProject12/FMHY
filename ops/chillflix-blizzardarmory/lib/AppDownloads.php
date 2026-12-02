@@ -53,6 +53,53 @@ final class AppDownloads
         return dirname(__DIR__) . '/public/assets/downloads/' . ltrim($file, '/');
     }
 
+    public static function fileBytes(string $file): int
+    {
+        $path = self::absolutePath($file);
+        if (!is_file($path)) {
+            return 0;
+        }
+        $size = filesize($path);
+        return $size === false ? 0 : (int) $size;
+    }
+
+    public static function formatBytes(int $bytes): string
+    {
+        if ($bytes <= 0) {
+            return '';
+        }
+        if ($bytes < 1024 * 1024) {
+            return number_format(max(1, (int) round($bytes / 1024))) . ' KB';
+        }
+        $mb = $bytes / (1024 * 1024);
+        return ($mb >= 10 ? number_format($mb, 0) : number_format($mb, 1)) . ' MB';
+    }
+
+    /** Guess the visitor's preferred download key from User-Agent. */
+    public static function preferredKey(?string $ua = null): string
+    {
+        $ua = strtolower($ua ?? (string) ($_SERVER['HTTP_USER_AGENT'] ?? ''));
+        if ($ua === '') {
+            return 'android';
+        }
+        if (str_contains($ua, 'android')) {
+            return 'android';
+        }
+        if (str_contains($ua, 'iphone') || str_contains($ua, 'ipad') || str_contains($ua, 'ipod')) {
+            return 'ios';
+        }
+        if (str_contains($ua, 'mac os') || str_contains($ua, 'macintosh')) {
+            return 'macos';
+        }
+        if (str_contains($ua, 'windows')) {
+            return 'windows';
+        }
+        if (str_contains($ua, 'linux')) {
+            return 'linux';
+        }
+        return 'android';
+    }
+
     public static function isInstalledClient(?string $ua = null): bool
     {
         $ua = $ua ?? (string) ($_SERVER['HTTP_USER_AGENT'] ?? '');

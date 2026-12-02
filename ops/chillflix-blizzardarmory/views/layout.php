@@ -234,6 +234,18 @@ $clientSkin = match ($activeGame) {
         </span>
         <span class="brand-text" aria-hidden="true">Hidden <em>Armory</em></span>
       </a>
+      <?php
+        $showAppsEntry = !$isApps
+          && !(class_exists('AppDownloads') && AppDownloads::isInstalledClient());
+      ?>
+      <?php if ($showAppsEntry): ?>
+        <a
+          class="ha-apps-entry<?= $isApps ? ' is-on' : '' ?>"
+          data-ha-apps
+          href="<?= ba_e($appsUrl) ?>"
+          title="Download HiddenArmory apps"
+        >Get app</a>
+      <?php endif; ?>
 
       <div
         class="ha-mode ha-mode--tri is-<?= ba_e($mode) ?>"
@@ -325,7 +337,10 @@ $clientSkin = match ($activeGame) {
   <footer class="footer footer--home">
     <span><?= ba_e($siteName) ?> · Not affiliated with Blizzard.</span>
     <?php if ($showAppsLink): ?>
-      <a class="footer-apps" data-ha-apps href="<?= ba_e($appsUrl) ?>">Apps</a>
+      <a class="footer-apps" data-ha-apps href="<?= ba_e($appsUrl) ?>">
+        <span class="footer-apps-label">Download apps</span>
+        <span class="footer-apps-meta">Android · Windows · Mac · iPhone</span>
+      </a>
     <?php endif; ?>
   </footer>
   <?php endif; ?>
