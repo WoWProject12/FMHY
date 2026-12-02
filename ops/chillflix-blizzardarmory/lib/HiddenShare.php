@@ -8,27 +8,26 @@ require_once __DIR__ . '/helpers.php';
  * Opaque share links that load a real character profile without putting the
  * character name in the URL (or in the page chrome when opened).
  *
- * Token format: base64url(payloadJson) . "." . base64url(hmac8)
+ * Token format: "v1." + base64url(nonce || secretbox(payloadJson))
+ * Payload is encrypted so the name cannot be read by decoding the URL.
  */
 final class HiddenShare
 {
+    private const VERSION = 'v1';
+
     /** @return array{game:string,region:string,realm:string,name:string}|null */
     public static function decode(string $token): ?array
     {
         $token = trim($token);
-        if ($token === '' || !str_contains($token, '.')) {
+        if ($token === '') {
             return null;
         }
-        [$body, $sig] = explode('.', $token, 2);
-        $payloadRaw = self::b64decode($body);
-        $sigRaw = self::b64decode($sig);
-        if ($payloadRaw === null || $sigRaw === null || $sigRaw === '') {
+
+        $payloadRaw = self::openToken($token);
+        if ($payloadRaw === null) {
             return null;
         }
-        $expect = substr(hash_hmac('sha256', $payloadRaw, self::secret(), true), 0, 8);
-        if (!hash_equals($expect, $sigRaw)) {
-            return null;
-        }
+
         $data = json_decode($payloadRaw, true);
         if (!is_array($data)) {
             return null;
@@ -80,8 +79,7 @@ final class HiddenShare
         if (!is_string($payload) || $payload === '') {
             return '';
         }
-        $sig = substr(hash_hmac('sha256', $payload, self::secret(), true), 0, 8);
-        return self::b64encode($payload) . '.' . self::b64encode($sig);
+        return self::sealToken($payload);
     }
 
     public static function url(string $game, string $region, string $realm, string $name): string
@@ -101,6 +99,56 @@ final class HiddenShare
             || (!empty($_SERVER['HTTPS']) && (string) $_SERVER['HTTPS'] !== 'off')
             || ((string) ($_SERVER['SERVER_PORT'] ?? '') === '443');
         return ($https ? 'https' : 'http') . '://' . $host . $path;
+    }
+
+    private static function sealToken(string $payload): string
+    {
+        $key = self::boxKey();
+        $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
+        $cipher = sodium_crypto_secretbox($payload, $nonce, $key);
+        return self::VERSION . '.' . self::b64encode($nonce . $cipher);
+    }
+
+    private static function openToken(string $token): ?string
+    {
+        // Encrypted v1 tokens.
+        if (str_starts_with($token, self::VERSION . '.')) {
+            $body = substr($token, strlen(self::VERSION) + 1);
+            $raw = self::b64decode($body);
+            if ($raw === null) {
+                return null;
+            }
+            $nonceLen = SODIUM_CRYPTO_SECRETBOX_NONCEBYTES;
+            if (strlen($raw) <= $nonceLen) {
+                return null;
+            }
+            $nonce = substr($raw, 0, $nonceLen);
+            $cipher = substr($raw, $nonceLen);
+            $plain = sodium_crypto_secretbox_open($cipher, $nonce, self::boxKey());
+            return $plain === false ? null : $plain;
+        }
+
+        // Legacy plaintext+HMAC tokens (pre-encryption). Still accepted so
+        // already-shared links keep working, but new copies use v1.
+        if (!str_contains($token, '.')) {
+            return null;
+        }
+        [$body, $sig] = explode('.', $token, 2);
+        $payloadRaw = self::b64decode($body);
+        $sigRaw = self::b64decode($sig);
+        if ($payloadRaw === null || $sigRaw === null || $sigRaw === '') {
+            return null;
+        }
+        $expect = substr(hash_hmac('sha256', $payloadRaw, self::secret(), true), 0, 8);
+        if (!hash_equals($expect, $sigRaw)) {
+            return null;
+        }
+        return $payloadRaw;
+    }
+
+    private static function boxKey(): string
+    {
+        return hash('sha256', 'hidden-armory-box|' . self::secret(), true);
     }
 
     private static function secret(): string
