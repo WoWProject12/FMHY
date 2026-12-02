@@ -348,6 +348,21 @@ final class PopulationService
             $wclCoverage = [];
         }
 
+        // Classic Era WCL rankings omit faction — resolve via Blizzard character profiles.
+        $factionResolved = 0;
+        if ($this->blizzard !== null && $seenChars !== []) {
+            $missing = 0;
+            foreach ($seenChars as $fac) {
+                if ($fac === '' || $fac === 'UNKNOWN') {
+                    $missing++;
+                }
+            }
+            $known = count($seenChars) - $missing;
+            if ($missing > 0 && ($known / max(1, count($seenChars))) < 0.25) {
+                $factionResolved = $this->enrichFactionsFromProfiles($game, $seenChars, $bySlug);
+            }
+        }
+
         if ($bySlug === []) {
             $empty['notice'] = 'Population is temporarily unavailable. Try again shortly.';
             $empty['has_live_counts'] = false;
@@ -415,11 +430,125 @@ final class PopulationService
                 'wcl_zone' => $wclZone,
                 'wcl_host' => $wclHost,
                 'wcl_coverage' => $wclCoverage,
+                'faction_resolved' => $factionResolved,
             ],
         ];
 
         @file_put_contents($cacheFile, json_encode($out, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
         return $out;
+    }
+
+    /**
+     * Fill missing Alliance/Horde using Blizzard character profiles (chunked + cached).
+     * WCL Classic Era rankings often omit faction entirely.
+     *
+     * @param array<string,string> $seenChars name|slug|region => faction
+     * @param array<string,array<string,mixed>> $bySlug
+     */
+    private function enrichFactionsFromProfiles(string $game, array &$seenChars, array &$bySlug): int
+    {
+        if ($this->blizzard === null) {
+            return 0;
+        }
+
+        $mapFile = $this->cacheDir . '/faction-map-' . $game . '.json';
+        $map = [];
+        if (is_file($mapFile)) {
+            $cached = json_decode((string) file_get_contents($mapFile), true);
+            if (is_array($cached)) {
+                $map = $cached;
+            }
+        }
+
+        $resolved = 0;
+        $pendingKeys = [];
+        foreach ($seenChars as $key => $faction) {
+            if ($faction !== '' && $faction !== 'UNKNOWN') {
+                continue;
+            }
+            if (isset($map[$key]) && ($map[$key] === 'ALLIANCE' || $map[$key] === 'HORDE')) {
+                $seenChars[$key] = $map[$key];
+                $this->applyFactionToBucket($bySlug, $key, $map[$key]);
+                $resolved++;
+                continue;
+            }
+            $pendingKeys[] = $key;
+        }
+
+        if ($pendingKeys === []) {
+            return $resolved;
+        }
+
+        // Chunked parallel profile lookups. ~90% hit rate; failures stay factionless.
+        $chunkSize = 64;
+        foreach (array_chunk($pendingKeys, $chunkSize) as $chunk) {
+            $requests = [];
+            $meta = [];
+            foreach ($chunk as $key) {
+                $parts = explode('|', $key);
+                if (count($parts) !== 3) {
+                    continue;
+                }
+                [$name, $slug, $reg] = $parts;
+                $regLower = strtolower($reg);
+                $locale = $regLower === 'eu' ? 'en_GB' : 'en_US';
+                $path = ArmoryGames::characterPath($game, $regLower, $name, $slug);
+                $ns = ArmoryGames::profileNamespace($game, $regLower);
+                $requests[$key] = [
+                    'region' => $regLower,
+                    'path' => $path,
+                    'namespace' => $ns,
+                    'locale' => $locale,
+                    'ttl' => 86400,
+                    'timeout' => 12,
+                ];
+                $meta[$key] = true;
+            }
+            if ($requests === []) {
+                continue;
+            }
+            $results = $this->blizzard->getMany($requests);
+            foreach ($results as $key => $profile) {
+                if (!is_array($profile)) {
+                    $map[$key] = 'UNKNOWN';
+                    continue;
+                }
+                $faction = strtoupper((string) ($profile['faction']['type'] ?? ''));
+                if ($faction !== 'ALLIANCE' && $faction !== 'HORDE') {
+                    $map[$key] = 'UNKNOWN';
+                    continue;
+                }
+                $map[$key] = $faction;
+                if (($seenChars[$key] ?? '') === '' || ($seenChars[$key] ?? '') === 'UNKNOWN') {
+                    $seenChars[$key] = $faction;
+                    $this->applyFactionToBucket($bySlug, $key, $faction);
+                    $resolved++;
+                }
+            }
+            unset($meta);
+        }
+
+        @file_put_contents($mapFile, json_encode($map, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        return $resolved;
+    }
+
+    /** @param array<string,array<string,mixed>> $bySlug */
+    private function applyFactionToBucket(array &$bySlug, string $key, string $faction): void
+    {
+        $parts = explode('|', $key);
+        if (count($parts) !== 3) {
+            return;
+        }
+        [, $slug, $reg] = $parts;
+        $bucket = strtolower($slug) . '|' . strtoupper($reg);
+        if (!isset($bySlug[$bucket])) {
+            return;
+        }
+        if ($faction === 'ALLIANCE') {
+            $bySlug[$bucket]['alliance'] = (int) $bySlug[$bucket]['alliance'] + 1;
+        } elseif ($faction === 'HORDE') {
+            $bySlug[$bucket]['horde'] = (int) $bySlug[$bucket]['horde'] + 1;
+        }
     }
 
     /**

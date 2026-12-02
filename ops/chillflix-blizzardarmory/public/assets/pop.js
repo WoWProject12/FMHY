@@ -399,9 +399,11 @@
       weekEl.textContent = when ? when + " · refreshes hourly" : "Refreshes hourly";
     }
 
-    var factionKnown = alliance + horde > 0;
-    var ap = factionKnown && total > 0 ? (100 * alliance) / total : 50;
-    var hp = factionKnown && total > 0 ? (100 * horde) / total : 50;
+    var splitBase = alliance + horde;
+    var factionKnown = splitBase > 0;
+    // Prefer A/H among known factions so unresolved WCL rows don't crush the bar to 0%.
+    var ap = factionKnown ? (100 * alliance) / splitBase : 50;
+    var hp = factionKnown ? (100 * horde) / splitBase : 50;
     if (pctA) pctA.textContent = factionKnown ? ap.toFixed(0) + "%" : "n/a";
     if (pctH) pctH.textContent = factionKnown ? hp.toFixed(0) + "%" : "n/a";
     if (summaryEl) summaryEl.classList.toggle("is-factionless", !factionKnown);
