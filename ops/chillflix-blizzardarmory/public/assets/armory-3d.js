@@ -336,6 +336,71 @@ import { generateModels } from "./vendor/wow-model-viewer.js";
     });
   }
 
+  /**
+   * Drop armor pieces whose Zam ModelFiles have race meshes but none for this
+   * character (common on Mechagnome + older transmogs). Those pieces hide leg
+   * geosets without attaching a replacement mesh → missing legs/feet.
+   */
+  async function filterUnsupportedArmorItems(raw) {
+    if (!raw || !Array.isArray(raw.items) || !raw.items.length) return raw;
+    var raceId = parseInt(raw.race_id || raw.race, 10) || 0;
+    if (raceId <= 0) return raw;
+    var armorSlots = {
+      1: 1,
+      3: 1,
+      4: 1,
+      5: 1,
+      6: 1,
+      7: 1,
+      8: 1,
+      9: 1,
+      10: 1,
+      16: 1,
+      19: 1,
+      20: 1,
+    };
+    var kept = await Promise.all(
+      raw.items.map(async function (pair) {
+        if (!pair || pair.length < 2) return null;
+        var slot = parseInt(pair[0], 10) || 0;
+        var displayId = parseInt(pair[1], 10) || 0;
+        if (!armorSlots[slot] || displayId <= 0) return pair;
+        try {
+          var res = await fetch(
+            contentPath + "meta/armor/" + slot + "/" + displayId + ".json",
+            { credentials: "same-origin" }
+          );
+          if (!res || !res.ok) return pair;
+          var meta = await res.json();
+          var mf = meta && meta.ModelFiles ? meta.ModelFiles : null;
+          var keys = mf ? Object.keys(mf) : [];
+          // Texture-only armor (no ModelFiles) is fine for every race.
+          if (!keys.length) return pair;
+          var supported = false;
+          for (var i = 0; i < keys.length; i++) {
+            var rows = mf[keys[i]] || [];
+            for (var j = 0; j < rows.length; j++) {
+              var r = parseInt(rows[j] && rows[j].Race, 10);
+              if (r === raceId || r === 0) {
+                supported = true;
+                break;
+              }
+            }
+            if (supported) break;
+          }
+          return supported ? pair : null;
+        } catch (e) {
+          return pair;
+        }
+      })
+    );
+    return Object.assign({}, raw, {
+      items: kept.filter(function (p) {
+        return !!p;
+      }),
+    });
+  }
+
   character = resolveViewerCharacter(character);
 
   // Race meta does not need Zam — start warming the proxy cache immediately.
@@ -437,7 +502,20 @@ import { generateModels } from "./vendor/wow-model-viewer.js";
       el.classList.add("is-loading");
       el.classList.remove("is-ready", "is-failed");
 
-      var viewer = await generateModels(aspect, "#model_3d", character, env);
+      var bootCharacter = character;
+      try {
+        bootCharacter = await Promise.race([
+          filterUnsupportedArmorItems(character),
+          sleep(2000).then(function () {
+            return character;
+          }),
+        ]);
+      } catch (e) {
+        bootCharacter = character;
+      }
+      if (gen !== bootGeneration) return;
+
+      var viewer = await generateModels(aspect, "#model_3d", bootCharacter, env);
       if (gen !== bootGeneration) {
         destroyViewer(viewer);
         return;

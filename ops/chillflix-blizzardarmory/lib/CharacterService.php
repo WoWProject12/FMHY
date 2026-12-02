@@ -1676,13 +1676,13 @@ final class CharacterService
 
             $binding = '';
             $spells = [];
-            if ($id > 0 && $liveBudget > 0) {
-                $meta = $this->resolveToyMeta($game, $region, $id, $locale, true);
+            // Always read disk cache for icons; only spend live budget on misses.
+            if ($id > 0) {
+                $allowLive = $liveBudget > 0;
+                $meta = $this->resolveToyMeta($game, $region, $id, $locale, $allowLive);
                 if ($meta !== null) {
                     if (($meta['fetched'] ?? false) === true) {
                         $liveBudget -= 1;
-                    } else {
-                        $liveBudget -= 1; // cache hit still counts toward first-page warm set
                     }
                     if ($icon === '' && ($meta['icon'] ?? '') !== '') {
                         $icon = (string) $meta['icon'];
@@ -1701,8 +1701,6 @@ final class CharacterService
                     }
                     $binding = trim((string) ($meta['binding'] ?? ''));
                     $spells = is_array($meta['spells'] ?? null) ? $meta['spells'] : [];
-                } else {
-                    $liveBudget -= 1;
                 }
             }
 
