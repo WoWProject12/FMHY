@@ -235,31 +235,78 @@ async function bootLoaderModel() {
     }
   } catch (e) {}
 
+  // Force a crafting loop. Zam's getListAnimations() is often empty right after
+  // boot, so we try known work emotes directly instead of falling back to Stand.
+  var WORK_ANIMS = [
+    "EmoteWork",
+    "EmoteWorkNoSheathe",
+    "Work",
+    "WorkMine",
+    "WorkChop",
+    "EmoteUseStanding",
+    "EmoteUseStandingNoSheathe",
+    "EmoteManipulate",
+    "Craft",
+  ];
+  var workAnim = WORK_ANIMS[0];
+
+  function applyWorkAnim(viewer, name) {
+    if (!viewer) return false;
+    try {
+      // Same as paperdoll: actor.setAnimation(name, true) loops emotes.
+      // Without the loop flag, EmoteWork plays once then snaps back to Stand.
+      var actor =
+        (viewer.renderer &&
+          viewer.renderer.actors &&
+          viewer.renderer.actors[0]) ||
+        (viewer.actors && viewer.actors[0]) ||
+        null;
+      if (actor && typeof actor.setAnimation === "function") {
+        actor.setAnimation(name, true);
+      } else if (typeof viewer.setAnimation === "function") {
+        viewer.setAnimation(name);
+      } else {
+        return false;
+      }
+      if (typeof viewer.setAnimPaused === "function") viewer.setAnimPaused(false);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
   try {
-    var list =
-      typeof liveViewer.getListAnimations === "function"
-        ? liveViewer.getListAnimations() || []
-        : [];
-    var preferred = [
-      "EmoteWork",
-      "Work",
-      "WorkMine",
-      "Attack2H",
-      "Ready2H",
-      "CombatReady2H",
-      "Attack1H",
-      "Ready1H",
-      "Stand",
-    ];
-    var pick = "Stand";
-    for (var ai = 0; ai < preferred.length; ai++) {
-      if (list.indexOf(preferred[ai]) !== -1) {
-        pick = preferred[ai];
+    // Prefer EmoteWork even if the anim list hasn't hydrated yet.
+    for (var wi = 0; wi < WORK_ANIMS.length; wi++) {
+      if (applyWorkAnim(liveViewer, WORK_ANIMS[wi])) {
+        workAnim = WORK_ANIMS[wi];
         break;
       }
     }
-    if (typeof liveViewer.setAnimation === "function") liveViewer.setAnimation(pick);
-    if (typeof liveViewer.setAnimPaused === "function") liveViewer.setAnimPaused(false);
+    // Retry once anim metadata catches up.
+    window.setTimeout(function () {
+      if (!liveViewer) return;
+      var list = [];
+      try {
+        list =
+          typeof liveViewer.getListAnimations === "function"
+            ? liveViewer.getListAnimations() || []
+            : [];
+      } catch (e) {}
+      window.__baLoaderAnimList = list;
+      var pick = workAnim;
+      for (var i = 0; i < WORK_ANIMS.length; i++) {
+        if (list.indexOf(WORK_ANIMS[i]) !== -1) {
+          pick = WORK_ANIMS[i];
+          break;
+        }
+      }
+      if (!list.length) pick = "EmoteWork";
+      workAnim = pick;
+      applyWorkAnim(liveViewer, workAnim);
+      window.__baLoaderAnim = workAnim;
+    }, 400);
+
     if (typeof liveViewer.setZenith === "function") liveViewer.setZenith(Math.PI / 2);
     var r = getRenderer(liveViewer);
     if (r && typeof r.distance === "number" && r.distance > 0) {
@@ -281,6 +328,7 @@ async function bootLoaderModel() {
     if (typeof liveViewer.getAzimuth === "function") baseAz = liveViewer.getAzimuth() || 0;
   } catch (e) {}
   var t0 = performance.now();
+  var lastAnimNudge = 0;
   if (yawTimer) clearInterval(yawTimer);
   yawTimer = window.setInterval(function () {
     if (!liveViewer || !loaderVisible()) return;
@@ -289,6 +337,16 @@ async function bootLoaderModel() {
       var yaw = baseAz + Math.sin(t * 0.4) * 0.35;
       if (typeof liveViewer.setAzimuth === "function") liveViewer.setAzimuth(yaw);
       if (typeof liveViewer.setZenith === "function") liveViewer.setZenith(Math.PI / 2);
+      // Keep the work loop alive — Zam sometimes drops back to Stand.
+      if (t - lastAnimNudge > 1.6) {
+        lastAnimNudge = t;
+        if (typeof liveViewer.setAnimation === "function") {
+          liveViewer.setAnimation(workAnim);
+        }
+        if (typeof liveViewer.setAnimPaused === "function") {
+          liveViewer.setAnimPaused(false);
+        }
+      }
     } catch (e) {}
   }, 40);
 

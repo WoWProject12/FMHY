@@ -97,11 +97,10 @@ $clientSkin = match ($activeGame) {
       <div class="PageLoader-workshop" aria-hidden="true">
         <?php
           $loaderMv = rtrim(ba_url('/mv/modelviewer/live'), '/') . '/';
-          // Same pattern as homepage undead hero — embed a retail character JSON.
-          // Slot + retail Zam display ids (armor/weapon metas that 200 on wow.zamimg).
+          // Bare-headed engineer with Arclight Spanner (display 7494) — no helm, no mace.
           $loaderNpc = (random_int(0, 1) === 0)
             ? [
-                // Gnome male tinkerer — monocle + arclight spanner
+                // Gnome male — working with engineering spanner
                 'race' => 7,
                 'gender' => 0,
                 'skin' => 5,
@@ -110,13 +109,11 @@ $clientSkin = match ($activeGame) {
                 'hairColor' => 1,
                 'facialStyle' => 3,
                 'items' => [
-                  [1, 4661],    // Craftsman's Monocle
-                  [4, 9880],    // Lucky Shirt
-                  [17, 10642],  // Heavy Copper Maul (2H — reads as workshop tool)
+                  [13, 7494], // Arclight Spanner (1H)
                 ],
               ]
             : [
-                // Goblin male engineer — rocket helm + smith hammer
+                // Goblin male — same spanner, work anim (no rocket helm)
                 'race' => 9,
                 'gender' => 0,
                 'skin' => 3,
@@ -125,9 +122,7 @@ $clientSkin = match ($activeGame) {
                 'hairColor' => 4,
                 'facialStyle' => 1,
                 'items' => [
-                  [1, 23166],   // Goblin Rocket Helmet
-                  [4, 9880],    // Lucky Shirt
-                  [17, 10642],  // Heavy Copper Maul (2H workshop tool)
+                  [13, 7494], // Arclight Spanner (1H)
                 ],
               ];
           $loaderModelJson = json_encode($loaderNpc, JSON_UNESCAPED_UNICODE);
