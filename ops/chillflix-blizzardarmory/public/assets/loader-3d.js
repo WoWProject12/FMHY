@@ -1,6 +1,7 @@
 /**
  * Page-loader workshop NPC — retail Zam gnome/goblin with a mining pick,
- * looping a dig / WorkMine anim. No separate prop canvas (table framing failed).
+ * looping EmoteWork (retail dig). WorkMine is not in this Zam build and
+ * silently falls back to Stand — never treat a missing anim as success.
  */
 import { generateModels } from "./vendor/wow-model-viewer.js";
 
@@ -13,6 +14,15 @@ var watching = false;
 // Mining Pick (item 2901) — 2H axe subclass, so slot 17 (not 13/21).
 var PICK_SLOT = 17;
 var PICK_DISPLAY_ID = 1379;
+
+// Prefer real retail dig emotes. WorkMine/Work are absent and map to Stand.
+var DIG_ANIMS = [
+  "EmoteWork",
+  "Attack2H",
+  "Special2H",
+  "EmoteWorkNoSheathe",
+  "Ready2H",
+];
 
 function sleep(ms) {
   return new Promise(function (r) {
@@ -119,6 +129,59 @@ function actorList(viewer) {
   return (r && r.actors) || viewer.actors || [];
 }
 
+function primaryActor(viewer) {
+  return actorList(viewer)[0] || null;
+}
+
+/** Zam model mesh + animation table must be loaded or setAnimation throws on .u */
+function animTableReady(viewer) {
+  try {
+    var actor = primaryActor(viewer);
+    var u = actor && actor.c && actor.c.am && actor.c.am.u;
+    return !!(actor && actor.c && actor.c.c && u && u.length);
+  } catch (e) {
+    return false;
+  }
+}
+
+function animExists(viewer, name) {
+  if (!name) return false;
+  try {
+    var actor = primaryActor(viewer);
+    if (actor && actor.c && typeof actor.c.O === "function") {
+      return !!actor.c.O(name);
+    }
+  } catch (e) {}
+  return false;
+}
+
+function currentAnimName(viewer) {
+  try {
+    var actor = primaryActor(viewer);
+    var aa = actor && actor.c && actor.c.aa;
+    return (aa && aa.e && aa.e.a && aa.e.a.h) || null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function listModelAnimations(viewer) {
+  var names = [];
+  try {
+    var actor = primaryActor(viewer);
+    var u = actor && actor.c && actor.c.am && actor.c.am.u;
+    if (!u || !u.length) return names;
+    var seen = {};
+    for (var i = 0; i < u.length; i++) {
+      var n = u[i];
+      if (!n || n.f !== 0 || !n.h || seen[n.h]) continue;
+      seen[n.h] = true;
+      names.push(n.h);
+    }
+  } catch (e) {}
+  return names;
+}
+
 async function awaitActors(viewer, timeoutMs) {
   var r = getRenderer(viewer);
   var promises = (r && r.actorPromises) || viewer.actorPromises || [];
@@ -148,18 +211,56 @@ async function awaitActors(viewer, timeoutMs) {
   return actorList(viewer).length > 0;
 }
 
+async function awaitAnimTable(viewer, timeoutMs) {
+  var start = Date.now();
+  while (Date.now() - start < (timeoutMs || 8000)) {
+    if (animTableReady(viewer)) return true;
+    await sleep(40);
+  }
+  return animTableReady(viewer);
+}
+
+/**
+ * Force-wrap the current clip so one-shot emotes (EmoteWork) keep digging
+ * instead of following their .i chain back to Stand.
+ */
+function forceAnimLoop(viewer) {
+  try {
+    var actor = primaryActor(viewer);
+    var aa = actor && actor.c && actor.c.aa;
+    if (aa && aa.e) aa.e.d = true;
+  } catch (e) {}
+}
+
 function applyDigAnim(viewer, name) {
   if (!viewer || !name) return false;
-  var actor = actorList(viewer)[0] || null;
+  if (!animTableReady(viewer)) return false;
+  // O() is the source of truth — missing names silently become Stand in Zam.
+  if (!animExists(viewer, name)) return false;
+  var actor = primaryActor(viewer);
   if (!actor || typeof actor.setAnimation !== "function") return false;
   try {
-    // Second arg true = loop (otherwise dig plays once then Stand).
     actor.setAnimation(name, true);
+    forceAnimLoop(viewer);
     if (typeof viewer.setAnimPaused === "function") viewer.setAnimPaused(false);
     return true;
   } catch (e) {
     return false;
   }
+}
+
+function pickDigAnim(list) {
+  var i;
+  for (i = 0; i < DIG_ANIMS.length; i++) {
+    if (list.indexOf(DIG_ANIMS[i]) !== -1) return DIG_ANIMS[i];
+  }
+  for (i = 0; i < list.length; i++) {
+    var n = String(list[i] || "");
+    if (/emotework|mine|dig|work/i.test(n) && !/death|walk|run|stand|mount/i.test(n)) {
+      return n;
+    }
+  }
+  return null;
 }
 
 async function bootLoaderModel() {
@@ -298,77 +399,6 @@ async function bootLoaderModel() {
 
   clearCanvas(host);
 
-  if (!(await awaitActors(liveViewer, 3500))) {
-    console.warn("loader 3D: actors not ready");
-  }
-  if (token !== bootToken) {
-    bootInFlight = false;
-    window.__baBootInFlight = false;
-    return false;
-  }
-
-  var DIG_ANIMS = [
-    "WorkMine",
-    "Work",
-    "WorkChop",
-    "ReadyWorkMine",
-    "EmoteWork",
-    "EmoteWorkNoSheathe",
-    "Attack2H",
-  ];
-
-  function listAnims() {
-    try {
-      return typeof liveViewer.getListAnimations === "function"
-        ? liveViewer.getListAnimations() || []
-        : [];
-    } catch (e) {
-      return [];
-    }
-  }
-
-  function pickDigAnim(list) {
-    var i;
-    for (i = 0; i < DIG_ANIMS.length; i++) {
-      if (list.indexOf(DIG_ANIMS[i]) !== -1) return DIG_ANIMS[i];
-    }
-    for (i = 0; i < list.length; i++) {
-      var n = String(list[i] || "");
-      if (/mine|dig|work/i.test(n) && !/death|walk|run|stand/i.test(n)) {
-        return n;
-      }
-    }
-    return null;
-  }
-
-  var digAnim = null;
-  var animList = [];
-  for (var aw = 0; aw < 30; aw++) {
-    animList = listAnims();
-    digAnim = pickDigAnim(animList);
-    if (digAnim) break;
-    // Even with an empty list, try known dig names once actors exist.
-    if (actorList(liveViewer).length) {
-      for (var ti = 0; ti < DIG_ANIMS.length; ti++) {
-        if (applyDigAnim(liveViewer, DIG_ANIMS[ti])) {
-          digAnim = DIG_ANIMS[ti];
-          break;
-        }
-      }
-      if (digAnim) break;
-    }
-    await sleep(60);
-    if (token !== bootToken) {
-      bootInFlight = false;
-      window.__baBootInFlight = false;
-      return false;
-    }
-  }
-  if (!digAnim) digAnim = "WorkMine";
-  applyDigAnim(liveViewer, digAnim);
-  window.__baLoaderAnim = digAnim;
-  window.__baLoaderAnimList = animList;
-
   try {
     if (typeof liveViewer.setZenith === "function") liveViewer.setZenith(Math.PI / 2);
     var r = getRenderer(liveViewer);
@@ -379,9 +409,15 @@ async function bootLoaderModel() {
     }
   } catch (e) {}
 
+  // Show the model immediately; dig starts once Zam's anim table hydrates.
   host.classList.add("is-ready");
   var fallback = document.getElementById("ba-loader-fallback");
   if (fallback) fallback.hidden = true;
+
+  var digAnim = "EmoteWork";
+  window.__baLoaderAnim = digAnim;
+  window.__baLoaderAnimList = [];
+  window.__baLoaderAnimCurrent = null;
 
   var baseAz = 0;
   try {
@@ -389,7 +425,46 @@ async function bootLoaderModel() {
   } catch (e) {}
   var t0 = performance.now();
   var lastAnimNudge = 0;
+  var digStarted = false;
   if (yawTimer) clearInterval(yawTimer);
+
+  function tryStartDig() {
+    if (!liveViewer || token !== bootToken) return false;
+    if (!animTableReady(liveViewer)) return false;
+    var animList = listModelAnimations(liveViewer);
+    var candidates = [];
+    var picked = pickDigAnim(animList);
+    if (picked) candidates.push(picked);
+    for (var ti = 0; ti < DIG_ANIMS.length; ti++) {
+      if (candidates.indexOf(DIG_ANIMS[ti]) === -1) candidates.push(DIG_ANIMS[ti]);
+    }
+    for (var ci = 0; ci < candidates.length; ci++) {
+      if (applyDigAnim(liveViewer, candidates[ci])) {
+        digAnim = candidates[ci];
+        digStarted = true;
+        window.__baLoaderAnim = digAnim;
+        window.__baLoaderAnimList = animList;
+        window.__baLoaderAnimCurrent = currentAnimName(liveViewer);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // Kick dig as soon as am.u is ready (don't block is-ready on it).
+  (async function () {
+    if (!(await awaitActors(liveViewer, 3500))) {
+      console.warn("loader 3D: actors not ready");
+    }
+    if (token !== bootToken) return;
+    if (!(await awaitAnimTable(liveViewer, 8000))) {
+      console.warn("loader 3D: animation table not ready");
+      return;
+    }
+    if (token !== bootToken) return;
+    tryStartDig();
+  })();
+
   yawTimer = window.setInterval(function () {
     if (!liveViewer || !loaderVisible()) return;
     try {
@@ -398,15 +473,28 @@ async function bootLoaderModel() {
       var yaw = baseAz + Math.sin(t * 0.25) * 0.08;
       if (typeof liveViewer.setAzimuth === "function") liveViewer.setAzimuth(yaw);
       if (typeof liveViewer.setZenith === "function") liveViewer.setZenith(Math.PI / 2);
-      if (t - lastAnimNudge > 1.2) {
+      // Keep dig looping. Do NOT re-setAnimation every tick — that restarts
+      // the clip at frame 0 and looks like a frozen idle. Only re-apply when
+      // Zam drifts back to Stand; otherwise just keep the wrap flag on.
+      if (t - lastAnimNudge > 0.35) {
         lastAnimNudge = t;
-        // Re-resolve if the list hydrated late.
-        var late = listAnims();
-        if (late.length) {
-          var better = pickDigAnim(late);
-          if (better) digAnim = better;
+        if (!digStarted) {
+          tryStartDig();
+        } else {
+          var cur = currentAnimName(liveViewer);
+          var onDig =
+            cur &&
+            (/emotework/i.test(cur) ||
+              cur === digAnim ||
+              DIG_ANIMS.indexOf(cur) !== -1);
+          if (!onDig) {
+            applyDigAnim(liveViewer, digAnim) || tryStartDig();
+          } else {
+            forceAnimLoop(liveViewer);
+          }
         }
-        applyDigAnim(liveViewer, digAnim);
+        window.__baLoaderAnim = digAnim;
+        window.__baLoaderAnimCurrent = currentAnimName(liveViewer);
       }
     } catch (e) {}
   }, 40);

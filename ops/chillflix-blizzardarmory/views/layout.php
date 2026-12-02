@@ -98,7 +98,7 @@ $clientSkin = match ($activeGame) {
         <?php
           $loaderMv = rtrim(ba_url('/mv/modelviewer/live'), '/') . '/';
           // Bare-headed digger with Mining Pick (2H slot 17, display 1379).
-          // No separate table prop — just dig anim (WorkMine).
+          // No separate table prop — dig with EmoteWork (WorkMine absent in retail Zam).
           $loaderNpc = (random_int(0, 1) === 0)
             ? [
                 // Gnome male
