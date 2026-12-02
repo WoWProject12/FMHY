@@ -4,9 +4,10 @@ declare(strict_types=1);
 /**
  * Warcraft Logs public API v1 (api_key auth).
  *
- * Retail Pop raid half: unique characters that appear on current-tier
- * encounter rankings. V1 only exposes the top 20 pages (≤2000 rows) per
- * encounter × metric × difficulty — not every logged character on WCL.
+ * Pop raid half: unique characters on current-tier encounter rankings.
+ * Host varies by client (www / classic / vanilla). V1 only exposes the top
+ * 20 pages (≤2000 rows) per encounter × metric × difficulty — not every
+ * logged character on WCL.
  */
 final class WarcraftLogsClient
 {
@@ -17,8 +18,11 @@ final class WarcraftLogsClient
     /** @var list<string> */
     private const METRICS = ['dps', 'hps'];
 
-    /** @var list<int|null> normal / heroic / mythic (null = overall board) */
-    private const DIFFICULTIES = [null, 3, 4, 5];
+    /** @var list<int|null> retail normal / heroic / mythic (null = overall board) */
+    private const RETAIL_DIFFICULTIES = [null, 3, 4, 5];
+
+    /** Classic hosts: overall board only (faster + enough for population sample). */
+    private const CLASSIC_DIFFICULTIES = [null];
 
     public function __construct(string $apiKey, ?string $cacheDir = null, int $cacheTtl = 21600)
     {
@@ -38,30 +42,95 @@ final class WarcraftLogsClient
     }
 
     /**
-     * Unique raid-logging characters on the current Retail raid tier.
-     *
-     * Pulls the maximum V1 rankings window: every boss × dps/hps × N/H/M
-     * × pages 1–20 (API hard cap). Still not “all of WCL.”
+     * Unique raid-logging characters for an armory game id.
      *
      * @param list<string> $regions upper-case region filters (US/EU). Empty = all US/EU.
      * @return array{
-     *   zone_id:?int,zone_name:?string,as_of_ts:int,
+     *   zone_id:?int,zone_name:?string,host:string,as_of_ts:int,
      *   characters:list<array{name:string,server:string,region:string,faction:string,slug:string}>,
      *   coverage:array<string,mixed>
      * }
      */
-    public function retailRaidActives(
+    public function raidActivesForGame(
+        string $game,
         array $regions = [],
         int $pagesPerEncounter = 20,
         int $maxEncounters = 0
     ): array {
+        $game = strtolower(trim($game));
+        $cfg = match ($game) {
+            'mop' => [
+                'host' => 'classic.warcraftlogs.com',
+                'prefer' => ['Siege of Orgrimmar', 'Throne of Thunder', "Mogu'shan Vaults", 'HoF / ToES'],
+                'difficulties' => self::CLASSIC_DIFFICULTIES,
+            ],
+            'anniversary' => [
+                'host' => 'vanilla.warcraftlogs.com',
+                'prefer' => ['Scarlet Enclave', 'Naxxramas', 'Temple of Ahn\'Qiraj'],
+                'difficulties' => self::CLASSIC_DIFFICULTIES,
+                // Anniversary progression zone ids on vanilla WCL (Scarlet Enclave set).
+                'id_min' => 2011,
+                'id_max' => 2499,
+            ],
+            'classic' => [
+                'host' => 'vanilla.warcraftlogs.com',
+                'prefer' => ['Classic Era Raids (40-Man)', 'Naxxramas', 'Temple of Ahn\'Qiraj'],
+                'difficulties' => self::CLASSIC_DIFFICULTIES,
+                // Era / progressive classic zone ids (exclude Anniversary 2011+ set).
+                'id_min' => 2000,
+                'id_max' => 2010,
+                'also_ids' => [2500],
+            ],
+            default => [
+                'host' => 'www.warcraftlogs.com',
+                'prefer' => [],
+                'difficulties' => self::RETAIL_DIFFICULTIES,
+            ],
+        };
+
+        return $this->raidActives(
+            (string) $cfg['host'],
+            $regions,
+            $pagesPerEncounter,
+            $maxEncounters,
+            is_array($cfg['prefer'] ?? null) ? $cfg['prefer'] : [],
+            is_array($cfg['difficulties'] ?? null) ? $cfg['difficulties'] : self::CLASSIC_DIFFICULTIES,
+            isset($cfg['id_min']) ? (int) $cfg['id_min'] : null,
+            isset($cfg['id_max']) ? (int) $cfg['id_max'] : null,
+            is_array($cfg['also_ids'] ?? null) ? $cfg['also_ids'] : [],
+            $game
+        );
+    }
+
+    /**
+     * @param list<string> $regions
+     * @param list<string> $preferNames
+     * @param list<int|null> $difficulties
+     * @param list<int> $alsoIds
+     * @return array<string,mixed>
+     */
+    public function raidActives(
+        string $host,
+        array $regions = [],
+        int $pagesPerEncounter = 20,
+        int $maxEncounters = 0,
+        array $preferNames = [],
+        array $difficulties = self::RETAIL_DIFFICULTIES,
+        ?int $idMin = null,
+        ?int $idMax = null,
+        array $alsoIds = [],
+        string $cacheTag = 'raid'
+    ): array {
+        $host = strtolower(trim($host));
         $regions = array_values(array_filter(array_map(
             static fn ($r) => strtoupper(trim((string) $r)),
             $regions
         )));
         $pagesPerEncounter = max(1, min(20, $pagesPerEncounter));
-        $cacheKey = 'retail-raid-full-' . ($regions === [] ? 'all' : implode('-', $regions))
-            . "-p{$pagesPerEncounter}-e{$maxEncounters}-mh.json";
+        $diffKey = implode('-', array_map(static fn ($d) => $d === null ? 'o' : (string) $d, $difficulties));
+        $cacheKey = 'raid-' . preg_replace('/[^a-z0-9]+/', '-', $cacheTag . '-' . $host) . '-'
+            . ($regions === [] ? 'all' : implode('-', $regions))
+            . "-p{$pagesPerEncounter}-e{$maxEncounters}-d{$diffKey}.json";
         $cacheFile = $this->cacheDir . '/' . $cacheKey;
         if (is_file($cacheFile) && (time() - (int) filemtime($cacheFile)) < $this->cacheTtl) {
             $cached = json_decode((string) file_get_contents($cacheFile), true);
@@ -70,9 +139,11 @@ final class WarcraftLogsClient
             }
         }
 
+        $diffLabels = array_map(static fn ($d) => $d === null ? 'overall' : $d, $difficulties);
         $empty = [
             'zone_id' => null,
             'zone_name' => null,
+            'host' => $host,
             'as_of_ts' => time(),
             'characters' => [],
             'coverage' => [
@@ -81,7 +152,7 @@ final class WarcraftLogsClient
                 'pages_fetched' => 0,
                 'rows_seen' => 0,
                 'metrics' => self::METRICS,
-                'difficulties' => ['overall', 3, 4, 5],
+                'difficulties' => $diffLabels,
                 'pages_cap' => $pagesPerEncounter,
                 'complete_v1_window' => false,
                 'note' => 'WCL V1 rankings only expose top pages per boss/metric/difficulty — not every logged report.',
@@ -91,7 +162,7 @@ final class WarcraftLogsClient
             return $empty;
         }
 
-        $zone = $this->currentRetailRaidZone();
+        $zone = $this->pickRaidZone($host, $preferNames, $idMin, $idMax, $alsoIds);
         if ($zone === null) {
             return $empty;
         }
@@ -104,8 +175,6 @@ final class WarcraftLogsClient
             $encounters = array_slice($encounters, 0, $maxEncounters);
         }
 
-        // Progressive parallel paging: page N of every still-open board, stop per board
-        // when hasMorePages is false (avoids wasting the full 20-page grid).
         $boardSpecs = [];
         foreach ($encounters as $enc) {
             $encId = (int) ($enc['id'] ?? 0);
@@ -113,7 +182,7 @@ final class WarcraftLogsClient
                 continue;
             }
             foreach (self::METRICS as $metric) {
-                foreach (self::DIFFICULTIES as $difficulty) {
+                foreach ($difficulties as $difficulty) {
                     $boardSpecs[] = [
                         'encounter_id' => $encId,
                         'metric' => $metric,
@@ -138,6 +207,7 @@ final class WarcraftLogsClient
                 }
                 $openIdx[] = $i;
                 $urls[] = $this->rankingsUrl(
+                    $host,
                     (int) $spec['encounter_id'],
                     $page,
                     (string) $spec['metric'],
@@ -182,8 +252,13 @@ final class WarcraftLogsClient
                         continue;
                     }
                     $seen[$key] = true;
-                    $factionId = (int) ($row['faction'] ?? -1);
-                    $faction = $factionId === 1 ? 'HORDE' : ($factionId === 0 ? 'ALLIANCE' : '');
+                    $factionRaw = $row['faction'] ?? null;
+                    $faction = '';
+                    if ($factionRaw === 0 || $factionRaw === '0') {
+                        $faction = 'ALLIANCE';
+                    } elseif ($factionRaw === 1 || $factionRaw === '1') {
+                        $faction = 'HORDE';
+                    }
                     $characters[] = [
                         'name' => $name,
                         'server' => $server,
@@ -199,6 +274,7 @@ final class WarcraftLogsClient
         $out = [
             'zone_id' => (int) ($zone['id'] ?? 0) ?: null,
             'zone_name' => (string) ($zone['name'] ?? ''),
+            'host' => $host,
             'as_of_ts' => time(),
             'characters' => $characters,
             'coverage' => [
@@ -208,31 +284,49 @@ final class WarcraftLogsClient
                 'rows_seen' => $rowsSeen,
                 'unique_us_eu' => count($characters),
                 'metrics' => self::METRICS,
-                'difficulties' => ['overall', 3, 4, 5],
+                'difficulties' => $diffLabels,
                 'pages_cap' => $pagesPerEncounter,
                 'complete_v1_window' => $pagesFetched > 0,
-                'note' => 'Exhausted WCL V1 ranking windows (≤20 pages × boss × dps/hps × N/H/M). Still not every logged WCL report — only ranked parses.',
+                'note' => 'Exhausted WCL V1 ranking windows for this tier. Still not every logged WCL report — only ranked parses.',
             ],
         ];
         @file_put_contents($cacheFile, json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
         return $out;
     }
 
-    /** @return array<string,mixed>|null */
-    public function currentRetailRaidZone(): ?array
-    {
-        $zones = $this->getZones();
+    /** Back-compat wrapper used by older Retail Pop path. */
+    public function retailRaidActives(
+        array $regions = [],
+        int $pagesPerEncounter = 20,
+        int $maxEncounters = 0
+    ): array {
+        return $this->raidActivesForGame('retail', $regions, $pagesPerEncounter, $maxEncounters);
+    }
+
+    /**
+     * @param list<string> $preferNames
+     * @param list<int> $alsoIds
+     * @return array<string,mixed>|null
+     */
+    public function pickRaidZone(
+        string $host,
+        array $preferNames = [],
+        ?int $idMin = null,
+        ?int $idMax = null,
+        array $alsoIds = []
+    ): ?array {
+        $zones = $this->getZones($host);
         if ($zones === []) {
             return null;
         }
 
-        $best = null;
-        $bestId = -1;
+        $candidates = [];
         foreach ($zones as $z) {
             if (!is_array($z) || !empty($z['frozen'])) {
                 continue;
             }
             $name = (string) ($z['name'] ?? '');
+            $id = (int) ($z['id'] ?? 0);
             if ($name === '' || stripos($name, 'Complete Raid') !== false) {
                 continue;
             }
@@ -242,52 +336,70 @@ final class WarcraftLogsClient
             if (stripos($name, 'Arena') !== false || stripos($name, 'Dummy') !== false) {
                 continue;
             }
-            $encounters = is_array($z['encounters'] ?? null) ? $z['encounters'] : [];
-            if (count($encounters) < 3) {
+            if (stripos($name, 'Challenge') !== false) {
                 continue;
             }
-            $id = (int) ($z['id'] ?? 0);
-            if ($id > $bestId) {
-                $bestId = $id;
-                $best = $z;
+            $encounters = is_array($z['encounters'] ?? null) ? $z['encounters'] : [];
+            if ($encounters === []) {
+                continue;
+            }
+            $inAlso = in_array($id, $alsoIds, true);
+            if (!$inAlso && $idMin !== null && $id < $idMin) {
+                continue;
+            }
+            if (!$inAlso && $idMax !== null && $id > $idMax) {
+                continue;
+            }
+            $candidates[] = $z;
+        }
+
+        foreach ($preferNames as $want) {
+            $want = strtolower(trim($want));
+            foreach ($candidates as $z) {
+                if (strtolower((string) ($z['name'] ?? '')) === $want) {
+                    return $z;
+                }
+            }
+            foreach ($candidates as $z) {
+                if (stripos((string) ($z['name'] ?? ''), $want) !== false) {
+                    return $z;
+                }
             }
         }
 
-        if ($best === null) {
-            foreach ($zones as $z) {
-                if (!is_array($z)) {
-                    continue;
-                }
-                $name = (string) ($z['name'] ?? '');
-                $encounters = is_array($z['encounters'] ?? null) ? $z['encounters'] : [];
-                if (count($encounters) < 5) {
-                    continue;
-                }
-                if (stripos($name, 'Complete') !== false || stripos($name, 'PTR') !== false) {
-                    continue;
-                }
-                $id = (int) ($z['id'] ?? 0);
-                if ($id > 0 && $id < 100 && $id > $bestId) {
-                    $bestId = $id;
-                    $best = $z;
-                }
+        $best = null;
+        $bestScore = -1;
+        foreach ($candidates as $z) {
+            $enc = is_array($z['encounters'] ?? null) ? count($z['encounters']) : 0;
+            $id = (int) ($z['id'] ?? 0);
+            $score = ($enc * 100000) + $id;
+            if ($score > $bestScore) {
+                $bestScore = $score;
+                $best = $z;
             }
         }
 
         return $best;
     }
 
-    /** @return list<array<string,mixed>> */
-    public function getZones(): array
+    /** @return array<string,mixed>|null */
+    public function currentRetailRaidZone(): ?array
     {
-        $cacheFile = $this->cacheDir . '/zones.json';
+        return $this->pickRaidZone('www.warcraftlogs.com');
+    }
+
+    /** @return list<array<string,mixed>> */
+    public function getZones(string $host = 'www.warcraftlogs.com'): array
+    {
+        $host = strtolower(trim($host)) ?: 'www.warcraftlogs.com';
+        $cacheFile = $this->cacheDir . '/zones-' . preg_replace('/[^a-z0-9]+/', '-', $host) . '.json';
         if (is_file($cacheFile) && (time() - (int) filemtime($cacheFile)) < 86400) {
             $cached = json_decode((string) file_get_contents($cacheFile), true);
             if (is_array($cached)) {
                 return $cached;
             }
         }
-        $raw = $this->getJson('/v1/zones');
+        $raw = $this->getJson('https://' . $host . '/v1/zones');
         if (!is_array($raw)) {
             return [];
         }
@@ -295,7 +407,7 @@ final class WarcraftLogsClient
         return $raw;
     }
 
-    private function rankingsUrl(int $encounterId, int $page, string $metric, ?int $difficulty): string
+    private function rankingsUrl(string $host, int $encounterId, int $page, string $metric, ?int $difficulty): string
     {
         $params = [
             'metric' => $metric,
@@ -305,7 +417,7 @@ final class WarcraftLogsClient
         if ($difficulty !== null) {
             $params['difficulty'] = $difficulty;
         }
-        return 'https://www.warcraftlogs.com/v1/rankings/encounter/'
+        return 'https://' . $host . '/v1/rankings/encounter/'
             . $encounterId
             . '?'
             . http_build_query($params);

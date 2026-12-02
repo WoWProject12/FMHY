@@ -7,15 +7,16 @@ require_once __DIR__ . '/WarcraftLogsClient.php';
 require_once __DIR__ . '/helpers.php';
 
 /**
- * Realm population snapshots.
+ * Realm population snapshots — collected directly (not via Ironforge).
  *
- * Classic (Era / MoP / Anniversary / Forever): Ironforge.pro public API —
- * WCL raid uploads + PvP leaderboards (same methodology as ironforge.pro).
+ * Methodology (same idea as ironforge.pro):
+ *   1) Blizzard current-season PvP ladders (when the game exposes them)
+ *   2) Warcraft Logs current-tier raid rankings (V1 api_key; host varies)
  *
- * Retail: Ironforge does not publish Modern. We rebuild the same methodology:
- * Blizzard current-season PvP ladders + Warcraft Logs current-tier raid rankings
- * (V1 api_key). Still a sample of logging / ladder-active characters — not live
- * online counts and not the full player base.
+ * Still a sample of ladder / logging-active characters — not live online
+ * counts and not the full player base.
+ *
+ * Forever has no public Blizzard PvP or WCL ladders, so Pop stays unavailable.
  */
 final class PopulationService
 {
@@ -72,15 +73,21 @@ final class PopulationService
         return in_array(ArmoryGames::normalize($game), ['classic', 'mop', 'anniversary', 'retail'], true);
     }
 
-    /** Ironforge timeframe key for our armory game id. */
+    /** Games that expose Blizzard PvP season ladders. */
+    public static function hasBlizzardPvp(string $game): bool
+    {
+        return in_array(ArmoryGames::normalize($game), ['retail', 'mop', 'anniversary'], true);
+    }
+
+    /** @deprecated kept for API compatibility; Pop no longer reads Ironforge. */
     public static function ironforgeKey(string $game): ?string
     {
         return match (ArmoryGames::normalize($game)) {
             'classic' => 'era',
-            'mop' => 'classic', // Ironforge calls MoP “classic”
+            'mop' => 'classic',
             'anniversary' => 'anniversary',
-            'forever' => 'forever', // endpoint exists but currently 500s upstream
-            default => null, // retail — built from Blizzard PvP instead
+            'forever' => 'forever',
+            default => null,
         };
     }
 
@@ -101,64 +108,64 @@ final class PopulationService
             $region = 'ALL';
         }
 
-        if ($game === 'retail') {
-            return $this->snapshotRetail($region);
+        if ($game === 'forever') {
+            return [
+                'game' => 'forever',
+                'ironforge_key' => null,
+                'supported' => true,
+                'has_live_counts' => false,
+                'source' => 'none',
+                'methodology' => 'Active characters estimated from recent competitive and raid activity.',
+                'week' => null,
+                'as_of' => null,
+                'as_of_ts' => null,
+                'region' => $region,
+                'notice' => 'Forever has no public population ladders to collect from.',
+                'totals' => ['total' => 0, 'alliance' => 0, 'horde' => 0],
+                'groups' => [],
+                'realms' => [],
+            ];
         }
 
-        $empty = [
+        if (self::hasLiveCounts($game)) {
+            return $this->snapshotDirect($game, $region);
+        }
+
+        return [
             'game' => $game,
-            'ironforge_key' => self::ironforgeKey($game),
+            'ironforge_key' => null,
             'supported' => true,
-            'has_live_counts' => self::hasLiveCounts($game),
-            'source' => 'ironforge.pro',
+            'has_live_counts' => false,
+            'source' => 'none',
             'methodology' => 'Active characters estimated from recent competitive and raid activity.',
             'week' => null,
             'as_of' => null,
             'as_of_ts' => null,
             'region' => $region,
-            'notice' => null,
+            'notice' => 'No population data for this filter right now.',
             'totals' => ['total' => 0, 'alliance' => 0, 'horde' => 0],
             'groups' => [],
             'realms' => [],
         ];
-
-        $key = self::ironforgeKey($game);
-        if ($key === null) {
-            $empty['notice'] = 'No population data for this filter right now.';
-            return $empty;
-        }
-
-        $raw = $this->fetchIronforgeServers($key);
-        if ($raw === null) {
-            if ($game === 'forever') {
-                $empty['notice'] = 'Forever population is temporarily unavailable.';
-            } elseif ($game === 'classic') {
-                $empty['notice'] = 'Classic Era population is temporarily unavailable.';
-            } else {
-                $empty['notice'] = 'Population is temporarily unavailable. Try again shortly.';
-            }
-            return $empty;
-        }
-
-        return $this->normalizeIronforge($game, $key, $region, $raw);
     }
 
     /**
-     * Retail population ≈ unique characters from:
-     *   1) Blizzard current-season PvP ladders (Ironforge PvP half)
-     *   2) Warcraft Logs current-tier raid rankings (Ironforge raid half)
+     * Direct population ≈ unique characters from:
+     *   1) Blizzard current-season PvP ladders (when available for the game)
+     *   2) Warcraft Logs current-tier raid rankings (host varies by game)
      *
      * @return array<string,mixed>
      */
-    private function snapshotRetail(string $region): array
+    private function snapshotDirect(string $game, string $region): array
     {
         $hasWcl = $this->wcl !== null && $this->wcl->hasKey();
+        $hasPvp = self::hasBlizzardPvp($game) && $this->blizzard !== null;
         $empty = [
-            'game' => 'retail',
+            'game' => $game,
             'ironforge_key' => null,
             'supported' => true,
             'has_live_counts' => true,
-            'source' => $hasWcl ? 'blizzard-pvp+wcl' : 'blizzard-pvp',
+            'source' => $hasPvp && $hasWcl ? 'blizzard-pvp+wcl' : ($hasWcl ? 'wcl' : 'blizzard-pvp'),
             'methodology' => 'Active characters estimated from recent competitive and raid activity.',
             'week' => null,
             'as_of' => null,
@@ -171,13 +178,13 @@ final class PopulationService
             'parts' => ['pvp' => 0, 'wcl' => 0, 'wcl_zone' => null],
         ];
 
-        if ($this->blizzard === null && !$hasWcl) {
+        if (!$hasPvp && !$hasWcl) {
             $empty['notice'] = 'Population is temporarily unavailable.';
             $empty['has_live_counts'] = false;
             return $empty;
         }
 
-        $cacheFile = $this->cacheDir . '/retail-merged-' . strtolower($region) . '.json';
+        $cacheFile = $this->cacheDir . '/direct-' . $game . '-' . strtolower($region) . '.json';
         if (is_file($cacheFile) && (time() - (int) filemtime($cacheFile)) < $this->ttl) {
             $cached = json_decode((string) file_get_contents($cacheFile), true);
             if (is_array($cached) && !empty($cached['realms'])) {
@@ -186,14 +193,15 @@ final class PopulationService
         }
 
         $regions = $region === 'ALL' ? ['US', 'EU'] : [$region];
-        $bySlug = []; // slug|region => row
-        $seenChars = []; // name|slug|region => faction
+        $bySlug = [];
+        $seenChars = [];
         $seasonId = null;
         $asOfTs = time();
         $pvpCount = 0;
         $wclCount = 0;
         $wclZone = null;
-        $realmNames = []; // region => slug => name
+        $wclHost = null;
+        $realmNames = [];
 
         $addChar = static function (
             array &$bySlug,
@@ -240,12 +248,12 @@ final class PopulationService
         };
 
         // ——— PvP half (Blizzard) ———
-        if ($this->blizzard !== null) {
+        if ($hasPvp) {
             foreach ($regions as $reg) {
                 $regLower = strtolower($reg);
                 $locale = $reg === 'EU' ? 'en_GB' : 'en_US';
 
-                $seasonIndex = $this->blizzard->getPvpSeasonIndex($regLower, $locale);
+                $seasonIndex = $this->blizzard->getPvpSeasonIndex($regLower, $locale, $game);
                 $seasons = is_array($seasonIndex['seasons'] ?? null) ? $seasonIndex['seasons'] : [];
                 $currentSeasonId = 0;
                 foreach ($seasons as $s) {
@@ -263,7 +271,7 @@ final class PopulationService
                 $seasonId = $currentSeasonId;
 
                 $realmNames[$reg] = $realmNames[$reg] ?? [];
-                $realmIndex = $this->blizzard->getRealmIndex('retail', $regLower, $locale);
+                $realmIndex = $this->blizzard->getRealmIndex($game, $regLower, $locale);
                 foreach (is_array($realmIndex['realms'] ?? null) ? $realmIndex['realms'] : [] as $r) {
                     if (!is_array($r)) {
                         continue;
@@ -279,7 +287,7 @@ final class PopulationService
                     $realmNames[$reg][$slug] = (string) $nameVal;
                 }
 
-                $lbIndex = $this->blizzard->getPvpLeaderboardIndex($regLower, $currentSeasonId, $locale);
+                $lbIndex = $this->blizzard->getPvpLeaderboardIndex($regLower, $currentSeasonId, $locale, $game);
                 $available = [];
                 foreach (is_array($lbIndex['leaderboards'] ?? null) ? $lbIndex['leaderboards'] : [] as $lb) {
                     $name = strtolower((string) ($lb['name'] ?? ''));
@@ -297,7 +305,7 @@ final class PopulationService
                 }
 
                 foreach ($brackets as $bracket) {
-                    $board = $this->blizzard->getPvpLeaderboard($regLower, $currentSeasonId, $bracket, $locale);
+                    $board = $this->blizzard->getPvpLeaderboard($regLower, $currentSeasonId, $bracket, $locale, $game);
                     $entries = is_array($board['entries'] ?? null) ? $board['entries'] : [];
                     foreach ($entries as $entry) {
                         if (!is_array($entry)) {
@@ -317,9 +325,11 @@ final class PopulationService
 
         // ——— Raid half (Warcraft Logs) ———
         if ($hasWcl) {
-            // Max V1 window: all bosses × dps/hps × N/H/M × ≤20 pages (cached ~6h).
-            $wclSnap = $this->wcl->retailRaidActives($regions, 20, 0);
+            // Retail keeps the full V1 window; classic hosts use overall boards + fewer pages.
+            $wclPages = $game === 'retail' ? 20 : 10;
+            $wclSnap = $this->wcl->raidActivesForGame($game, $regions, $wclPages, 0);
             $wclZone = $wclSnap['zone_name'] ?? null;
+            $wclHost = $wclSnap['host'] ?? null;
             $wclCoverage = is_array($wclSnap['coverage'] ?? null) ? $wclSnap['coverage'] : [];
             foreach (is_array($wclSnap['characters'] ?? null) ? $wclSnap['characters'] : [] as $ch) {
                 if (!is_array($ch)) {
@@ -384,11 +394,8 @@ final class PopulationService
             ? 'blizzard-pvp+wcl'
             : ($wclCount > 0 ? 'wcl' : 'blizzard-pvp');
 
-        // Keep player-facing copy clean; detailed source metadata stays in `parts` for us.
-        $notice = null;
-
         $out = [
-            'game' => 'retail',
+            'game' => $game,
             'ironforge_key' => null,
             'supported' => true,
             'has_live_counts' => true,
@@ -398,7 +405,7 @@ final class PopulationService
             'as_of' => gmdate('c', $asOfTs),
             'as_of_ts' => $asOfTs,
             'region' => $region,
-            'notice' => $notice,
+            'notice' => null,
             'totals' => $totals,
             'groups' => array_values($byRegion),
             'realms' => $realms,
@@ -406,6 +413,7 @@ final class PopulationService
                 'pvp' => $pvpCount,
                 'wcl' => $wclCount,
                 'wcl_zone' => $wclZone,
+                'wcl_host' => $wclHost,
                 'wcl_coverage' => $wclCoverage,
             ],
         ];

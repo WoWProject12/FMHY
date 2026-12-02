@@ -16,5 +16,5 @@ return [
     'character_cache_ttl_seconds' => 120,
     'cache_dir' => __DIR__ . '/var/cache',
     'warcraftlogs_api_key' => getenv('WARCRAFTLOGS_API_KEY') ?: '',
-    'asset_version' => '161',
+    'asset_version' => '162',
 ];

@@ -138,7 +138,7 @@
         n
       )
     ) {
-      if (/forever/i.test(n)) return "Forever population is temporarily unavailable.";
+      if (/forever/i.test(n)) return "Forever has no public population ladders to collect from.";
       if (/classic era|era’s|era'/i.test(n))
         return "Classic Era population is temporarily unavailable.";
       if (/could not reach|try again/i.test(n))
@@ -379,7 +379,7 @@
       showEmpty(
         note || "No population data",
         gameEl && gameEl.value === "forever"
-          ? "Forever’s feed is down upstream — try Era, MoP, Anniversary, or Midnight."
+          ? "Forever isn’t on Blizzard/WCL ladders — try Era, MoP, Anniversary, or Midnight."
           : "Try another client or region."
       );
       return;
@@ -398,13 +398,15 @@
         (data && data.week != null ? "Week " + data.week : "");
     }
 
-    var ap = total > 0 ? (100 * alliance) / total : 50;
-    var hp = total > 0 ? (100 * horde) / total : 50;
-    if (pctA) pctA.textContent = ap.toFixed(0) + "%";
-    if (pctH) pctH.textContent = hp.toFixed(0) + "%";
+    var factionKnown = alliance + horde > 0;
+    var ap = factionKnown && total > 0 ? (100 * alliance) / total : 50;
+    var hp = factionKnown && total > 0 ? (100 * horde) / total : 50;
+    if (pctA) pctA.textContent = factionKnown ? ap.toFixed(0) + "%" : "n/a";
+    if (pctH) pctH.textContent = factionKnown ? hp.toFixed(0) + "%" : "n/a";
+    if (summaryEl) summaryEl.classList.toggle("is-factionless", !factionKnown);
     if (barA && barH) {
-      barA.style.width = ap + "%";
-      barH.style.width = hp + "%";
+      barA.style.width = factionKnown ? ap + "%" : "50%";
+      barH.style.width = factionKnown ? hp + "%" : "50%";
     }
 
     listEl.innerHTML = "";
