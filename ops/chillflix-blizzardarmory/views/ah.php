@@ -25,22 +25,7 @@ $clientJson = json_encode(
     JSON_UNESCAPED_UNICODE
 );
 $categories = AuctionCategories::tree();
-$af = static fn (string $file): string => ba_asset('blizzard/auctionframe/' . $file);
-$filterBg = $af('ui-auctionframe-filterbg-wide.png');
-$filterLines = $af('ui-auctionframe-filterlines.png');
-$panelFill = $af('ui-auctionframe-panel-fill.png');
-$sideFill = $af('ui-auctionframe-sidebar-fill.png');
-$portrait = $af('ui-auctionframe-portrait-ring.png');
 ?>
-<style id="ba-ah-frame-skin">
-  #ba-ah {
-    --ah-filter-bg: url('<?= ba_e($filterBg) ?>');
-    --ah-filter-lines: url('<?= ba_e($filterLines) ?>');
-    --ah-panel-fill: url('<?= ba_e($panelFill) ?>');
-    --ah-side-fill: url('<?= ba_e($sideFill) ?>');
-    --ah-portrait: url('<?= ba_e($portrait) ?>');
-  }
-</style>
 <section
   class="AhPage AhPage--<?= ba_e((string) $client['skin']) ?>"
   id="ba-ah"
@@ -51,9 +36,9 @@ $portrait = $af('ui-auctionframe-portrait-ring.png');
   data-clients="<?= ba_e((string) $clientJson) ?>"
 >
   <div class="AhFrame" id="ba-ah-frame">
-    <div class="AhFrame-titlebar">
-      <span class="AhFrame-orb" aria-hidden="true"></span>
-      <div class="AhFrame-titles">
+    <header class="AhHead">
+      <div class="AhHead-copy">
+        <p class="AhEyebrow">Auction book</p>
         <h1 class="AhFrame-title" id="ba-ah-title">Browse Auctions</h1>
         <p class="AhFrame-sub" id="ba-ah-sub"><?= ba_e((string) $client['subtitle']) ?></p>
       </div>
@@ -73,7 +58,7 @@ $portrait = $af('ui-auctionframe-portrait-ring.png');
           </select>
         </label>
       </div>
-    </div>
+    </header>
 
     <div class="AhFaction" id="ba-ah-faction" hidden role="tablist" aria-label="Auction house">
       <!-- filled by ah.js for Era / Anniversary -->
@@ -146,9 +131,8 @@ $portrait = $af('ui-auctionframe-portrait-ring.png');
         <div class="AhFilterBar">
           <label class="AhFilter AhFilter--name">
             <span>Name</span>
-            <input type="search" name="q" id="ba-ah-q" placeholder="" enterkeyhint="search">
+            <input type="search" name="q" id="ba-ah-q" placeholder="Search items…" enterkeyhint="search">
           </label>
-          <button type="button" class="AhGhost AhGhost--reset" id="ba-ah-reset">Reset</button>
           <label class="AhFilter AhFilter--rarity">
             <span>Rarity</span>
             <select name="quality" id="ba-ah-quality">
@@ -161,7 +145,10 @@ $portrait = $af('ui-auctionframe-portrait-ring.png');
               <option value="LEGENDARY">Legendary</option>
             </select>
           </label>
-          <button type="submit" class="AhSubmit" id="ba-ah-submit">Search</button>
+          <div class="AhFilterActions">
+            <button type="button" class="AhGhost AhGhost--reset" id="ba-ah-reset">Reset</button>
+            <button type="submit" class="AhSubmit" id="ba-ah-submit">Search</button>
+          </div>
           <input type="hidden" id="ba-ah-item-class" name="item_class" value="">
           <input type="hidden" id="ba-ah-item-subclass" name="item_subclass" value="">
           <input type="hidden" id="ba-ah-game" name="game" value="<?= ba_e($defaultGame) ?>">
@@ -174,7 +161,7 @@ $portrait = $af('ui-auctionframe-portrait-ring.png');
 
         <div class="AhBrowse" id="ba-ah-browse">
           <div class="AhListHead" aria-hidden="true">
-            <span class="AhCol AhCol--item">Auction Item</span>
+            <span class="AhCol AhCol--item">Item</span>
             <span class="AhCol AhCol--lvl">iLvl</span>
             <span class="AhCol AhCol--qty">Qty</span>
             <span class="AhCol AhCol--time">Left</span>
@@ -185,7 +172,7 @@ $portrait = $af('ui-auctionframe-portrait-ring.png');
           <div class="AhEmpty" id="ba-ah-empty">
             <div class="AhEmpty-frame">
               <strong id="ba-ah-empty-title">No auctions loaded</strong>
-              <p id="ba-ah-empty-body">Choose a realm, then open a category plate or search by name.</p>
+              <p id="ba-ah-empty-body">Choose a realm, then open a category or search by name.</p>
             </div>
           </div>
         </div>
@@ -203,11 +190,12 @@ $portrait = $af('ui-auctionframe-portrait-ring.png');
           <div class="AhDetail-samples" id="ba-ah-detail-samples"></div>
         </div>
 
-        <div class="AhFrame-tabs" role="tablist" aria-label="Auction House tabs">
+        <div class="AhFrame-tabs" role="tablist" aria-label="Auction catalog">
           <button type="button" class="AhTab is-on" role="tab" aria-selected="true" data-panel="browse" id="ba-ah-tab-browse">Browse</button>
-          <button type="button" class="AhTab" role="tab" aria-selected="false" data-panel="bids" id="ba-ah-tab-bids" disabled title="Bids require a logged-in character">Bids</button>
-          <button type="button" class="AhTab" role="tab" aria-selected="false" data-panel="auctions" id="ba-ah-tab-auctions" disabled title="Auctions require a logged-in character">Auctions</button>
           <button type="button" class="AhTab" role="tab" aria-selected="false" data-panel="commodities" id="ba-ah-tab-commodities" <?= !empty($client['has_commodities']) ? '' : 'hidden' ?>>Commodities</button>
+          <!-- Keep disabled stubs for ah.js refs; visually hidden until auth exists -->
+          <button type="button" class="AhTab AhTab--stub" role="tab" aria-selected="false" data-panel="bids" id="ba-ah-tab-bids" disabled hidden title="Bids require a logged-in character">Bids</button>
+          <button type="button" class="AhTab AhTab--stub" role="tab" aria-selected="false" data-panel="auctions" id="ba-ah-tab-auctions" disabled hidden title="Auctions require a logged-in character">Auctions</button>
         </div>
       </div>
     </form>

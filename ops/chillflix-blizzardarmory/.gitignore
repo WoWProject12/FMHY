@@ -4,3 +4,14 @@
 .env.local
 config.php
 config.local.php
+
+# Built app packages (deployed to server; too large for git)
+public/assets/downloads/*.apk
+public/assets/downloads/*.zip
+public/assets/downloads/*.AppImage
+public/assets/downloads/*.exe
+apps/desktop/node_modules/
+apps/desktop/dist/
+apps/android/.gradle/
+apps/android/app/build/
+apps/android/local.properties

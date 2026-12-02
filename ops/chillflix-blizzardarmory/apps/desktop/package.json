@@ -1,0 +1,50 @@
+{
+  "name": "hiddenarmory-desktop",
+  "version": "1.0.0",
+  "description": "HiddenArmory desktop shell",
+  "main": "main.js",
+  "author": "HiddenArmory",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "pack:win": "electron-builder --win portable --x64",
+    "pack:linux": "electron-builder --linux AppImage --x64",
+    "pack:mac": "electron-builder --mac dir --x64 --arm64"
+  },
+  "build": {
+    "appId": "lol.chillflix.hiddenarmory",
+    "productName": "HiddenArmory",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "icon.png"
+    ],
+    "win": {
+      "target": [
+        "portable"
+      ],
+      "artifactName": "HiddenArmory-Windows-${version}.${ext}"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Game",
+      "artifactName": "HiddenArmory-Linux-${version}.${ext}"
+    },
+    "mac": {
+      "target": [
+        "zip"
+      ],
+      "artifactName": "HiddenArmory-macOS-${version}-${arch}.${ext}",
+      "identity": null
+    }
+  },
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  }
+}

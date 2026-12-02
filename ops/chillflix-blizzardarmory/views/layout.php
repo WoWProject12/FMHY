@@ -8,15 +8,19 @@ $pageTitle = $title ?? $siteName;
 $isCharacter = isset($character) && is_array($character);
 $isAh = !empty($is_ah);
 $isPop = !empty($is_pop);
+$isApps = !empty($is_apps);
 $homeUrl = ba_url('/');
 $ahUrl = ba_url('/ah');
 $popUrl = ba_url('/pop');
+$appsUrl = ba_url('/apps');
 $games = ArmoryGames::all();
 $activeGame = ArmoryGames::normalize((string) ($game ?? ($character['game'] ?? ($default_game ?? 'retail'))));
 $ahGame = ArmoryGames::supportsAuctionHouse($activeGame) ? $activeGame : 'retail';
 $popGame = $activeGame;
-$mode = $isPop ? 'pop' : ($isAh ? 'ah' : 'armory');
-$bodyClass = $isCharacter ? 'page-character' : ($isPop ? 'page-pop' : ($isAh ? 'page-ah' : 'page-home'));
+$mode = $isPop ? 'pop' : ($isAh ? 'ah' : ($isApps ? 'apps' : 'armory'));
+$bodyClass = $isCharacter
+  ? 'page-character'
+  : ($isPop ? 'page-pop' : ($isAh ? 'page-ah' : ($isApps ? 'page-apps' : 'page-home')));
 $clientSkin = match ($activeGame) {
     'retail' => 'retail',
     'mop' => 'mop',
@@ -25,7 +29,7 @@ $clientSkin = match ($activeGame) {
 };
 ?>
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-ba-base="<?= ba_e(ba_base()) ?>">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -34,14 +38,45 @@ $clientSkin = match ($activeGame) {
     body.page-character .wrap--armory { max-width: 100%; overflow-x: hidden; }
     body.is-entering .wrap,
     body.is-entering .footer { opacity: 0; }
+    html.ha-installed [data-ha-apps],
+    html.ha-installed [data-ha-install] { display: none !important; }
   </style>
+  <script>
+    (function () {
+      try {
+        if (window !== window.top) document.documentElement.classList.add("ha-preview");
+        var ua = navigator.userAgent || "";
+        var native = /HiddenArmory(?:Android|Desktop)\//i.test(ua);
+        var standalone = (window.matchMedia && (
+          window.matchMedia("(display-mode: standalone)").matches ||
+          window.matchMedia("(display-mode: minimal-ui)").matches
+        )) || window.navigator.standalone === true;
+        var flagged = false;
+        try { flagged = localStorage.getItem("ha_installed") === "1"; } catch (e) {}
+        if (native || standalone || flagged) {
+          document.documentElement.classList.add("ha-installed");
+          try { localStorage.setItem("ha_installed", "1"); } catch (e) {}
+        }
+      } catch (e) {}
+    })();
+  </script>
   <title><?= ba_e($pageTitle) ?></title>
+  <meta name="theme-color" content="#f8b700">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="HiddenArmory">
+  <link rel="manifest" href="<?= ba_e(ba_url('/manifest.webmanifest')) ?>">
+  <link rel="apple-touch-icon" href="<?= ba_e(ba_asset('brand/apple-touch-icon.png')) ?>">
+  <link rel="icon" type="image/png" sizes="32x32" href="<?= ba_e(ba_asset('brand/favicon-32.png')) ?>">
+  <link rel="icon" type="image/png" sizes="16x16" href="<?= ba_e(ba_asset('brand/favicon-16.png')) ?>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700;800&family=Cormorant+Garamond:wght@600;700&family=IBM+Plex+Sans:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="<?= ba_e(ba_asset('app.css')) ?>">
   <script src="<?= ba_e(ba_asset('vendor/jquery-3.6.0.min.js')) ?>" defer></script>
   <script src="<?= ba_e(ba_asset('vendor/zam-viewer.min.js')) ?>" defer></script>
+  <script src="<?= ba_e(ba_asset('pwa.js')) ?>" defer></script>
   <?php
   // Kick off 3D viewer downloads while the character page HTML is still parsing.
   if ($isCharacter && is_array($character ?? null) && (!array_key_exists('preview_3d', $character) || !empty($character['preview_3d']))) {
@@ -192,7 +227,7 @@ $clientSkin = match ($activeGame) {
       </div>
     </div>
   </div>
-  <header class="site-header <?= $isCharacter ? 'site-header--armory' : ($isPop ? 'site-header--pop' : ($isAh ? 'site-header--ah' : 'site-header--home')) ?>" id="siteHeader">
+  <header class="site-header <?= $isCharacter ? 'site-header--armory' : ($isPop ? 'site-header--pop' : ($isAh ? 'site-header--ah' : ($isApps ? 'site-header--apps' : 'site-header--home'))) ?>" id="siteHeader">
     <div class="site-header-inner">
       <a class="brand" href="<?= ba_e($homeUrl) ?>" aria-label="<?= ba_e($siteName) ?>">
         <span class="brand-mark" aria-hidden="true">
@@ -200,6 +235,18 @@ $clientSkin = match ($activeGame) {
         </span>
         <span class="brand-text" aria-hidden="true">Hidden <em>Armory</em></span>
       </a>
+      <?php
+        $showAppsEntry = !$isApps
+          && !(class_exists('AppDownloads') && AppDownloads::isInstalledClient());
+      ?>
+      <?php if ($showAppsEntry): ?>
+        <a
+          class="ha-apps-entry<?= $isApps ? ' is-on' : '' ?>"
+          data-ha-apps
+          href="<?= ba_e($appsUrl) ?>"
+          title="Download HiddenArmory apps"
+        >Get app</a>
+      <?php endif; ?>
 
       <div
         class="ha-mode ha-mode--tri is-<?= ba_e($mode) ?>"
@@ -279,13 +326,23 @@ $clientSkin = match ($activeGame) {
     </div>
   </header>
 
-  <main class="<?= $isCharacter ? 'wrap wrap--armory' : ($isPop ? 'wrap wrap--pop' : ($isAh ? 'wrap wrap--ah' : 'wrap wrap--home')) ?>">
+  <main class="<?= $isCharacter ? 'wrap wrap--armory' : ($isPop ? 'wrap wrap--pop' : ($isAh ? 'wrap wrap--ah' : ($isApps ? 'wrap wrap--apps' : 'wrap wrap--home'))) ?>">
     <?php require $viewFile; ?>
   </main>
 
+  <?php
+    $showAppsLink = !$isCharacter && !$isApps && empty($hide_apps_link)
+      && !(class_exists('AppDownloads') && AppDownloads::isInstalledClient());
+  ?>
   <?php if (!$isCharacter): ?>
   <footer class="footer footer--home">
-    <?= ba_e($siteName) ?> · Not affiliated with Blizzard.
+    <span><?= ba_e($siteName) ?> · Not affiliated with Blizzard.</span>
+    <?php if ($showAppsLink): ?>
+      <a class="footer-apps" data-ha-apps href="<?= ba_e($appsUrl) ?>">
+        <span class="footer-apps-label">Download apps</span>
+        <span class="footer-apps-meta">Android · Windows · Mac · iPhone</span>
+      </a>
+    <?php endif; ?>
   </footer>
   <?php endif; ?>
 

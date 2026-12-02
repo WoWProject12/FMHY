@@ -128,7 +128,9 @@ $modelJson = json_encode($heroModel, JSON_UNESCAPED_UNICODE);
       </form>
     </div>
   </div>
+
 </section>
+
 
 <?php
   $searchResults = is_array($search_results ?? null) ? $search_results : [];

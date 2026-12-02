@@ -7,6 +7,7 @@ require_once dirname(__DIR__) . '/lib/CharacterSearch.php';
 require_once dirname(__DIR__) . '/lib/AuctionService.php';
 require_once dirname(__DIR__) . '/lib/PopulationService.php';
 require_once dirname(__DIR__) . '/lib/HiddenShare.php';
+require_once dirname(__DIR__) . '/lib/AppDownloads.php';
 
 $config = ba_config();
 $client = new BlizzardClient($config);
@@ -27,6 +28,24 @@ if ($path === '//') {
 }
 
 $gameIds = implode('|', array_map('preg_quote', array_keys(ArmoryGames::all())));
+
+// PWA shell files (must live at site root for correct service-worker scope).
+if ($path === '/manifest.webmanifest' || $path === '/sw.js') {
+    $file = dirname(__DIR__) . '/public' . $path;
+    if (is_file($file)) {
+        $types = [
+            '/manifest.webmanifest' => 'application/manifest+json; charset=utf-8',
+            '/sw.js' => 'application/javascript; charset=utf-8',
+        ];
+        header('Content-Type: ' . ($types[$path] ?? 'application/octet-stream'));
+        header('Cache-Control: public, max-age=300');
+        if ($path === '/sw.js') {
+            header('Service-Worker-Allowed: ' . (ba_base() !== '' ? ba_base() . '/' : '/'));
+        }
+        readfile($file);
+        exit;
+    }
+}
 
 // Routes:
 //   /                                      home / search
@@ -64,6 +83,27 @@ if (preg_match('#^/ah/?$#', $path)) {
         'default_region' => $region,
         'game' => $game,
         'is_ah' => true,
+    ]);
+    exit;
+}
+
+// Counted app package download (APK / desktop shells)
+if (preg_match('#^/download/([^/]+)/?$#', $path, $m)) {
+    AppDownloads::serve(rawurldecode((string) $m[1]));
+    exit;
+}
+
+// Desktop / mobile apps + downloads (hidden inside installed clients)
+if (preg_match('#^/apps/?$#', $path)) {
+    if (AppDownloads::isInstalledClient()) {
+        header('Location: ' . ba_url('/'), true, 302);
+        exit;
+    }
+    ba_render('apps', [
+        'title' => 'Apps — ' . (string) ($config['site_name'] ?? 'HiddenArmory'),
+        'is_apps' => true,
+        'download_counts' => AppDownloads::counts(),
+        'game' => ArmoryGames::normalize((string) ($_GET['game'] ?? $config['default_game'] ?? 'retail')),
     ]);
     exit;
 }

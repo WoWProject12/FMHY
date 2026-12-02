@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.HiddenArmory" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="android:statusBarColor">#050403</item>
+        <item name="android:navigationBarColor">#050403</item>
+        <item name="android:windowBackground">#050403</item>
+        <item name="colorPrimary">#F8B700</item>
+    </style>
+</resources>
