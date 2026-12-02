@@ -188,12 +188,6 @@ final class CharacterService
     }
 
     /**
-     * Rebuild paperdoll model options after display-id resolution changes.
-     *
-     * @param array<string,mixed> $character
-     * @return array<string,mixed>
-     */
-    /**
      * @param array<string,mixed> $character
      */
     private function needsModelDisplayRefresh(array $character): bool
@@ -1310,6 +1304,8 @@ final class CharacterService
         if (!is_array($list)) {
             return [];
         }
+        // Retail journals are 1k–2k pets — only warm media for the first visible page.
+        $liveMediaBudget = 12;
         foreach ($list as $pet) {
             if (!is_array($pet)) {
                 continue;
@@ -1334,7 +1330,8 @@ final class CharacterService
                     . '/npcs/zoom/creature-display-' . (int) $pet['creature_display']['id'] . '.jpg';
             }
             // Only hit pet media for rows still missing both image + icon (keeps large journals fast).
-            if ($icon === '' && $image === '' && $speciesId > 0) {
+            if ($icon === '' && $image === '' && $speciesId > 0 && $liveMediaBudget > 0) {
+                $liveMediaBudget -= 1;
                 $media = $this->client->getPetMedia($game, $region, $speciesId, $locale);
                 foreach ($media['assets'] ?? [] as $asset) {
                     $key = (string) ($asset['key'] ?? '');
@@ -1384,6 +1381,7 @@ final class CharacterService
         }
         $displayMap = $this->mountCreatureDisplayMap();
         $rows = [];
+        $needLive = [];
         $list = $mountsRaw['mounts'] ?? $mountsRaw['collected_mounts'] ?? null;
         if ($list === null && array_is_list($mountsRaw)) {
             $list = $mountsRaw;
@@ -1409,10 +1407,12 @@ final class CharacterService
                 ?? $displayMap[(string) $id]
                 ?? 0
             );
-            // Forever / classic mounts often omit creature_display on the collection
-            // payload — resolve via the game-specific static mount endpoint.
+            // Disk cache only here — never fan out hundreds of live mount GETs on first paint.
             if ($creatureDisplayId <= 0 && $id > 0) {
-                $creatureDisplayId = $this->resolveMountCreatureDisplay($game, $region, $id, $locale);
+                $creatureDisplayId = $this->readMountCreatureDisplayCache($game, $id);
+                if ($creatureDisplayId <= 0) {
+                    $needLive[] = $id;
+                }
             }
             if ($image === '' && $creatureDisplayId > 0) {
                 $image = 'https://render.worldofwarcraft.com/' . $renderHost
@@ -1434,31 +1434,130 @@ final class CharacterService
                 'icon' => $icon !== '' ? $icon : null,
                 'image' => $image !== '' ? $image : null,
                 'quality' => $quality,
+                '_need_display' => $creatureDisplayId <= 0 && $id > 0,
             ];
         }
+
+        // Warm a small parallel batch so the first Mounts page has art; rest learn over time.
+        if ($needLive !== []) {
+            $resolved = $this->prefetchMountCreatureDisplays($game, $region, array_values(array_unique($needLive)), $locale, 40);
+            if ($resolved !== []) {
+                foreach ($rows as &$row) {
+                    if (empty($row['_need_display'])) {
+                        unset($row['_need_display']);
+                        continue;
+                    }
+                    $mid = (int) ($row['id'] ?? 0);
+                    $cd = (int) ($resolved[$mid] ?? 0);
+                    unset($row['_need_display']);
+                    if ($cd <= 0) {
+                        continue;
+                    }
+                    $img = 'https://render.worldofwarcraft.com/' . $renderHost
+                        . '/npcs/zoom/creature-display-' . $cd . '.jpg';
+                    if (($row['image'] ?? null) === null || $row['image'] === '') {
+                        $row['image'] = $img;
+                    }
+                    if (($row['icon'] ?? null) === null || $row['icon'] === '') {
+                        $row['icon'] = $img;
+                    }
+                }
+                unset($row);
+            } else {
+                foreach ($rows as &$row) {
+                    unset($row['_need_display']);
+                }
+                unset($row);
+            }
+        } else {
+            foreach ($rows as &$row) {
+                unset($row['_need_display']);
+            }
+            unset($row);
+        }
+
         return $rows;
     }
 
-    private function resolveMountCreatureDisplay(string $game, string $region, int $mountId, string $locale): int
+    private function readMountCreatureDisplayCache(string $game, int $mountId): int
     {
+        $file = dirname(__DIR__) . '/var/cache/mounts/'
+            . ArmoryGames::normalize($game) . '-' . $mountId . '.json';
+        if (!is_file($file)) {
+            return 0;
+        }
+        $cached = json_decode((string) file_get_contents($file), true);
+        if (!is_array($cached) || (int) ($cached['expires'] ?? 0) <= time()) {
+            return 0;
+        }
+        return (int) ($cached['creature_display_id'] ?? 0);
+    }
+
+    /**
+     * @param list<int> $mountIds
+     * @return array<int,int> mountId => creature_display_id
+     */
+    private function prefetchMountCreatureDisplays(
+        string $game,
+        string $region,
+        array $mountIds,
+        string $locale,
+        int $limit = 40
+    ): array {
+        $game = ArmoryGames::normalize($game);
+        $region = ba_region($region);
+        $limit = max(0, min(80, $limit));
+        $pending = [];
+        $out = [];
+        foreach ($mountIds as $mountId) {
+            $mountId = (int) $mountId;
+            if ($mountId <= 0) {
+                continue;
+            }
+            $cached = $this->readMountCreatureDisplayCache($game, $mountId);
+            if ($cached > 0) {
+                $out[$mountId] = $cached;
+                continue;
+            }
+            if (count($pending) >= $limit) {
+                continue;
+            }
+            $pending[$mountId] = true;
+        }
+        if ($pending === []) {
+            return $out;
+        }
+
+        $ns = ArmoryGames::staticNamespace($game, $region);
+        $requests = [];
+        foreach (array_keys($pending) as $mountId) {
+            $requests['mount_' . $mountId] = [
+                'region' => $region,
+                'path' => '/data/wow/mount/' . $mountId,
+                'namespace' => $ns,
+                'locale' => $locale,
+                'ttl' => 86400 * 30,
+            ];
+        }
+        $fetched = $this->client->getMany($requests);
         $cacheDir = dirname(__DIR__) . '/var/cache/mounts';
         if (!is_dir($cacheDir)) {
             @mkdir($cacheDir, 0775, true);
         }
-        $file = $cacheDir . '/' . ArmoryGames::normalize($game) . '-' . $mountId . '.json';
-        if (is_file($file)) {
-            $cached = json_decode((string) file_get_contents($file), true);
-            if (is_array($cached) && (int) ($cached['expires'] ?? 0) > time()) {
-                return (int) ($cached['creature_display_id'] ?? 0);
+        foreach (array_keys($pending) as $mountId) {
+            $data = $fetched['mount_' . $mountId] ?? null;
+            $id = is_array($data)
+                ? (int) ($data['creature_displays'][0]['id'] ?? $data['creature_display']['id'] ?? 0)
+                : 0;
+            @file_put_contents($cacheDir . '/' . $game . '-' . $mountId . '.json', json_encode([
+                'creature_display_id' => $id,
+                'expires' => time() + 86400 * 30,
+            ]));
+            if ($id > 0) {
+                $out[$mountId] = $id;
             }
         }
-        $data = $this->client->getMount($game, $region, $mountId, $locale);
-        $id = (int) ($data['creature_displays'][0]['id'] ?? $data['creature_display']['id'] ?? 0);
-        @file_put_contents($file, json_encode([
-            'creature_display_id' => $id,
-            'expires' => time() + 86400 * 30,
-        ]));
-        return $id;
+        return $out;
     }
 
     /**
@@ -1483,7 +1582,8 @@ final class CharacterService
             return [];
         }
 
-        // First page of Show more is 10 — keep live toy warm small so profiles stay snappy.
+        // First page of Show more is 10 — only warm that many toy tips live.
+        // Do NOT touch disk/API for the rest on first paint (retail boxes are 600+).
         $liveBudget = 12;
         foreach ($list as $entry) {
             if (!is_array($entry)) {
@@ -1504,17 +1604,16 @@ final class CharacterService
             $source = trim((string) ($entry['source']['name'] ?? $entry['source_name'] ?? ''));
             $sourceDetail = trim((string) ($entry['source_description'] ?? ''));
             $quality = strtoupper((string) ($entry['quality']['type'] ?? $entry['quality'] ?? ''));
-            $meta = null;
 
             $binding = '';
             $spells = [];
-            if ($id > 0) {
-                // Live refresh also backfills tip text (Use:/binding) into the toy cache.
-                $needLive = $liveBudget > 0;
-                $meta = $this->resolveToyMeta($game, $region, $id, $locale, $needLive);
+            if ($id > 0 && $liveBudget > 0) {
+                $meta = $this->resolveToyMeta($game, $region, $id, $locale, true);
                 if ($meta !== null) {
                     if (($meta['fetched'] ?? false) === true) {
                         $liveBudget -= 1;
+                    } else {
+                        $liveBudget -= 1; // cache hit still counts toward first-page warm set
                     }
                     if ($icon === '' && ($meta['icon'] ?? '') !== '') {
                         $icon = (string) $meta['icon'];
@@ -1533,6 +1632,8 @@ final class CharacterService
                     }
                     $binding = trim((string) ($meta['binding'] ?? ''));
                     $spells = is_array($meta['spells'] ?? null) ? $meta['spells'] : [];
+                } else {
+                    $liveBudget -= 1;
                 }
             }
 

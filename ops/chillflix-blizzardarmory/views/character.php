@@ -67,8 +67,13 @@ foreach ($c['equipment'] ?? [] as $eqItem) {
     $itemTips[$slotKey] = ba_item_tip_payload($eqItem);
 }
 $itemTipsJson = json_encode($itemTips, JSON_UNESCAPED_UNICODE) ?: '{}';
+// Only tip payloads for the first toys page — full boxes are 600+ and bloated the HTML.
 $toyTips = [];
+$toyTipBudget = 12;
 foreach ($c['toys'] ?? [] as $toyRow) {
+    if ($toyTipBudget <= 0) {
+        break;
+    }
     if (!is_array($toyRow)) {
         continue;
     }
@@ -77,6 +82,7 @@ foreach ($c['toys'] ?? [] as $toyRow) {
         continue;
     }
     $toyTips[(string) $toyId] = ba_toy_tip_payload($toyRow);
+    $toyTipBudget -= 1;
 }
 $toyTipsJson = json_encode($toyTips, JSON_UNESCAPED_UNICODE) ?: '{}';
 
@@ -688,14 +694,27 @@ if ($overview === [] && !empty($c['stats'])) {
 
   <!-- COLLECTIONS -->
   <?php
-    $petsList = $c['pets'] ?? [];
-    $mountsList = $c['mounts'] ?? [];
-    $toysList = $c['toys'] ?? [];
+    $petsList = is_array($c['pets'] ?? null) ? $c['pets'] : [];
+    $mountsList = is_array($c['mounts'] ?? null) ? $c['mounts'] : [];
+    $toysList = is_array($c['toys'] ?? null) ? $c['toys'] : [];
     $petsCount = (int) ($c['pets_collected'] ?? count($petsList));
     $mountsCount = (int) ($c['mounts_collected'] ?? count($mountsList));
     $toysCount = (int) ($c['toys_collected'] ?? count($toysList));
     $pawIcon = ba_asset('blizzard/icons/paw.svg');
+    // First paint only embeds one page of cards; the rest hydrate from JSON (retail = thousands).
+    $collectionsPageSize = 10;
+    $petsVisible = array_slice($petsList, 0, $collectionsPageSize);
+    $mountsVisible = array_slice($mountsList, 0, $collectionsPageSize);
+    $toysVisible = array_slice($toysList, 0, $collectionsPageSize);
+    $collectionsDataJson = json_encode([
+        'pageSize' => $collectionsPageSize,
+        'pawIcon' => $pawIcon,
+        'pets' => $petsList,
+        'mounts' => $mountsList,
+        'toys' => $toysList,
+    ], JSON_UNESCAPED_UNICODE) ?: '{}';
   ?>
+  <script type="application/json" id="ba-collections-data"><?= $collectionsDataJson ?></script>
   <section class="wow-panel tab-panel CharacterProfile-below contain-max gutter-large Collections" id="tab-collections" hidden>
     <nav class="Collections-subnav" aria-label="Collections">
       <button type="button" class="Collections-subnav-item is-active" data-collections-panel="pets">Pet Journal</button>
@@ -720,8 +739,8 @@ if ($overview === [] && !empty($c['stats'])) {
       <?php if ($petsList === []): ?>
         <p class="muted">No companions collected yet.</p>
       <?php else: ?>
-        <div class="Pet-grid" id="collections-pet-grid" data-infinite-root data-page-size="10">
-          <?php foreach ($petsList as $pet): ?>
+        <div class="Pet-grid" id="collections-pet-grid" data-infinite-root data-page-size="10" data-collection-key="pets">
+          <?php foreach ($petsVisible as $pet): ?>
             <?php
               $renderUrl = (string) ($pet['image'] ?? $pet['icon'] ?? '');
               $quality = strtoupper((string) ($pet['quality'] ?? 'UNCOMMON'));
@@ -773,8 +792,8 @@ if ($overview === [] && !empty($c['stats'])) {
       <?php if ($mountsList === []): ?>
         <p class="muted">No mounts collected yet.</p>
       <?php else: ?>
-        <div class="Pet-grid Mount-grid" id="collections-mount-grid" data-infinite-root data-page-size="10">
-          <?php foreach ($mountsList as $mount): ?>
+        <div class="Pet-grid Mount-grid" id="collections-mount-grid" data-infinite-root data-page-size="10" data-collection-key="mounts">
+          <?php foreach ($mountsVisible as $mount): ?>
             <?php
               $renderUrl = (string) ($mount['image'] ?? $mount['icon'] ?? '');
               $quality = strtoupper((string) ($mount['quality'] ?? 'COMMON'));
@@ -822,8 +841,8 @@ if ($overview === [] && !empty($c['stats'])) {
         <p class="muted">No toys collected yet.</p>
       <?php else: ?>
         <?php /* Official Armory Toy page: dense item-icon tiles (icons/56), not pet creature cards */ ?>
-        <div class="Toy-grid" id="collections-toy-grid" data-infinite-root data-page-size="10">
-          <?php foreach ($toysList as $toy): ?>
+        <div class="Toy-grid" id="collections-toy-grid" data-infinite-root data-page-size="10" data-collection-key="toys">
+          <?php foreach ($toysVisible as $toy): ?>
             <?php
               $iconUrl = (string) ($toy['icon'] ?? $toy['image'] ?? '');
               $qClass = (string) ($toy['quality_class'] ?? ba_quality_class((string) ($toy['quality'] ?? 'COMMON')));

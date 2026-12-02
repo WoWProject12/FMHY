@@ -200,13 +200,158 @@
     });
   }
 
-  /* Paged lists: show 10, then "Show 10 more" — no auto-scroll dump */
+  /* Collections payload: first page is SSR'd; the rest hydrate from JSON on demand. */
+  var collectionsData = null;
+  (function loadCollectionsData() {
+    var el = document.getElementById("ba-collections-data");
+    if (!el) return;
+    try {
+      collectionsData = JSON.parse(el.textContent || "{}");
+    } catch (e) {
+      collectionsData = null;
+    }
+  })();
+
+  function escapeHtml(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function collectionSearchBlob(row, key) {
+    if (key === "toys") {
+      return String(row.name || "") + " " + String(row.source_description || row.source || "");
+    }
+    return String(row.name || "");
+  }
+
+  function renderCollectionItem(row, key, pawIcon) {
+    if (key === "toys") {
+      var qClass = row.quality_class || "q1";
+      var iconUrl = row.icon || row.image || "";
+      var sourceLabel = String(row.source_description || row.source || "").trim();
+      var search = collectionSearchBlob(row, key).toLowerCase();
+      var fav = row.favorite ? ' Toy--favorite' : "";
+      var favBadge = row.favorite
+        ? '<span class="Toy-favorite" title="Favorite" aria-label="Favorite">★</span>'
+        : "";
+      var img = iconUrl
+        ? '<img class="Icon-image" src="' +
+          escapeHtml(iconUrl) +
+          '" alt="" width="56" height="56" loading="lazy" decoding="async">'
+        : '<span class="Toy-icon-empty" aria-hidden="true"></span>';
+      var srcHtml = sourceLabel
+        ? '<span class="Toy-source">' + escapeHtml(sourceLabel) + "</span>"
+        : "";
+      return (
+        '<button type="button" class="Toy ' +
+        escapeHtml(qClass) +
+        fav +
+        '" data-toy-name="' +
+        escapeHtml(search) +
+        '" data-ba-tip-toy="' +
+        (row.id || 0) +
+        '" data-infinite-item aria-label="' +
+        escapeHtml(row.name || "Toy") +
+        '"><span class="Toy-icon GameIcon ' +
+        escapeHtml(qClass) +
+        '">' +
+        favBadge +
+        img +
+        '</span><span class="Toy-name">' +
+        escapeHtml(row.name || "") +
+        "</span>" +
+        srcHtml +
+        "</button>"
+      );
+    }
+
+    var quality = String(row.quality || (key === "pets" ? "UNCOMMON" : "COMMON")).toUpperCase();
+    var renderUrl = row.image || row.icon || "";
+    var search = String(row.name || "").toLowerCase();
+    var nameAttr = key === "mounts" ? "data-mount-name" : "data-pet-name";
+    var renderHtml = renderUrl
+      ? '<div class="Pet-render" role="img" aria-label="' +
+        escapeHtml(row.name || "") +
+        '" style="background-image:url(\'' +
+        escapeHtml(renderUrl) +
+        "')\"></div>"
+      : '<div class="Pet-render Pet-render-none" aria-hidden="true"></div>';
+    var levelHtml = "";
+    if (key === "pets") {
+      levelHtml =
+        '<div class="Pet-level"><img class="Pet-icon-stat" src="' +
+        escapeHtml(pawIcon || "") +
+        '" alt="" width="18" height="18"><span>LEVEL ' +
+        Math.max(1, parseInt(row.level || 1, 10) || 1) +
+        "</span></div>";
+    }
+    return (
+      '<article class="Pet Pet--hover Pet--' +
+      escapeHtml(quality) +
+      '" ' +
+      nameAttr +
+      '="' +
+      escapeHtml(search) +
+      '" data-infinite-item><div class="Pet-render-container">' +
+      renderHtml +
+      '</div><div class="Pet-info"><div class="Pet-info-basic"><span class="Pet-name">' +
+      escapeHtml(row.name || "") +
+      "</span>" +
+      levelHtml +
+      "</div></div></article>"
+    );
+  }
+
+  /* Paged lists: show 10, then "Show 10 more" — hydrate extras from JSON, not giant SSR DOM */
   function setupInfiniteRoot(root) {
     if (!root || root.__baInfinite) return;
     root.__baInfinite = true;
     var pageSize = parseInt(root.getAttribute("data-page-size") || "10", 10) || 10;
-    var sentinel = root.querySelector("[data-infinite-sentinel]");
+    var sentinel =
+      root.parentElement &&
+      root.parentElement.querySelector("[data-infinite-sentinel]");
+    var collectionKey = root.getAttribute("data-collection-key") || "";
     var visible = 0;
+    var filter = "";
+    var hydrated = root.querySelectorAll("[data-infinite-item]").length;
+
+    function sourceRows() {
+      if (!collectionsData || !collectionKey) return null;
+      var rows = collectionsData[collectionKey];
+      return Array.isArray(rows) ? rows : null;
+    }
+
+    function matchingIndexes() {
+      var rows = sourceRows();
+      if (!rows) return null;
+      var out = [];
+      var q = filter;
+      for (var i = 0; i < rows.length; i++) {
+        var blob = collectionSearchBlob(rows[i], collectionKey).toLowerCase();
+        if (!q || blob.indexOf(q) !== -1) out.push(i);
+      }
+      return out;
+    }
+
+    function ensureHydrated(upto) {
+      var rows = sourceRows();
+      if (!rows) return;
+      var matches = matchingIndexes() || [];
+      var need = Math.min(upto, matches.length);
+      while (hydrated < need) {
+        var idx = matches[hydrated];
+        var html = renderCollectionItem(
+          rows[idx],
+          collectionKey,
+          collectionsData && collectionsData.pawIcon
+        );
+        root.insertAdjacentHTML("beforeend", html);
+        hydrated += 1;
+      }
+    }
 
     function matchingItems() {
       return Array.prototype.slice
@@ -217,6 +362,10 @@
     }
 
     function paint() {
+      var rows = sourceRows();
+      if (rows) {
+        ensureHydrated(visible);
+      }
       var items = Array.prototype.slice.call(
         root.querySelectorAll("[data-infinite-item]")
       );
@@ -230,11 +379,12 @@
         matched += 1;
         el.hidden = matched > visible;
       });
+      var totalMatched = rows ? (matchingIndexes() || []).length : matched;
       if (sentinel) {
-        var more = matched > visible;
+        var more = totalMatched > visible;
         sentinel.hidden = !more;
         if (more) {
-          var left = matched - visible;
+          var left = totalMatched - visible;
           var next = Math.min(pageSize, left);
           sentinel.textContent = "Show " + next + " more";
         }
@@ -242,7 +392,10 @@
     }
 
     function revealMore() {
-      var total = matchingItems().length;
+      var rows = sourceRows();
+      var total = rows
+        ? (matchingIndexes() || []).length
+        : matchingItems().length;
       if (visible >= total) return;
       visible = Math.min(total, visible + pageSize);
       paint();
@@ -253,8 +406,49 @@
       revealMore();
     }
 
+    function applyFilter(q) {
+      filter = String(q || "")
+        .trim()
+        .toLowerCase();
+      var rows = sourceRows();
+      if (rows) {
+        root.innerHTML = "";
+        hydrated = 0;
+        visible = 0;
+        revealMore();
+        var emptyId =
+          collectionKey === "pets"
+            ? "collections-pet-empty"
+            : collectionKey === "mounts"
+              ? "collections-mount-empty"
+              : "collections-toy-empty";
+        var emptyEl = document.getElementById(emptyId);
+        if (emptyEl) {
+          emptyEl.hidden = (matchingIndexes() || []).length > 0;
+        }
+        return;
+      }
+      // Legacy DOM-only grids
+      var attr =
+        collectionKey === "toys"
+          ? "data-toy-name"
+          : collectionKey === "mounts"
+            ? "data-mount-name"
+            : "data-pet-name";
+      Array.prototype.forEach.call(
+        root.querySelectorAll("[data-infinite-item]"),
+        function (el) {
+          var name = (el.getAttribute(attr) || "").toLowerCase();
+          var on = !filter || name.indexOf(filter) !== -1;
+          el.classList.toggle("is-search-hidden", !on);
+        }
+      );
+      resetAndShowFirstPage();
+    }
+
     root.__baInfiniteReset = resetAndShowFirstPage;
     root.__baInfinitePaint = paint;
+    root.__baInfiniteFilter = applyFilter;
 
     if (sentinel) {
       sentinel.hidden = true;
@@ -273,7 +467,9 @@
       });
     }
 
-    resetAndShowFirstPage();
+    // SSR already painted first page — count those as visible/hydrated.
+    visible = root.querySelectorAll("[data-infinite-item]").length || pageSize;
+    paint();
   }
 
   document.querySelectorAll("[data-infinite-root]").forEach(setupInfiniteRoot);
@@ -304,45 +500,22 @@
       });
     });
 
-    function bindCollectionSearch(inputId, cardAttr, emptyId) {
+    function bindCollectionSearch(inputId) {
       var input = document.getElementById(inputId);
-      var empty = document.getElementById(emptyId);
       if (!input) return;
       input.addEventListener("input", function () {
         var q = (input.value || "").trim().toLowerCase();
-        var cards = collectionsRoot.querySelectorAll("[" + cardAttr + "]");
-        var matched = 0;
-        cards.forEach(function (card) {
-          var name = (card.getAttribute(cardAttr) || "").toLowerCase();
-          var match = !q || name.indexOf(q) !== -1;
-          card.classList.toggle("is-search-hidden", !match);
-          if (match) matched += 1;
-        });
-        if (empty) empty.hidden = matched !== 0 || cards.length === 0;
-        var root = input.closest("[data-collections-body]");
-        if (root) {
-          var infinite = root.querySelector("[data-infinite-root]");
-          if (infinite && typeof infinite.__baInfiniteReset === "function") {
-            infinite.__baInfiniteReset();
-          }
+        var body = input.closest("[data-collections-body]");
+        var infinite = body && body.querySelector("[data-infinite-root]");
+        if (infinite && typeof infinite.__baInfiniteFilter === "function") {
+          infinite.__baInfiniteFilter(q);
+          return;
         }
       });
     }
-    bindCollectionSearch(
-      "collections-pet-search",
-      "data-pet-name",
-      "collections-pet-empty"
-    );
-    bindCollectionSearch(
-      "collections-mount-search",
-      "data-mount-name",
-      "collections-mount-empty"
-    );
-    bindCollectionSearch(
-      "collections-toy-search",
-      "data-toy-name",
-      "collections-toy-empty"
-    );
+    bindCollectionSearch("collections-pet-search");
+    bindCollectionSearch("collections-mount-search");
+    bindCollectionSearch("collections-toy-search");
   }
 })();
 
