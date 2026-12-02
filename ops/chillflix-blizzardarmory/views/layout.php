@@ -129,6 +129,15 @@ $clientSkin = match ($activeGame) {
           $loaderModelJson = json_encode($loaderNpc, JSON_UNESCAPED_UNICODE);
         ?>
         <div
+          id="ba-loader-bench"
+          class="PageLoader-bench"
+          data-content-path="<?= ba_e($loaderMv) ?>"
+          data-env="live"
+          data-object-id="76513"
+          data-object-type="64"
+          aria-hidden="true"
+        ></div>
+        <div
           id="ba-loader-model"
           class="PageLoader-model"
           data-content-path="<?= ba_e($loaderMv) ?>"

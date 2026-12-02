@@ -6,10 +6,14 @@
 import { generateModels } from "./vendor/wow-model-viewer.js";
 
 var liveViewer = null;
+var benchViewer = null;
 var bootToken = 0;
 var bootInFlight = false;
 var yawTimer = null;
 var watching = false;
+// Zam modelingType.OBJECT — Engineering Workbench display id.
+var BENCH_OBJECT_TYPE = 64;
+var BENCH_OBJECT_IDS = [76513, 273]; // workbench, then classic anvil fallback
 
 function sleep(ms) {
   return new Promise(function (r) {
@@ -30,6 +34,17 @@ function loaderVisible() {
   return !!(el && !el.hidden);
 }
 
+function destroyViewer(viewer) {
+  if (!viewer) return;
+  try {
+    if (typeof viewer.destroy === "function") viewer.destroy();
+  } catch (e) {}
+  try {
+    var r = getRenderer(viewer);
+    if (r && typeof r.destroy === "function") r.destroy();
+  } catch (e) {}
+}
+
 function destroyLoaderModel() {
   bootToken += 1;
   bootInFlight = false;
@@ -37,23 +52,126 @@ function destroyLoaderModel() {
     clearInterval(yawTimer);
     yawTimer = null;
   }
-  if (liveViewer) {
-    try {
-      if (typeof liveViewer.destroy === "function") liveViewer.destroy();
-    } catch (e) {}
-    try {
-      var r = getRenderer(liveViewer);
-      if (r && typeof r.destroy === "function") r.destroy();
-    } catch (e) {}
-    liveViewer = null;
-  }
+  destroyViewer(liveViewer);
+  liveViewer = null;
+  destroyViewer(benchViewer);
+  benchViewer = null;
   var host = document.getElementById("ba-loader-model");
   if (host) {
     host.classList.remove("is-ready");
     while (host.firstChild) host.removeChild(host.firstChild);
   }
+  var bench = document.getElementById("ba-loader-bench");
+  if (bench) {
+    bench.classList.remove("is-ready");
+    while (bench.firstChild) bench.removeChild(bench.firstChild);
+  }
   var fallback = document.getElementById("ba-loader-fallback");
   if (fallback) fallback.hidden = true;
+}
+
+function clearCanvas(host) {
+  try {
+    var canvas = host && host.querySelector("canvas");
+    var gl = canvas && (canvas.getContext("webgl2") || canvas.getContext("webgl"));
+    if (gl && gl.clearColor) {
+      var _clear = gl.clear.bind(gl);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear = function (mask) {
+        gl.clearColor(0, 0, 0, 0);
+        return _clear(mask);
+      };
+    }
+  } catch (e) {}
+}
+
+async function bootWorkbench(contentPath, env, token) {
+  var bench = document.getElementById("ba-loader-bench");
+  if (!bench || !loaderVisible()) return false;
+  if (benchViewer && bench.classList.contains("is-ready") && bench.querySelector("canvas")) {
+    return true;
+  }
+
+  var attrId = parseInt(bench.getAttribute("data-object-id") || "0", 10);
+  var attrType = parseInt(bench.getAttribute("data-object-type") || "0", 10) || BENCH_OBJECT_TYPE;
+  var ids = BENCH_OBJECT_IDS.slice();
+  if (attrId > 0 && ids.indexOf(attrId) === -1) ids.unshift(attrId);
+
+  try {
+    await Promise.race([
+      fetch(contentPath + "meta/object/" + ids[0] + ".json", {
+        credentials: "same-origin",
+      }).catch(function () {
+        return null;
+      }),
+      sleep(1500),
+    ]);
+  } catch (e) {}
+
+  if (token !== bootToken || !loaderVisible()) return false;
+
+  var box = bench.getBoundingClientRect();
+  var waits = 0;
+  while ((box.width < 60 || box.height < 60) && waits < 40) {
+    await sleep(40);
+    box = bench.getBoundingClientRect();
+    waits++;
+  }
+  if (box.width < 60 || box.height < 60) return false;
+
+  var aspect = Math.max(0.8, Math.min(2.2, box.width / Math.max(1, box.height)));
+  while (bench.firstChild) bench.removeChild(bench.firstChild);
+
+  var viewer = null;
+  for (var i = 0; i < ids.length; i++) {
+    if (token !== bootToken || !loaderVisible()) return false;
+    try {
+      viewer = await generateModels(
+        aspect,
+        "#ba-loader-bench",
+        { id: ids[i], type: attrType },
+        env
+      );
+      if (viewer) break;
+    } catch (e) {
+      viewer = null;
+      console.warn("loader bench failed", ids[i], e);
+    }
+  }
+  if (!viewer || token !== bootToken) {
+    destroyViewer(viewer);
+    return false;
+  }
+
+  var canvas = bench.querySelector("canvas");
+  for (var cWait = 0; cWait < 25 && !canvas; cWait++) {
+    await sleep(40);
+    canvas = bench.querySelector("canvas");
+  }
+  if (!canvas) {
+    destroyViewer(viewer);
+    return false;
+  }
+
+  benchViewer = viewer;
+  clearCanvas(bench);
+  try {
+    var r = getRenderer(benchViewer);
+    if (r && typeof r.distance === "number" && r.distance > 0) {
+      var d = r.distance * 0.72;
+      if (typeof benchViewer.setDistance === "function") benchViewer.setDistance(d);
+      else r.distance = d;
+    }
+    if (typeof benchViewer.setZenith === "function") {
+      benchViewer.setZenith(Math.PI / 2.35);
+    }
+    if (typeof benchViewer.setAzimuth === "function") {
+      benchViewer.setAzimuth(0.15);
+    }
+  } catch (e) {}
+
+  bench.classList.add("is-ready");
+  return true;
 }
 
 async function waitForLibs(maxMs) {
@@ -162,8 +280,8 @@ async function bootLoaderModel() {
     return false;
   }
 
-  host.style.width = "220px";
-  host.style.height = "220px";
+  host.style.width = "240px";
+  host.style.height = "240px";
   var box = host.getBoundingClientRect();
   var waits = 0;
   while ((box.width < 80 || box.height < 80) && waits < 50) {
@@ -181,6 +299,9 @@ async function bootLoaderModel() {
     window.__baBootInFlight = false;
     return false;
   }
+
+  // Kick the workbench in parallel so the table is there while she works.
+  var benchPromise = bootWorkbench(contentPath, env, token);
 
   var aspect = Math.max(0.45, Math.min(1.35, box.width / Math.max(1, box.height)));
   while (host.firstChild) host.removeChild(host.firstChild);
@@ -232,18 +353,7 @@ async function bootLoaderModel() {
     }
   } catch (e) {}
 
-  // Transparent clear so the dark panel shows through (same trick as home hero).
-  try {
-    var gl = canvas.getContext("webgl2") || canvas.getContext("webgl");
-    if (gl && gl.clearColor) {
-      var _clear = gl.clear.bind(gl);
-      gl.clearColor(0, 0, 0, 0);
-      gl.clear = function (mask) {
-        gl.clearColor(0, 0, 0, 0);
-        return _clear(mask);
-      };
-    }
-  } catch (e) {}
+  clearCanvas(host);
 
   // Force a crafting loop. Zam's getListAnimations() is often empty right after
   // boot, so we try known work emotes directly instead of falling back to Stand.
@@ -317,21 +427,26 @@ async function bootLoaderModel() {
       window.__baLoaderAnim = workAnim;
     }, 400);
 
-    if (typeof liveViewer.setZenith === "function") liveViewer.setZenith(Math.PI / 2);
+    if (typeof liveViewer.setZenith === "function") liveViewer.setZenith(Math.PI / 2.05);
     var r = getRenderer(liveViewer);
     if (r && typeof r.distance === "number" && r.distance > 0) {
-      var d = r.distance * 0.92;
+      // Pull back a touch so the workbench reads under the hands.
+      var d = r.distance * 1.02;
       if (typeof liveViewer.setDistance === "function") liveViewer.setDistance(d);
       else r.distance = d;
     }
     if (r && r.lookAt && typeof r.lookAt.y === "number") {
-      r.lookAt.y += Math.max(0.06, Math.abs(r.distance || 1) * 0.025);
+      r.lookAt.y -= Math.max(0.04, Math.abs(r.distance || 1) * 0.02);
     }
   } catch (e) {}
 
   host.classList.add("is-ready");
   var fallback = document.getElementById("ba-loader-fallback");
   if (fallback) fallback.hidden = true;
+
+  try {
+    await benchPromise;
+  } catch (e) {}
 
   var baseAz = 0;
   try {
@@ -344,18 +459,17 @@ async function bootLoaderModel() {
     if (!liveViewer || !loaderVisible()) return;
     try {
       var t = (performance.now() - t0) / 1000;
-      var yaw = baseAz + Math.sin(t * 0.4) * 0.35;
+      var yaw = baseAz + Math.sin(t * 0.4) * 0.28;
       if (typeof liveViewer.setAzimuth === "function") liveViewer.setAzimuth(yaw);
-      if (typeof liveViewer.setZenith === "function") liveViewer.setZenith(Math.PI / 2);
+      if (typeof liveViewer.setZenith === "function") liveViewer.setZenith(Math.PI / 2.05);
+      // Keep bench yaw loosely matched so the table doesn't drift apart.
+      if (benchViewer && typeof benchViewer.setAzimuth === "function") {
+        benchViewer.setAzimuth(0.15 + Math.sin(t * 0.4) * 0.08);
+      }
       // Keep the work loop alive — Zam sometimes drops back to Stand.
       if (t - lastAnimNudge > 1.6) {
         lastAnimNudge = t;
-        if (typeof liveViewer.setAnimation === "function") {
-          liveViewer.setAnimation(workAnim);
-        }
-        if (typeof liveViewer.setAnimPaused === "function") {
-          liveViewer.setAnimPaused(false);
-        }
+        applyWorkAnim(liveViewer, workAnim);
       }
     } catch (e) {}
   }, 40);
