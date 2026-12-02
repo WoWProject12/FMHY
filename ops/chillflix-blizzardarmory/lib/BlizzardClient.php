@@ -113,6 +113,26 @@ final class BlizzardClient
         string $locale,
         string $realm = ''
     ): array {
+        $bundle = $this->getCharacterBundle($game, $region, $nameOrSlug, $locale, $realm);
+        unset($bundle['profile']);
+        return $bundle;
+    }
+
+    /**
+     * Profile + extras in a single parallel Battle.net round-trip (faster cold loads).
+     *
+     * @return array{
+     *   profile:?array,equipment:array,specializations:array,media:array,pvp:array,statistics:array,
+     *   professions:array,reputations:array,pets:array,mounts:array,toys:array
+     * }
+     */
+    public function getCharacterBundle(
+        string $game,
+        string $region,
+        string $nameOrSlug,
+        string $locale,
+        string $realm = ''
+    ): array {
         $region = ba_region($region);
         $game = ArmoryGames::normalize($game);
         $base = ArmoryGames::characterPath($game, $region, $nameOrSlug, $realm);
@@ -120,6 +140,7 @@ final class BlizzardClient
         $ttl = max($this->cacheTtl, 600);
 
         $requests = [
+            'profile' => ['region' => $region, 'path' => $base, 'namespace' => $ns, 'locale' => $locale, 'ttl' => $ttl],
             'equipment' => ['region' => $region, 'path' => $base . '/equipment', 'namespace' => $ns, 'locale' => $locale, 'ttl' => $ttl],
             'specializations' => ['region' => $region, 'path' => $base . '/specializations', 'namespace' => $ns, 'locale' => $locale, 'ttl' => $ttl],
             'media' => ['region' => $region, 'path' => $base . '/character-media', 'namespace' => $ns, 'locale' => $locale, 'ttl' => $ttl],
@@ -138,7 +159,13 @@ final class BlizzardClient
             $out['pets'] = $fallback;
         }
 
+        $profile = is_array($out['profile'] ?? null) ? $out['profile'] : null;
+        if ($profile !== null && empty($profile['id'])) {
+            $profile = null;
+        }
+
         return [
+            'profile' => $profile,
             'equipment' => is_array($out['equipment'] ?? null) ? $out['equipment'] : [],
             'specializations' => is_array($out['specializations'] ?? null) ? $out['specializations'] : [],
             'media' => is_array($out['media'] ?? null) ? $out['media'] : [],

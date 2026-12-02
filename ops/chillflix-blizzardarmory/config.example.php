@@ -16,7 +16,7 @@ return [
     'default_region' => 'all',
     'default_locale' => 'en_GB',
     'cache_ttl_seconds' => 600,
-    'character_cache_ttl_seconds' => 120,
+    'character_cache_ttl_seconds' => 900,
     'cache_dir' => __DIR__ . '/var/cache',
     'asset_version' => '169',
     // Optional dedicated secret for /h/{token} hidden share links.

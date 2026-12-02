@@ -71,41 +71,80 @@ final class DisplayIdService
      * Warm missing display IDs with one parallel Wowhead XML round-trip.
      *
      * @param list<int> $itemIds
+     * @return array<int, ?int> itemId => display id (null if unresolved)
      */
-    public function prefetch(array $itemIds, string $game = 'forever'): void
+    public function prefetch(array $itemIds, string $game = 'forever'): array
     {
         $game = ArmoryGames::normalize($game);
+        $resolved = [];
         $pending = [];
         foreach ($itemIds as $itemId) {
             $itemId = (int) $itemId;
             if ($itemId <= 0) {
                 continue;
             }
-            if ($this->readCache($itemId, $game) !== null) {
+            if (array_key_exists($itemId, $resolved)) {
+                continue;
+            }
+            $cached = $this->readCache($itemId, $game);
+            if ($cached !== null) {
+                $resolved[$itemId] = $cached > 0 ? $cached : null;
                 continue;
             }
             $pending[$itemId] = $this->wowheadXmlUrl($itemId, $game);
         }
         if ($pending === []) {
-            return;
+            return $resolved;
         }
 
         $bodies = $this->httpGetMany($pending);
+        $retailHtml = [];
         foreach ($pending as $itemId => $_url) {
             $body = $bodies[$itemId] ?? null;
             if (!is_string($body) || $body === '') {
-                // Leave uncached so displayId() can retry / HTML-fallback.
+                // Leave uncached so displayId() can retry later.
+                $resolved[$itemId] = null;
                 continue;
             }
             $displayId = 0;
+            $gotXml = false;
             if (preg_match('/icon\s+displayId="(\d+)"/', $body, $m)) {
                 $displayId = (int) $m[1];
+                $gotXml = true;
+            } elseif (str_contains($body, '<item') || str_contains($body, 'displayId')) {
+                $gotXml = true;
             }
-            if ($displayId > 0) {
+
+            // Retail items often need the HTML gatherer blob when XML has displayId="0".
+            if ($displayId <= 0 && $game === 'retail') {
+                $retailHtml[$itemId] = 'https://www.wowhead.com/item=' . $itemId;
+                continue;
+            }
+
+            if ($gotXml) {
                 $this->writeCache($itemId, $game, $displayId);
             }
-            // displayId="0" or missing: leave for displayId() retail HTML path.
+            $resolved[$itemId] = $displayId > 0 ? $displayId : null;
         }
+
+        if ($retailHtml !== []) {
+            $htmlBodies = $this->httpGetMany($retailHtml);
+            foreach ($retailHtml as $itemId => $_url) {
+                $html = $htmlBodies[$itemId] ?? null;
+                $displayId = 0;
+                if (is_string($html) && $html !== '') {
+                    if (preg_match('/"' . $itemId . '"\s*:\s*\{[^}]*"displayid"\s*:\s*(\d+)/', $html, $m)) {
+                        $displayId = (int) $m[1];
+                    } elseif (preg_match('/"displayid"\s*:\s*(\d+)/i', $html, $m)) {
+                        $displayId = (int) $m[1];
+                    }
+                    $this->writeCache($itemId, $game, $displayId);
+                }
+                $resolved[$itemId] = $displayId > 0 ? $displayId : null;
+            }
+        }
+
+        return $resolved;
     }
 
     private function readCache(int $itemId, string $game): ?int

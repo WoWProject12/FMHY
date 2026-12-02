@@ -58,9 +58,11 @@ final class CharacterService
         if ($this->client->hasCredentials()) {
             $cached = $this->readCharacterCache($game, $region, $slug, $locale, $realm);
             if ($cached !== null) {
-                // Re-resolve display IDs on cache hits so a past Wowhead miss
-                // cannot leave the 3D paperdoll naked until the character TTL dies.
-                $cached['character'] = $this->refreshModelDisplays($cached['character']);
+                // Only re-hit Wowhead when the cached paperdoll is missing display IDs.
+                if ($this->needsModelDisplayRefresh($cached['character'])) {
+                    $cached['character'] = $this->refreshModelDisplays($cached['character']);
+                    $this->writeCharacterCache($game, $region, $slug, $locale, $realm, $cached);
+                }
                 return $cached;
             }
 
@@ -191,6 +193,34 @@ final class CharacterService
      * @param array<string,mixed> $character
      * @return array<string,mixed>
      */
+    /**
+     * @param array<string,mixed> $character
+     */
+    private function needsModelDisplayRefresh(array $character): bool
+    {
+        $equipment = $character['equipment'] ?? null;
+        if (!is_array($equipment) || $equipment === []) {
+            return false;
+        }
+        foreach ($equipment as $eq) {
+            if (!is_array($eq)) {
+                continue;
+            }
+            $itemId = (int) ($eq['id'] ?? 0);
+            if ($itemId <= 0) {
+                continue;
+            }
+            if ((int) ($eq['display_id_real'] ?? 0) <= 0 && (int) ($eq['display_id'] ?? 0) <= 0) {
+                return true;
+            }
+        }
+        // Model payloads missing while gear exists → rebuild once.
+        if (empty($character['model']) || empty($character['model_real'])) {
+            return true;
+        }
+        return false;
+    }
+
     private function refreshModelDisplays(array $character): array
     {
         $game = ArmoryGames::normalize((string) ($character['game'] ?? 'forever'));
@@ -232,15 +262,22 @@ final class CharacterService
                 $ids[$mogId] = true;
             }
         }
-        if ($ids !== []) {
-            $this->displays->prefetch(array_keys($ids), $game);
-        }
+        $resolved = $ids !== []
+            ? $this->displays->prefetch(array_keys($ids), $game)
+            : [];
 
         foreach ($items as &$item) {
             $itemId = (int) ($item['id'] ?? 0);
             $mogId = (int) ($item['transmog_item_id'] ?? 0);
-            $real = $this->displays->displayId($itemId, $game);
-            $mog = $mogId > 0 ? $this->displays->displayId($mogId, $game) : null;
+            $real = array_key_exists($itemId, $resolved)
+                ? $resolved[$itemId]
+                : $this->displays->displayId($itemId, $game);
+            $mog = null;
+            if ($mogId > 0) {
+                $mog = array_key_exists($mogId, $resolved)
+                    ? $resolved[$mogId]
+                    : $this->displays->displayId($mogId, $game);
+            }
             // Hidden transmog (display 0 / unresolved) must fall back to real gear.
             if ($mog === null && !empty($item['display_id'])) {
                 $existing = (int) $item['display_id'];
@@ -269,23 +306,23 @@ final class CharacterService
         string $locale,
         string $realm = ''
     ): ?array {
-        $profile = $this->client->getCharacter($game, $region, $slug, $locale, $realm);
+        // Profile + equipment/media/collections in one parallel Battle.net round-trip.
+        $bundle = $this->client->getCharacterBundle($game, $region, $slug, $locale, $realm);
+        $profile = $bundle['profile'];
         if ($profile === null || empty($profile['id'])) {
             return null;
         }
 
-        // One parallel round-trip for the rest of the profile (was 9–10 serial calls).
-        $extras = $this->client->getCharacterExtras($game, $region, $slug, $locale, $realm);
-        $equipment = $extras['equipment'];
-        $specs = $extras['specializations'];
-        $media = $extras['media'];
-        $pvp = $extras['pvp'];
-        $statistics = $extras['statistics'];
-        $professions = $extras['professions'];
-        $reputations = $extras['reputations'];
-        $collections = $extras['pets'];
-        $mountsRaw = $extras['mounts'];
-        $toysRaw = $extras['toys'];
+        $equipment = $bundle['equipment'];
+        $specs = $bundle['specializations'];
+        $media = $bundle['media'];
+        $pvp = $bundle['pvp'];
+        $statistics = $bundle['statistics'];
+        $professions = $bundle['professions'];
+        $reputations = $bundle['reputations'];
+        $collections = $bundle['pets'];
+        $mountsRaw = $bundle['mounts'];
+        $toysRaw = $bundle['toys'];
 
         // Warm item + media docs in parallel before normalize walks gear one-by-one.
         $itemIds = [];
@@ -302,8 +339,11 @@ final class CharacterService
                 $itemIds[$mogId] = true;
             }
         }
+        // Wowhead display IDs first (often the slow cold piece), then Blizzard item docs.
         if ($itemIds !== []) {
-            $this->client->prefetchItems($game, $region, array_keys($itemIds), $locale);
+            $ids = array_keys($itemIds);
+            $this->displays->prefetch($ids, $game);
+            $this->client->prefetchItems($game, $region, $ids, $locale);
         }
 
         $character = $this->normalize(
@@ -478,7 +518,7 @@ final class CharacterService
         if (!is_dir($dir)) {
             @mkdir($dir, 0775, true);
         }
-        $ttl = 120;
+        $ttl = 900;
         $cfg = ba_config();
         if (isset($cfg['character_cache_ttl_seconds'])) {
             $ttl = max(30, (int) $cfg['character_cache_ttl_seconds']);
