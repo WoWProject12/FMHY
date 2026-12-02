@@ -7,6 +7,7 @@ require_once dirname(__DIR__) . '/lib/CharacterSearch.php';
 require_once dirname(__DIR__) . '/lib/AuctionService.php';
 require_once dirname(__DIR__) . '/lib/PopulationService.php';
 require_once dirname(__DIR__) . '/lib/HiddenShare.php';
+require_once dirname(__DIR__) . '/lib/AppDownloads.php';
 
 $config = ba_config();
 $client = new BlizzardClient($config);
@@ -86,11 +87,22 @@ if (preg_match('#^/ah/?$#', $path)) {
     exit;
 }
 
-// Desktop / mobile apps + downloads
+// Counted app package download (APK / desktop shells)
+if (preg_match('#^/download/([^/]+)/?$#', $path, $m)) {
+    AppDownloads::serve(rawurldecode((string) $m[1]));
+    exit;
+}
+
+// Desktop / mobile apps + downloads (hidden inside installed clients)
 if (preg_match('#^/apps/?$#', $path)) {
+    if (AppDownloads::isInstalledClient()) {
+        header('Location: ' . ba_url('/'), true, 302);
+        exit;
+    }
     ba_render('apps', [
         'title' => 'Apps — ' . (string) ($config['site_name'] ?? 'HiddenArmory'),
         'is_apps' => true,
+        'download_counts' => AppDownloads::counts(),
         'game' => ArmoryGames::normalize((string) ($_GET['game'] ?? $config['default_game'] ?? 'retail')),
     ]);
     exit;

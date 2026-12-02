@@ -29,7 +29,7 @@ $clientSkin = match ($activeGame) {
 };
 ?>
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-ba-base="<?= ba_e(ba_base()) ?>">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -38,7 +38,27 @@ $clientSkin = match ($activeGame) {
     body.page-character .wrap--armory { max-width: 100%; overflow-x: hidden; }
     body.is-entering .wrap,
     body.is-entering .footer { opacity: 0; }
+    html.ha-installed [data-ha-apps],
+    html.ha-installed [data-ha-install] { display: none !important; }
   </style>
+  <script>
+    (function () {
+      try {
+        var ua = navigator.userAgent || "";
+        var native = /HiddenArmory(?:Android|Desktop)\//i.test(ua);
+        var standalone = (window.matchMedia && (
+          window.matchMedia("(display-mode: standalone)").matches ||
+          window.matchMedia("(display-mode: minimal-ui)").matches
+        )) || window.navigator.standalone === true;
+        var flagged = false;
+        try { flagged = localStorage.getItem("ha_installed") === "1"; } catch (e) {}
+        if (native || standalone || flagged) {
+          document.documentElement.classList.add("ha-installed");
+          try { localStorage.setItem("ha_installed", "1"); } catch (e) {}
+        }
+      } catch (e) {}
+    })();
+  </script>
   <title><?= ba_e($pageTitle) ?></title>
   <meta name="theme-color" content="#f8b700">
   <meta name="mobile-web-app-capable" content="yes">
@@ -297,10 +317,16 @@ $clientSkin = match ($activeGame) {
     <?php require $viewFile; ?>
   </main>
 
+  <?php
+    $showAppsLink = !$isCharacter && !$isApps && empty($hide_apps_link)
+      && !(class_exists('AppDownloads') && AppDownloads::isInstalledClient());
+  ?>
   <?php if (!$isCharacter): ?>
   <footer class="footer footer--home">
     <span><?= ba_e($siteName) ?> · Not affiliated with Blizzard.</span>
-    <a class="footer-apps" href="<?= ba_e($appsUrl) ?>">Get the apps</a>
+    <?php if ($showAppsLink): ?>
+      <a class="footer-apps" data-ha-apps href="<?= ba_e($appsUrl) ?>">Apps</a>
+    <?php endif; ?>
   </footer>
   <?php endif; ?>
 
