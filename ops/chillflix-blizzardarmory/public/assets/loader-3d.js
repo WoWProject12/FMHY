@@ -157,16 +157,21 @@ async function bootWorkbench(contentPath, env, token) {
   clearCanvas(bench);
   try {
     var r = getRenderer(benchViewer);
+    // Look slightly down onto the tabletop so it reads as a surface under the hands.
+    if (typeof benchViewer.setZenith === "function") {
+      benchViewer.setZenith(1.05);
+    }
+    if (typeof benchViewer.setAzimuth === "function") {
+      benchViewer.setAzimuth(0.05);
+    }
     if (r && typeof r.distance === "number" && r.distance > 0) {
-      var d = r.distance * 0.72;
+      var d = r.distance * 0.85;
       if (typeof benchViewer.setDistance === "function") benchViewer.setDistance(d);
       else r.distance = d;
     }
-    if (typeof benchViewer.setZenith === "function") {
-      benchViewer.setZenith(Math.PI / 2.35);
-    }
-    if (typeof benchViewer.setAzimuth === "function") {
-      benchViewer.setAzimuth(0.15);
+    if (r && r.lookAt && typeof r.lookAt.y === "number") {
+      // Keep the tabletop near the top of the bench canvas (meets the NPC).
+      r.lookAt.y += Math.max(0.05, Math.abs(r.distance || 1) * 0.04);
     }
   } catch (e) {}
 
@@ -281,7 +286,7 @@ async function bootLoaderModel() {
   }
 
   host.style.width = "240px";
-  host.style.height = "240px";
+  host.style.height = "220px";
   var box = host.getBoundingClientRect();
   var waits = 0;
   while ((box.width < 80 || box.height < 80) && waits < 50) {
@@ -427,16 +432,16 @@ async function bootLoaderModel() {
       window.__baLoaderAnim = workAnim;
     }, 400);
 
-    if (typeof liveViewer.setZenith === "function") liveViewer.setZenith(Math.PI / 2.05);
+    // Keep the NPC upright in the upper workshop — table is the lower strip.
+    if (typeof liveViewer.setZenith === "function") liveViewer.setZenith(Math.PI / 2);
     var r = getRenderer(liveViewer);
     if (r && typeof r.distance === "number" && r.distance > 0) {
-      // Pull back a touch so the workbench reads under the hands.
-      var d = r.distance * 1.02;
+      var d = r.distance * 0.95;
       if (typeof liveViewer.setDistance === "function") liveViewer.setDistance(d);
       else r.distance = d;
     }
     if (r && r.lookAt && typeof r.lookAt.y === "number") {
-      r.lookAt.y -= Math.max(0.04, Math.abs(r.distance || 1) * 0.02);
+      r.lookAt.y += Math.max(0.05, Math.abs(r.distance || 1) * 0.03);
     }
   } catch (e) {}
 
@@ -461,10 +466,12 @@ async function bootLoaderModel() {
       var t = (performance.now() - t0) / 1000;
       var yaw = baseAz + Math.sin(t * 0.4) * 0.28;
       if (typeof liveViewer.setAzimuth === "function") liveViewer.setAzimuth(yaw);
-      if (typeof liveViewer.setZenith === "function") liveViewer.setZenith(Math.PI / 2.05);
-      // Keep bench yaw loosely matched so the table doesn't drift apart.
+      if (typeof liveViewer.setZenith === "function") liveViewer.setZenith(Math.PI / 2);
       if (benchViewer && typeof benchViewer.setAzimuth === "function") {
-        benchViewer.setAzimuth(0.15 + Math.sin(t * 0.4) * 0.08);
+        benchViewer.setAzimuth(0.05 + Math.sin(t * 0.4) * 0.06);
+      }
+      if (benchViewer && typeof benchViewer.setZenith === "function") {
+        benchViewer.setZenith(1.05);
       }
       // Keep the work loop alive — Zam sometimes drops back to Stand.
       if (t - lastAnimNudge > 1.6) {
