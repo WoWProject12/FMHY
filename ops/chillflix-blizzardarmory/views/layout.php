@@ -97,11 +97,11 @@ $clientSkin = match ($activeGame) {
       <div class="PageLoader-workshop" aria-hidden="true">
         <?php
           $loaderMv = rtrim(ba_url('/mv/modelviewer/live'), '/') . '/';
-          // Bare-headed engineer. Slot MUST be 21 (MAIN_HAND) — wow-model-viewer
-          // strips 13 (ONE_HAND) from character.items, which left empty hands.
+          // Bare-headed digger with Mining Pick (2H slot 17, display 1379).
+          // No separate table prop — just dig anim (WorkMine).
           $loaderNpc = (random_int(0, 1) === 0)
             ? [
-                // Gnome male — Arclight Spanner
+                // Gnome male
                 'race' => 7,
                 'gender' => 0,
                 'skin' => 5,
@@ -110,11 +110,11 @@ $clientSkin = match ($activeGame) {
                 'hairColor' => 1,
                 'facialStyle' => 3,
                 'items' => [
-                  [21, 7494], // Arclight Spanner
+                  [17, 1379], // Mining Pick
                 ],
               ]
             : [
-                // Goblin male — same spanner
+                // Goblin male
                 'race' => 9,
                 'gender' => 0,
                 'skin' => 3,
@@ -123,20 +123,11 @@ $clientSkin = match ($activeGame) {
                 'hairColor' => 4,
                 'facialStyle' => 1,
                 'items' => [
-                  [21, 7494], // Arclight Spanner
+                  [17, 1379], // Mining Pick
                 ],
               ];
           $loaderModelJson = json_encode($loaderNpc, JSON_UNESCAPED_UNICODE);
         ?>
-        <div
-          id="ba-loader-bench"
-          class="PageLoader-bench"
-          data-content-path="<?= ba_e($loaderMv) ?>"
-          data-env="live"
-          data-object-id="76513"
-          data-object-type="64"
-          aria-hidden="true"
-        ></div>
         <div
           id="ba-loader-model"
           class="PageLoader-model"

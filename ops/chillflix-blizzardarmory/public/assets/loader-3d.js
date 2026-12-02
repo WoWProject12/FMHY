@@ -1,19 +1,18 @@
 /**
- * Page-loader workshop NPC — same retail Zam path as the homepage undead hero.
- * Auto-boots whenever #ba-page-loader is visible. Single-flight so concurrent
- * boots (module + header + MutationObserver) cannot wipe each other's canvas.
+ * Page-loader workshop NPC — retail Zam gnome/goblin with a mining pick,
+ * looping a dig / WorkMine anim. No separate prop canvas (table framing failed).
  */
 import { generateModels } from "./vendor/wow-model-viewer.js";
 
 var liveViewer = null;
-var benchViewer = null;
 var bootToken = 0;
 var bootInFlight = false;
 var yawTimer = null;
 var watching = false;
-// Zam modelingType.OBJECT — Engineering Workbench display id.
-var BENCH_OBJECT_TYPE = 64;
-var BENCH_OBJECT_IDS = [76513, 273]; // workbench, then classic anvil fallback
+
+// Mining Pick (item 2901) — 2H axe subclass, so slot 17 (not 13/21).
+var PICK_SLOT = 17;
+var PICK_DISPLAY_ID = 1379;
 
 function sleep(ms) {
   return new Promise(function (r) {
@@ -34,17 +33,6 @@ function loaderVisible() {
   return !!(el && !el.hidden);
 }
 
-function destroyViewer(viewer) {
-  if (!viewer) return;
-  try {
-    if (typeof viewer.destroy === "function") viewer.destroy();
-  } catch (e) {}
-  try {
-    var r = getRenderer(viewer);
-    if (r && typeof r.destroy === "function") r.destroy();
-  } catch (e) {}
-}
-
 function destroyLoaderModel() {
   bootToken += 1;
   bootInFlight = false;
@@ -52,19 +40,20 @@ function destroyLoaderModel() {
     clearInterval(yawTimer);
     yawTimer = null;
   }
-  destroyViewer(liveViewer);
-  liveViewer = null;
-  destroyViewer(benchViewer);
-  benchViewer = null;
+  if (liveViewer) {
+    try {
+      if (typeof liveViewer.destroy === "function") liveViewer.destroy();
+    } catch (e) {}
+    try {
+      var r = getRenderer(liveViewer);
+      if (r && typeof r.destroy === "function") r.destroy();
+    } catch (e) {}
+    liveViewer = null;
+  }
   var host = document.getElementById("ba-loader-model");
   if (host) {
     host.classList.remove("is-ready");
     while (host.firstChild) host.removeChild(host.firstChild);
-  }
-  var bench = document.getElementById("ba-loader-bench");
-  if (bench) {
-    bench.classList.remove("is-ready");
-    while (bench.firstChild) bench.removeChild(bench.firstChild);
   }
   var fallback = document.getElementById("ba-loader-fallback");
   if (fallback) fallback.hidden = true;
@@ -83,100 +72,6 @@ function clearCanvas(host) {
       };
     }
   } catch (e) {}
-}
-
-async function bootWorkbench(contentPath, env, token) {
-  var bench = document.getElementById("ba-loader-bench");
-  if (!bench || !loaderVisible()) return false;
-  if (benchViewer && bench.classList.contains("is-ready") && bench.querySelector("canvas")) {
-    return true;
-  }
-
-  var attrId = parseInt(bench.getAttribute("data-object-id") || "0", 10);
-  var attrType = parseInt(bench.getAttribute("data-object-type") || "0", 10) || BENCH_OBJECT_TYPE;
-  var ids = BENCH_OBJECT_IDS.slice();
-  if (attrId > 0 && ids.indexOf(attrId) === -1) ids.unshift(attrId);
-
-  try {
-    await Promise.race([
-      fetch(contentPath + "meta/object/" + ids[0] + ".json", {
-        credentials: "same-origin",
-      }).catch(function () {
-        return null;
-      }),
-      sleep(1500),
-    ]);
-  } catch (e) {}
-
-  if (token !== bootToken || !loaderVisible()) return false;
-
-  var box = bench.getBoundingClientRect();
-  var waits = 0;
-  while ((box.width < 60 || box.height < 60) && waits < 40) {
-    await sleep(40);
-    box = bench.getBoundingClientRect();
-    waits++;
-  }
-  if (box.width < 60 || box.height < 60) return false;
-
-  var aspect = Math.max(0.8, Math.min(2.2, box.width / Math.max(1, box.height)));
-  while (bench.firstChild) bench.removeChild(bench.firstChild);
-
-  var viewer = null;
-  for (var i = 0; i < ids.length; i++) {
-    if (token !== bootToken || !loaderVisible()) return false;
-    try {
-      viewer = await generateModels(
-        aspect,
-        "#ba-loader-bench",
-        { id: ids[i], type: attrType },
-        env
-      );
-      if (viewer) break;
-    } catch (e) {
-      viewer = null;
-      console.warn("loader bench failed", ids[i], e);
-    }
-  }
-  if (!viewer || token !== bootToken) {
-    destroyViewer(viewer);
-    return false;
-  }
-
-  var canvas = bench.querySelector("canvas");
-  for (var cWait = 0; cWait < 25 && !canvas; cWait++) {
-    await sleep(40);
-    canvas = bench.querySelector("canvas");
-  }
-  if (!canvas) {
-    destroyViewer(viewer);
-    return false;
-  }
-
-  benchViewer = viewer;
-  clearCanvas(bench);
-  try {
-    var r = getRenderer(benchViewer);
-    // Look slightly down onto the tabletop so it reads as a surface under the hands.
-    if (typeof benchViewer.setZenith === "function") {
-      benchViewer.setZenith(1.05);
-    }
-    if (typeof benchViewer.setAzimuth === "function") {
-      benchViewer.setAzimuth(0.05);
-    }
-    if (r && typeof r.distance === "number" && r.distance > 0) {
-      var d = r.distance * 0.85;
-      if (typeof benchViewer.setDistance === "function") benchViewer.setDistance(d);
-      else r.distance = d;
-    }
-    if (r && r.lookAt && typeof r.lookAt.y === "number") {
-      // Keep the tabletop near the top of the bench canvas (meets the NPC).
-      r.lookAt.y += Math.max(0.05, Math.abs(r.distance || 1) * 0.04);
-    }
-  } catch (e) {}
-
-  bench.classList.add("is-ready");
-  return true;
 }
 
 async function waitForLibs(maxMs) {
@@ -219,6 +114,30 @@ function ensureWhShim() {
   }
 }
 
+function applyDigAnim(viewer, name) {
+  if (!viewer) return false;
+  try {
+    var actor =
+      (viewer.renderer &&
+        viewer.renderer.actors &&
+        viewer.renderer.actors[0]) ||
+      (viewer.actors && viewer.actors[0]) ||
+      null;
+    // Second arg true = loop (otherwise dig plays once then Stand).
+    if (actor && typeof actor.setAnimation === "function") {
+      actor.setAnimation(name, true);
+    } else if (typeof viewer.setAnimation === "function") {
+      viewer.setAnimation(name);
+    } else {
+      return false;
+    }
+    if (typeof viewer.setAnimPaused === "function") viewer.setAnimPaused(false);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
 async function bootLoaderModel() {
   var host = document.getElementById("ba-loader-model");
   if (!host || !loaderVisible()) return false;
@@ -241,6 +160,9 @@ async function bootLoaderModel() {
     return false;
   }
 
+  // Always force the mining pick (2H).
+  character.items = [[PICK_SLOT, PICK_DISPLAY_ID]];
+
   if (!(await waitForLibs(8000))) {
     bootInFlight = false;
     window.__baBootInFlight = false;
@@ -258,7 +180,6 @@ async function bootLoaderModel() {
     "https://wotlk.murlocvillage.com/api/items";
   ensureWhShim();
 
-  // Same raceGender formula as homepage hero.
   var raceGender = character.race * 2 - 1 + character.gender;
   try {
     await Promise.race([
@@ -274,6 +195,11 @@ async function bootLoaderModel() {
         ).catch(function () {
           return null;
         }),
+        fetch(contentPath + "meta/item/" + PICK_DISPLAY_ID + ".json", {
+          credentials: "same-origin",
+        }).catch(function () {
+          return null;
+        }),
       ]),
       sleep(2500),
     ]);
@@ -285,7 +211,7 @@ async function bootLoaderModel() {
     return false;
   }
 
-  host.style.width = "240px";
+  host.style.width = "220px";
   host.style.height = "220px";
   var box = host.getBoundingClientRect();
   var waits = 0;
@@ -304,9 +230,6 @@ async function bootLoaderModel() {
     window.__baBootInFlight = false;
     return false;
   }
-
-  // Kick the workbench in parallel so the table is there while she works.
-  var benchPromise = bootWorkbench(contentPath, env, token);
 
   var aspect = Math.max(0.45, Math.min(1.35, box.width / Math.max(1, box.height)));
   while (host.firstChild) host.removeChild(host.firstChild);
@@ -348,91 +271,54 @@ async function bootLoaderModel() {
 
   liveViewer = viewer;
 
-  // Re-attach the engineering spanner on MAIN_HAND (21). Slot 13 is filtered out
-  // by wow-model-viewer character.items, which previously left empty hands.
   try {
     if (typeof liveViewer.updateItemViewer === "function") {
-      liveViewer.updateItemViewer(21, 7494, 0);
+      liveViewer.updateItemViewer(PICK_SLOT, PICK_DISPLAY_ID, 0);
     } else if (typeof liveViewer.method === "function") {
-      liveViewer.method("setItems", [[{ slot: 21, display: 7494, visual: 0 }]]);
+      liveViewer.method("setItems", [
+        [{ slot: PICK_SLOT, display: PICK_DISPLAY_ID, visual: 0 }],
+      ]);
     }
   } catch (e) {}
 
   clearCanvas(host);
 
-  // Force a crafting loop. Zam's getListAnimations() is often empty right after
-  // boot, so we try known work emotes directly instead of falling back to Stand.
-  var WORK_ANIMS = [
+  var DIG_ANIMS = [
+    "WorkMine",
+    "Work",
+    "WorkChop",
     "EmoteWork",
     "EmoteWorkNoSheathe",
-    "Work",
-    "WorkMine",
-    "WorkChop",
-    "EmoteUseStanding",
-    "EmoteUseStandingNoSheathe",
-    "EmoteManipulate",
-    "Craft",
+    "Attack1H",
   ];
-  var workAnim = WORK_ANIMS[0];
-
-  function applyWorkAnim(viewer, name) {
-    if (!viewer) return false;
-    try {
-      // Same as paperdoll: actor.setAnimation(name, true) loops emotes.
-      // Without the loop flag, EmoteWork plays once then snaps back to Stand.
-      var actor =
-        (viewer.renderer &&
-          viewer.renderer.actors &&
-          viewer.renderer.actors[0]) ||
-        (viewer.actors && viewer.actors[0]) ||
-        null;
-      if (actor && typeof actor.setAnimation === "function") {
-        actor.setAnimation(name, true);
-      } else if (typeof viewer.setAnimation === "function") {
-        viewer.setAnimation(name);
-      } else {
-        return false;
-      }
-      if (typeof viewer.setAnimPaused === "function") viewer.setAnimPaused(false);
-      return true;
-    } catch (e) {
-      return false;
+  var digAnim = DIG_ANIMS[0];
+  for (var wi = 0; wi < DIG_ANIMS.length; wi++) {
+    if (applyDigAnim(liveViewer, DIG_ANIMS[wi])) {
+      digAnim = DIG_ANIMS[wi];
+      break;
     }
   }
-
-  try {
-    // Prefer EmoteWork even if the anim list hasn't hydrated yet.
-    for (var wi = 0; wi < WORK_ANIMS.length; wi++) {
-      if (applyWorkAnim(liveViewer, WORK_ANIMS[wi])) {
-        workAnim = WORK_ANIMS[wi];
+  window.setTimeout(function () {
+    if (!liveViewer) return;
+    var list = [];
+    try {
+      list =
+        typeof liveViewer.getListAnimations === "function"
+          ? liveViewer.getListAnimations() || []
+          : [];
+    } catch (e) {}
+    for (var i = 0; i < DIG_ANIMS.length; i++) {
+      if (list.indexOf(DIG_ANIMS[i]) !== -1) {
+        digAnim = DIG_ANIMS[i];
         break;
       }
     }
-    // Retry once anim metadata catches up.
-    window.setTimeout(function () {
-      if (!liveViewer) return;
-      var list = [];
-      try {
-        list =
-          typeof liveViewer.getListAnimations === "function"
-            ? liveViewer.getListAnimations() || []
-            : [];
-      } catch (e) {}
-      window.__baLoaderAnimList = list;
-      var pick = workAnim;
-      for (var i = 0; i < WORK_ANIMS.length; i++) {
-        if (list.indexOf(WORK_ANIMS[i]) !== -1) {
-          pick = WORK_ANIMS[i];
-          break;
-        }
-      }
-      if (!list.length) pick = "EmoteWork";
-      workAnim = pick;
-      applyWorkAnim(liveViewer, workAnim);
-      window.__baLoaderAnim = workAnim;
-    }, 400);
+    if (!list.length) digAnim = "WorkMine";
+    applyDigAnim(liveViewer, digAnim);
+    window.__baLoaderAnim = digAnim;
+  }, 400);
 
-    // Keep the NPC upright in the upper workshop — table is the lower strip.
+  try {
     if (typeof liveViewer.setZenith === "function") liveViewer.setZenith(Math.PI / 2);
     var r = getRenderer(liveViewer);
     if (r && typeof r.distance === "number" && r.distance > 0) {
@@ -440,18 +326,11 @@ async function bootLoaderModel() {
       if (typeof liveViewer.setDistance === "function") liveViewer.setDistance(d);
       else r.distance = d;
     }
-    if (r && r.lookAt && typeof r.lookAt.y === "number") {
-      r.lookAt.y += Math.max(0.05, Math.abs(r.distance || 1) * 0.03);
-    }
   } catch (e) {}
 
   host.classList.add("is-ready");
   var fallback = document.getElementById("ba-loader-fallback");
   if (fallback) fallback.hidden = true;
-
-  try {
-    await benchPromise;
-  } catch (e) {}
 
   var baseAz = 0;
   try {
@@ -467,16 +346,9 @@ async function bootLoaderModel() {
       var yaw = baseAz + Math.sin(t * 0.4) * 0.28;
       if (typeof liveViewer.setAzimuth === "function") liveViewer.setAzimuth(yaw);
       if (typeof liveViewer.setZenith === "function") liveViewer.setZenith(Math.PI / 2);
-      if (benchViewer && typeof benchViewer.setAzimuth === "function") {
-        benchViewer.setAzimuth(0.05 + Math.sin(t * 0.4) * 0.06);
-      }
-      if (benchViewer && typeof benchViewer.setZenith === "function") {
-        benchViewer.setZenith(1.05);
-      }
-      // Keep the work loop alive — Zam sometimes drops back to Stand.
       if (t - lastAnimNudge > 1.6) {
         lastAnimNudge = t;
-        applyWorkAnim(liveViewer, workAnim);
+        applyDigAnim(liveViewer, digAnim);
       }
     } catch (e) {}
   }, 40);

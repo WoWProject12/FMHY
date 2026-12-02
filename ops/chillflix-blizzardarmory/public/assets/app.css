@@ -102,40 +102,16 @@ a { color: var(--wow-gold); text-decoration: none; }
 }
 .PageLoader-workshop {
   position: relative;
-  width: 240px;
-  height: 250px;
+  width: 220px;
+  height: 220px;
   filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.45));
-}
-/* Table sits low in front; NPC stands above it (not under it). */
-.PageLoader-bench {
-  position: absolute;
-  left: 4%;
-  right: 4%;
-  bottom: 0;
-  z-index: 2;
-  height: 40%;
-  opacity: 0;
-  transition: opacity 0.35s ease;
-  background: transparent;
-  pointer-events: none;
-}
-.PageLoader-bench.is-ready {
-  opacity: 1;
-}
-.PageLoader-bench canvas {
-  width: 100% !important;
-  height: 100% !important;
-  display: block;
-  background: transparent !important;
 }
 .PageLoader-model {
   position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  z-index: 1;
-  width: 240px;
-  height: 88%;
+  inset: 0;
+  z-index: 2;
+  width: 220px;
+  height: 220px;
   opacity: 0;
   transition: opacity 0.35s ease;
   background: transparent;

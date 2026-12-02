@@ -24,20 +24,18 @@
   var progress = 0;
   var msgIndex = 0;
   var LOADER_MESSAGES = [
-    "Warming up the forge…",
-    "Gnome is tightening the bolts…",
-    "Polishing the paperdoll stand…",
+    "Digging up the dossier…",
+    "Gnome pick goes clink…",
+    "Goblin found another shard…",
+    "Clearing rubble off the paperdoll…",
+    "Tunneling toward 100%…",
     "Sorting transmog crates…",
-    "Goblin says “almost done!”…",
-    "Filing the character dossier…",
-    "Oil for the gears…",
-    "Hammering out the details…",
     "Dusting off rare toys…",
-    "Checking the anvil twice…",
-    "Crafting something shiny…",
-    "Workshop goblin on coffee break… wait, no—",
-    "Aligning Mechagnome limbs…",
+    "One more swing…",
+    "Mining character data…",
+    "Almost through the bedrock…",
     "Fetching legends from the archive…",
+    "Aligning Mechagnome limbs…",
   ];
 
   function setLoaderProgress(n) {
