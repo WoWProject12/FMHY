@@ -12,13 +12,7 @@ var WORKSHOP_GNOME = {
   hairStyle: 4,
   hairColor: 1,
   facialStyle: 3,
-  items: [
-    // Simple leather / worker-ish look (display ids that exist on retail Zam)
-    [5, 27324],
-    [7, 27325],
-    [8, 27326],
-    [10, 27327],
-  ],
+  items: [],
 };
 
 var WORKSHOP_GOBLIN = {
@@ -29,12 +23,7 @@ var WORKSHOP_GOBLIN = {
   hairStyle: 2,
   hairColor: 4,
   facialStyle: 1,
-  items: [
-    [5, 27324],
-    [7, 27325],
-    [8, 27326],
-    [10, 27327],
-  ],
+  items: [],
 };
 
 var liveViewer = null;
