@@ -53,7 +53,7 @@ function destroyLoaderModel() {
     while (host.firstChild) host.removeChild(host.firstChild);
   }
   var fallback = document.getElementById("ba-loader-fallback");
-  if (fallback) fallback.hidden = false;
+  if (fallback) fallback.hidden = true;
 }
 
 async function waitForLibs(maxMs) {
