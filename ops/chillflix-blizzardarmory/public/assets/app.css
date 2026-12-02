@@ -3789,141 +3789,228 @@ body.page-apps .site-header--apps {
   border-bottom-color: rgba(248, 183, 0, 0.12);
 }
 .wrap--apps {
-  width: min(520px, 100%);
+  width: min(720px, 100%);
   margin: 0 auto;
-  padding: 1rem 0.9rem 1.35rem;
+  padding: 1.25rem 0.9rem 2rem;
   overflow: auto;
   -webkit-overflow-scrolling: touch;
 }
-.AppsPage { color: #f0e6c8; }
-.AppsHero {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 0.55rem 1rem;
-  margin: 0 0 0.85rem;
-  padding: 0 0.1rem;
+.AppsPage {
+  color: #f0e6c8;
+  min-height: min(70vh, 640px);
+  display: grid;
+  place-items: center;
 }
-.AppsHero-copy { min-width: 0; }
+.AppsStage {
+  position: relative;
+  width: min(420px, 100%);
+  text-align: center;
+  padding: 1.6rem 1.2rem 1.4rem;
+  border-radius: 22px;
+  border: 1px solid rgba(248, 183, 0, 0.18);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.035), transparent 40%),
+    rgba(12, 10, 8, 0.72);
+  overflow: hidden;
+}
+.AppsStage-glow {
+  position: absolute;
+  inset: -20% -10% auto;
+  height: 55%;
+  background: radial-gradient(ellipse at 50% 0%, rgba(248, 183, 0, 0.22), transparent 70%);
+  pointer-events: none;
+}
+.AppsStage-mark {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  border-radius: 18px;
+  margin: 0 auto 0.95rem;
+  display: block;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+}
 .AppsTitle {
+  position: relative;
   margin: 0;
   font-family: var(--font-brand);
-  font-size: 1.55rem;
+  font-size: clamp(1.7rem, 4vw, 2.1rem);
   color: #ffe9a0;
   line-height: 1.05;
 }
 .AppsSub {
-  margin: 0.25rem 0 0;
-  color: rgba(220, 210, 185, 0.7);
-  font-size: 0.86rem;
-  line-height: 1.35;
+  position: relative;
+  margin: 0.45rem auto 0;
+  max-width: 26rem;
+  color: rgba(220, 210, 185, 0.72);
+  font-size: 0.92rem;
+  line-height: 1.4;
 }
-.AppsHero-count {
-  margin: 0;
-  color: rgba(220, 210, 185, 0.55);
-  font-size: 0.75rem;
-  font-variant-numeric: tabular-nums;
+.AppsPrimary {
+  position: relative;
+  margin: 1.35rem auto 0;
+  width: min(100%, 22rem);
 }
-.AppsInstallBtn,
-.AppsRow-cta {
+.AppsPrimary-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.4rem;
+  align-items: stretch;
+}
+.AppsPrimary-btn {
   appearance: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 8px;
-  font: inherit;
-  font-size: 0.78rem;
-  font-weight: 800;
-  letter-spacing: 0.02em;
-  text-decoration: none;
-  padding: 0.52rem 0.9rem;
-  cursor: pointer;
-  border: 1px solid transparent;
-  white-space: nowrap;
-  background: linear-gradient(180deg, #ffd56a 0%, #f0b400 55%, #c68600 100%);
-  color: #1a1408;
-}
-.AppsInstallBtn:hover,
-.AppsRow-cta:hover { filter: brightness(1.05); }
-.AppsList {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  border: 1px solid rgba(248, 183, 0, 0.16);
+  gap: 0.55rem;
+  min-height: 3.1rem;
+  padding: 0.7rem 1rem;
   border-radius: 12px;
-  overflow: hidden;
-  background: rgba(10, 8, 6, 0.72);
+  border: 1px solid transparent;
+  text-decoration: none;
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  color: #1a1408;
+  background: linear-gradient(180deg, #ffd56a 0%, #f0b400 55%, #c68600 100%);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.28);
 }
-.AppsRow {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  gap: 0.7rem;
-  align-items: center;
-  padding: 0.7rem 0.8rem;
-  border-top: 1px solid rgba(248, 183, 0, 0.1);
+.AppsPrimary-btn:hover { filter: brightness(1.04); }
+.AppsPrimary-btn.is-disabled {
+  opacity: 0.5;
+  pointer-events: none;
 }
-.AppsRow:first-child { border-top: 0; }
-.AppsRow.is-preferred {
-  background: rgba(248, 183, 0, 0.07);
-}
-.AppsRow-icon {
-  width: 2.35rem;
-  height: 2.35rem;
-  border-radius: 0.65rem;
+.AppsPrimary-icon {
+  width: 1.35rem;
+  height: 1.35rem;
   display: grid;
   place-items: center;
-  color: #fff;
   flex-shrink: 0;
 }
-.AppsRow-icon svg {
+.AppsPrimary-icon svg {
   width: 1.25rem;
   height: 1.25rem;
   display: block;
 }
-.AppsRow--android .AppsRow-icon { background: #3ddc84; color: #073b21; }
-.AppsRow--windows .AppsRow-icon { background: #0078d4; }
-.AppsRow--mac .AppsRow-icon,
-.AppsRow--ios .AppsRow-icon { background: #f5f5f7; color: #111; }
-.AppsRow--linux .AppsRow-icon { background: #e95420; }
-.AppsRow-body { min-width: 0; }
-.AppsRow-name {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  font-size: 0.95rem;
-  font-weight: 700;
+.AppsPrimary-label { line-height: 1.1; text-align: left; }
+.AppsMenu {
+  position: relative;
+}
+.AppsMenu-toggle {
+  list-style: none;
+  appearance: none;
+  width: 3.1rem;
+  height: 100%;
+  min-height: 3.1rem;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  border: 1px solid rgba(248, 183, 0, 0.3);
+  background: rgba(0, 0, 0, 0.4);
   color: #ffe9a0;
+  cursor: pointer;
+}
+.AppsMenu-toggle::-webkit-details-marker { display: none; }
+.AppsMenu-toggle svg {
+  width: 1.35rem;
+  height: 1.35rem;
+}
+.AppsMenu[open] .AppsMenu-toggle {
+  border-color: rgba(248, 183, 0, 0.55);
+  background: rgba(248, 183, 0, 0.12);
+}
+.AppsMenu-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.4rem);
+  z-index: 20;
+  width: min(18.5rem, calc(100vw - 2.5rem));
+  padding: 0.35rem;
+  border-radius: 14px;
+  border: 1px solid rgba(248, 183, 0, 0.22);
+  background: rgba(14, 11, 8, 0.97);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+  display: grid;
+  gap: 0.15rem;
+}
+.AppsMenu-item {
+  appearance: none;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.65rem;
+  align-items: center;
+  width: 100%;
+  padding: 0.55rem 0.6rem;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.AppsMenu-item:hover,
+.AppsMenu-item.is-active {
+  background: rgba(248, 183, 0, 0.1);
+}
+.AppsMenu-icon {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.55rem;
+  display: grid;
+  place-items: center;
+  color: #fff;
+}
+.AppsMenu-icon svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  display: block;
+}
+.AppsMenu-item--android .AppsMenu-icon { background: #3ddc84; color: #073b21; }
+.AppsMenu-item--windows .AppsMenu-icon { background: #0078d4; }
+.AppsMenu-item--mac .AppsMenu-icon,
+.AppsMenu-item--ios .AppsMenu-icon { background: #f5f5f7; color: #111; }
+.AppsMenu-item--linux .AppsMenu-icon { background: #e95420; }
+.AppsMenu-name {
+  display: block;
+  color: #ffe9a0;
+  font-weight: 700;
+  font-size: 0.9rem;
   line-height: 1.15;
 }
-.AppsRow-you {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.1rem 0.38rem;
-  border-radius: 999px;
-  font-size: 0.62rem;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: #b8f5d0;
-  background: rgba(12, 60, 36, 0.55);
-  border: 1px solid rgba(61, 220, 132, 0.35);
-}
-.AppsRow-meta {
-  margin-top: 0.12rem;
+.AppsMenu-meta {
+  display: block;
+  margin-top: 0.1rem;
   color: rgba(220, 210, 185, 0.58);
   font-size: 0.72rem;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
-.AppsRow-cta.is-disabled {
-  opacity: 0.45;
-  cursor: default;
-  background: rgba(255, 255, 255, 0.08);
-  color: rgba(244, 239, 230, 0.55);
+.AppsPrimary-meta,
+.AppsPrimary-tip,
+.AppsTotal {
+  margin: 0.7rem 0 0;
+  color: rgba(220, 210, 185, 0.58);
+  font-size: 0.78rem;
+  line-height: 1.35;
 }
+.AppsPrimary-tip { margin-top: 0.25rem; color: rgba(220, 210, 185, 0.5); }
+.AppsTotal { margin-top: 1.1rem; }
+.AppsInstallBtn {
+  appearance: none;
+  margin-top: 0.85rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1px solid rgba(248, 183, 0, 0.28);
+  background: rgba(0, 0, 0, 0.35);
+  color: #ffe9a0;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 0.5rem 0.9rem;
+  cursor: pointer;
+}
+.AppsInstallBtn:hover { background: rgba(255, 255, 255, 0.05); }
 .ha-apps-entry {
   appearance: none;
   display: inline-flex;
@@ -3985,6 +4072,8 @@ html.ha-installed [data-ha-install] {
   display: none !important;
 }
 @media (max-width: 720px) {
+  .AppsStage { padding: 1.35rem 1rem 1.2rem; }
+  .AppsPrimary-row { width: 100%; }
   .ha-apps-entry {
     margin-left: 0.2rem;
     padding: 0.32rem 0.58rem;

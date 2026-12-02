@@ -13,107 +13,160 @@ $icons = [
 ];
 
 $platforms = [
-    [
+    'android' => [
         'id' => 'android',
         'key' => 'android',
         'name' => 'Android',
+        'label' => 'Download for Android',
         'meta' => 'APK',
-        'cta' => 'Download',
+        'tip' => 'Open the APK and allow install from this browser if asked.',
         'kind' => 'file',
     ],
-    [
+    'windows' => [
         'id' => 'windows',
         'key' => 'windows',
         'name' => 'Windows',
-        'meta' => 'ZIP · EXE',
-        'cta' => 'Download',
+        'label' => 'Download for Windows',
+        'meta' => 'Portable ZIP',
+        'tip' => 'Unzip, then run HiddenArmory.exe.',
         'kind' => 'file',
     ],
-    [
+    'macos' => [
         'id' => 'mac',
         'key' => 'macos',
         'name' => 'Mac',
-        'meta' => 'App',
-        'cta' => 'Download',
+        'label' => 'Download for Mac',
+        'meta' => 'macOS app',
+        'tip' => 'First open: right-click the app → Open.',
         'kind' => 'file',
     ],
-    [
+    'linux' => [
         'id' => 'linux',
         'key' => 'linux',
         'name' => 'Linux',
+        'label' => 'Download for Linux',
         'meta' => 'AppImage',
-        'cta' => 'Download',
+        'tip' => 'chmod +x, then run the AppImage.',
         'kind' => 'file',
     ],
-    [
+    'ios' => [
         'id' => 'ios',
         'key' => 'ios',
         'name' => 'iPhone',
-        'meta' => 'Home Screen',
-        'cta' => 'Install',
+        'label' => 'Add to Home Screen',
+        'meta' => 'Safari',
+        'tip' => 'Safari → Share → Add to Home Screen.',
         'kind' => 'pwa',
     ],
 ];
 
-usort($platforms, static function (array $a, array $b) use ($preferred): int {
-    $aHit = ($a['key'] ?? '') === $preferred ? 0 : 1;
-    $bHit = ($b['key'] ?? '') === $preferred ? 0 : 1;
-    return $aHit <=> $bHit;
-});
+$primaryKey = isset($platforms[$preferred]) ? $preferred : 'android';
+$primary = $platforms[$primaryKey];
+
+$enrich = static function (array $p) use ($counts): array {
+    $isPwa = ($p['kind'] ?? '') === 'pwa';
+    $key = (string) ($p['key'] ?? '');
+    $pkgFile = $isPwa ? '' : (string) (AppDownloads::packages()[$key]['file'] ?? '');
+    $bytes = $pkgFile !== '' ? AppDownloads::fileBytes($pkgFile) : 0;
+    $ready = $isPwa || ($pkgFile !== '' && $bytes > 0);
+    $href = $isPwa ? ba_url('/') : ($ready ? ba_url('/download/' . rawurlencode($key)) : '#');
+    $count = !$isPwa && $key !== '' ? (int) ($counts[$key] ?? 0) : 0;
+    $size = $bytes > 0 ? AppDownloads::formatBytes($bytes) : '';
+    return $p + [
+        'ready' => $ready,
+        'href' => $href,
+        'count' => $count,
+        'size' => $size,
+        'is_pwa' => $isPwa,
+    ];
+};
+
+$primary = $enrich($primary);
+$others = [];
+foreach ($platforms as $key => $p) {
+    if ($key === $primaryKey) {
+        continue;
+    }
+    $others[] = $enrich($p);
+}
 
 $totalDownloads = 0;
 foreach ($counts as $n) {
     $totalDownloads += (int) $n;
 }
+
+$primaryIcon = $icons[$primary['id']] ?? '';
+$payload = [];
+foreach (array_merge([$primary], $others) as $p) {
+    $payload[] = [
+        'key' => $p['key'],
+        'id' => $p['id'],
+        'name' => $p['name'],
+        'label' => $p['label'],
+        'meta' => $p['meta'],
+        'tip' => $p['tip'],
+        'href' => $p['href'],
+        'ready' => $p['ready'],
+        'size' => $p['size'],
+        'count' => $p['count'],
+        'is_pwa' => $p['is_pwa'],
+    ];
+}
 ?>
 <section class="AppsPage" id="ba-apps" data-ha-apps>
-  <header class="AppsHero">
-    <div class="AppsHero-copy">
-      <h1 class="AppsTitle">Get the app</h1>
-      <p class="AppsSub">Install <?= ba_e($siteName) ?> on your phone or PC.</p>
-    </div>
-    <?php if ($totalDownloads > 0): ?>
-      <p class="AppsHero-count"><?= ba_e(number_format($totalDownloads)) ?> downloads</p>
-    <?php endif; ?>
-    <button type="button" class="AppsInstallBtn" data-ha-install hidden>Install here</button>
-  </header>
+  <div class="AppsStage">
+    <div class="AppsStage-glow" aria-hidden="true"></div>
+    <img class="AppsStage-mark" src="<?= ba_e(ba_asset('brand/icon-192.png')) ?>" width="72" height="72" alt="">
+    <h1 class="AppsTitle">Download <?= ba_e($siteName) ?></h1>
+    <p class="AppsSub">Armory, auctions, and population — as an app on your device.</p>
 
-  <ul class="AppsList">
-    <?php foreach ($platforms as $p): ?>
-      <?php
-        $isPwa = ($p['kind'] ?? '') === 'pwa';
-        $key = (string) ($p['key'] ?? '');
-        $pkgFile = $isPwa ? '' : (string) (AppDownloads::packages()[$key]['file'] ?? '');
-        $bytes = $pkgFile !== '' ? AppDownloads::fileBytes($pkgFile) : 0;
-        $ready = $isPwa || ($pkgFile !== '' && $bytes > 0);
-        $href = $isPwa ? ba_url('/') : ($ready ? ba_url('/download/' . rawurlencode($key)) : '#');
-        $count = !$isPwa && $key !== '' ? (int) ($counts[$key] ?? 0) : null;
-        $isPreferred = $key === $preferred;
-        $sizeLabel = $bytes > 0 ? AppDownloads::formatBytes($bytes) : '';
-        $icon = $icons[$p['id']] ?? '';
-        $metaBits = array_filter([
-            (string) ($p['meta'] ?? ''),
-            $sizeLabel,
-            $count !== null && $count > 0 ? (number_format($count) . '↓') : '',
-        ], static fn (string $s): bool => $s !== '');
-      ?>
-      <li class="AppsRow AppsRow--<?= ba_e($p['id']) ?><?= $isPreferred ? ' is-preferred' : '' ?>">
-        <span class="AppsRow-icon"><?= $icon ?></span>
-        <div class="AppsRow-body">
-          <div class="AppsRow-name">
-            <?= ba_e($p['name']) ?>
-            <?php if ($isPreferred): ?><span class="AppsRow-you">You</span><?php endif; ?>
+    <div class="AppsPrimary" data-apps-primary data-apps-json="<?= ba_e(json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)) ?>">
+      <div class="AppsPrimary-row">
+        <a
+          class="AppsPrimary-btn AppsPrimary-btn--<?= ba_e($primary['id']) ?>"
+          data-apps-download
+          href="<?= ba_e($primary['href']) ?>"
+          <?= $primary['ready'] ? '' : 'aria-disabled="true"' ?>
+        >
+          <span class="AppsPrimary-icon" data-apps-icon><?= $primaryIcon ?></span>
+          <span class="AppsPrimary-label" data-apps-label><?= ba_e($primary['label']) ?></span>
+        </a>
+        <details class="AppsMenu">
+          <summary class="AppsMenu-toggle" aria-label="Choose platform">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 10l5 5 5-5H7z"/></svg>
+          </summary>
+          <div class="AppsMenu-panel" role="menu">
+            <?php foreach (array_merge([$primary], $others) as $p): ?>
+              <button
+                type="button"
+                class="AppsMenu-item AppsMenu-item--<?= ba_e($p['id']) ?><?= $p['key'] === $primaryKey ? ' is-active' : '' ?>"
+                role="menuitem"
+                data-apps-pick="<?= ba_e($p['key']) ?>"
+              >
+                <span class="AppsMenu-icon"><?= $icons[$p['id']] ?? '' ?></span>
+                <span class="AppsMenu-text">
+                  <span class="AppsMenu-name"><?= ba_e($p['name']) ?></span>
+                  <span class="AppsMenu-meta"><?= ba_e($p['meta']) ?><?= $p['size'] !== '' ? ' · ' . ba_e($p['size']) : '' ?></span>
+                </span>
+              </button>
+            <?php endforeach; ?>
           </div>
-          <div class="AppsRow-meta"><?= ba_e(implode(' · ', $metaBits)) ?></div>
-        </div>
-        <?php if ($isPwa): ?>
-          <a class="AppsRow-cta" href="<?= ba_e($href) ?>"><?= ba_e($p['cta']) ?></a>
-        <?php elseif ($ready): ?>
-          <a class="AppsRow-cta" href="<?= ba_e($href) ?>"><?= ba_e($p['cta']) ?></a>
-        <?php else: ?>
-          <span class="AppsRow-cta is-disabled">Soon</span>
-        <?php endif; ?>
-      </li>
-    <?php endforeach; ?>
-  </ul>
+        </details>
+      </div>
+
+      <p class="AppsPrimary-meta" data-apps-meta>
+        <?= ba_e($primary['meta']) ?>
+        <?php if ($primary['size'] !== ''): ?> · <?= ba_e($primary['size']) ?><?php endif; ?>
+        <?php if ($primary['count'] > 0): ?> · <?= ba_e(number_format($primary['count'])) ?> downloads<?php endif; ?>
+      </p>
+      <p class="AppsPrimary-tip" data-apps-tip><?= ba_e($primary['tip']) ?></p>
+    </div>
+
+    <button type="button" class="AppsInstallBtn" data-ha-install hidden>Install on this device</button>
+
+    <?php if ($totalDownloads > 0): ?>
+      <p class="AppsTotal"><?= ba_e(number_format($totalDownloads)) ?> total downloads</p>
+    <?php endif; ?>
+  </div>
 </section>
+<script src="<?= ba_e(ba_asset('apps.js')) ?>" defer></script>
