@@ -557,6 +557,11 @@ import { generateModels } from "./vendor/wow-model-viewer.js";
         throw new Error("viewer incomplete after settle");
       }
       // Soft settle: show the model even if Zam is still finishing texture uploads.
+      if (typeof window.__baNotifyProfileReady === "function") {
+        try {
+          window.__baNotifyProfileReady();
+        } catch (e) {}
+      }
 
       applyPaperdollFrame(viewer);
 
@@ -869,6 +874,11 @@ import { generateModels } from "./vendor/wow-model-viewer.js";
     if (liveViewer) destroyViewer(liveViewer);
     el.innerHTML = "";
     showFallbackPortrait(); // never leave a blank black stage
+  }
+  if (typeof window.__baNotifyProfileReady === "function") {
+    try {
+      window.__baNotifyProfileReady();
+    } catch (e) {}
   }
   }
 

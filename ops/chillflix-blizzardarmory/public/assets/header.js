@@ -20,6 +20,7 @@
   var leaving = false;
   var progressTimer = null;
   var messageTimer = null;
+  var messageSwapTimer = null;
   var progress = 0;
   var msgIndex = 0;
   var LOADER_MESSAGES = [
@@ -49,7 +50,10 @@
     if (!loaderMsg) return;
     msgIndex = (msgIndex + 1) % LOADER_MESSAGES.length;
     loaderMsg.classList.add("is-swap");
-    window.setTimeout(function () {
+    if (messageSwapTimer) window.clearTimeout(messageSwapTimer);
+    messageSwapTimer = window.setTimeout(function () {
+      messageSwapTimer = null;
+      if (!loaderMsg) return;
       loaderMsg.textContent = LOADER_MESSAGES[msgIndex];
       loaderMsg.classList.remove("is-swap");
     }, 160);
@@ -63,6 +67,10 @@
     if (messageTimer) {
       window.clearInterval(messageTimer);
       messageTimer = null;
+    }
+    if (messageSwapTimer) {
+      window.clearTimeout(messageSwapTimer);
+      messageSwapTimer = null;
     }
   }
 
@@ -90,9 +98,10 @@
       loaderMsg.classList.remove("is-swap");
       loaderMsg.textContent = "Ready!";
     }
+    // Keep the workshop NPC on screen through the Ready beat.
     window.setTimeout(function () {
       if (typeof done === "function") done();
-    }, 180);
+    }, 520);
   }
 
   function bootLoaderNpc() {
@@ -114,6 +123,7 @@
   function showPageLoader() {
     if (leaving) return;
     leaving = true;
+    readyScheduled = false;
     document.body.classList.add("is-leaving");
     document.body.classList.remove("is-ready", "is-entering");
     if (pageLoader) {
@@ -131,13 +141,16 @@
     leaving = false;
     document.body.classList.remove("is-leaving");
     stopLoaderMotion();
-    destroyLoaderNpc();
     if (pageLoader) {
       pageLoader.hidden = true;
       pageLoader.classList.remove("is-boot");
       pageLoader.setAttribute("aria-hidden", "true");
     }
+    // Destroy after hide so the NPC doesn't vanish during the Ready flash.
+    window.setTimeout(destroyLoaderNpc, 40);
   }
+
+  var readyScheduled = false;
 
   function markReady() {
     function reveal() {
@@ -147,11 +160,90 @@
         document.body.classList.add("is-ready");
       });
     }
-    if (pageLoader && (!pageLoader.hidden || pageLoader.classList.contains("is-boot"))) {
-      finishLoaderMotion(reveal);
+
+    function finishAndReveal() {
+      if (pageLoader && (!pageLoader.hidden || pageLoader.classList.contains("is-boot"))) {
+        finishLoaderMotion(reveal);
+        return;
+      }
+      reveal();
+    }
+
+    // Non-character pages: keep the old fast reveal.
+    var bootVisible =
+      pageLoader &&
+      (!pageLoader.hidden || pageLoader.classList.contains("is-boot"));
+    if (!isCharacter || !bootVisible) {
+      finishAndReveal();
       return;
     }
-    reveal();
+
+    // Character boots: wait for window load + workshop NPC hold + paperdoll
+    // (or a soft timeout). DOMContentLoaded alone was hiding him too early.
+    if (readyScheduled) return;
+    readyScheduled = true;
+    bootLoaderNpc();
+
+    var started = Date.now();
+    var modelSeenAt = 0;
+    var profileReadyAt = 0;
+    var loadFired = document.readyState === "complete";
+    var profileReady = !document.getElementById("model_3d");
+    if (profileReady) profileReadyAt = Date.now();
+    // Keep the workshop NPC up long enough to read — paperdoll "ready" was too early.
+    var minPageMs = 5500;
+    var minModelMs = 4500;
+    var afterProfileMs = 1800;
+    var profileGraceMs = 10000;
+    var maxMs = 18000;
+
+    function onLoad() {
+      loadFired = true;
+    }
+    if (!loadFired) {
+      window.addEventListener("load", onLoad, { once: true });
+    }
+    window.__baNotifyProfileReady = function () {
+      if (!profileReady) profileReadyAt = Date.now();
+      profileReady = true;
+    };
+
+    (function waitAll() {
+      var host = document.getElementById("ba-loader-model");
+      var modelOk =
+        host &&
+        host.classList.contains("is-ready") &&
+        !!host.querySelector("canvas");
+      if (modelOk && !modelSeenAt) modelSeenAt = Date.now();
+      var paper = document.getElementById("model_3d");
+      if (paper && paper.classList.contains("is-ready")) {
+        if (!profileReady) profileReadyAt = Date.now();
+        profileReady = true;
+      }
+
+      var elapsed = Date.now() - started;
+      var modelHeld =
+        !!modelSeenAt && Date.now() - modelSeenAt >= minModelMs;
+      var profileSettled =
+        !!profileReadyAt && Date.now() - profileReadyAt >= afterProfileMs;
+      var profileTimedOut = elapsed >= profileGraceMs;
+
+      var contentOk =
+        loadFired && (profileSettled || profileTimedOut);
+      var pageHeld = elapsed >= minPageMs;
+      var canReveal = contentOk && modelHeld && pageHeld;
+      var modelMissingTooLong = loadFired && !modelOk && elapsed >= 9000;
+      if (canReveal || modelMissingTooLong || elapsed >= maxMs) {
+        finishAndReveal();
+        return;
+      }
+      if (loadFired && modelOk && progress < 94) {
+        setLoaderProgress(Math.min(94, progress + 1));
+      } else if (!loadFired && progress > 86) {
+        setLoaderProgress(86);
+      }
+      window.setTimeout(waitAll, 140);
+    })();
   }
 
   function sameOriginNav(href) {

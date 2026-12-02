@@ -95,12 +95,49 @@ $clientSkin = match ($activeGame) {
     <div class="PageLoader-veil" aria-hidden="true"></div>
     <div class="PageLoader-panel" role="status" aria-live="polite" aria-atomic="true">
       <div class="PageLoader-workshop" aria-hidden="true">
-        <?php $loaderMv = rtrim(ba_url('/mv/modelviewer/live'), '/') . '/'; ?>
+        <?php
+          $loaderMv = rtrim(ba_url('/mv/modelviewer/live'), '/') . '/';
+          // Same pattern as homepage undead hero — embed a retail character JSON.
+          // Slot + retail Zam display ids (armor/weapon metas that 200 on wow.zamimg).
+          $loaderNpc = (random_int(0, 1) === 0)
+            ? [
+                // Gnome male tinkerer — monocle + arclight spanner
+                'race' => 7,
+                'gender' => 0,
+                'skin' => 5,
+                'face' => 2,
+                'hairStyle' => 4,
+                'hairColor' => 1,
+                'facialStyle' => 3,
+                'items' => [
+                  [1, 4661],    // Craftsman's Monocle
+                  [4, 9880],    // Lucky Shirt
+                  [17, 10642],  // Heavy Copper Maul (2H — reads as workshop tool)
+                ],
+              ]
+            : [
+                // Goblin male engineer — rocket helm + smith hammer
+                'race' => 9,
+                'gender' => 0,
+                'skin' => 3,
+                'face' => 1,
+                'hairStyle' => 2,
+                'hairColor' => 4,
+                'facialStyle' => 1,
+                'items' => [
+                  [1, 23166],   // Goblin Rocket Helmet
+                  [4, 9880],    // Lucky Shirt
+                  [17, 10642],  // Heavy Copper Maul (2H workshop tool)
+                ],
+              ];
+          $loaderModelJson = json_encode($loaderNpc, JSON_UNESCAPED_UNICODE);
+        ?>
         <div
           id="ba-loader-model"
           class="PageLoader-model"
           data-content-path="<?= ba_e($loaderMv) ?>"
           data-env="live"
+          data-character="<?= ba_e($loaderModelJson) ?>"
         ></div>
         <svg id="ba-loader-fallback" class="PageLoader-gnome" viewBox="0 0 160 120" width="160" height="120" focusable="false">
           <defs>
