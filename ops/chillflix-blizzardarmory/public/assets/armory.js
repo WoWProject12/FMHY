@@ -36,8 +36,13 @@
   var hiddenShareBtn = document.getElementById("ba-hidden-share");
   if (hiddenShareBtn) {
     hiddenShareBtn.addEventListener("click", function () {
-      var url = hiddenShareBtn.getAttribute("data-share-url") || "";
-      if (!url) return;
+      var raw = hiddenShareBtn.getAttribute("data-share-url") || "";
+      if (!raw) return;
+      // Always copy a full absolute URL — relative /blizzardarmory/h/... is useless to paste.
+      var url = raw;
+      try {
+        url = new URL(raw, window.location.origin).href;
+      } catch (e) {}
       var label = hiddenShareBtn.querySelector(".CharacterHeader-hiddenShareLabel");
       function markCopied() {
         hiddenShareBtn.classList.add("is-copied");
@@ -47,13 +52,29 @@
           if (label) label.textContent = "Copy hidden link";
         }, 1600);
       }
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(url).then(markCopied).catch(function () {
+      function fallbackCopy() {
+        var ta = document.createElement("textarea");
+        ta.value = url;
+        ta.setAttribute("readonly", "");
+        ta.style.cssText = "position:fixed;left:-9999px;top:0";
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        var ok = false;
+        try {
+          ok = document.execCommand("copy");
+        } catch (err) {}
+        document.body.removeChild(ta);
+        if (ok) {
+          markCopied();
+        } else {
           window.prompt("Copy hidden link", url);
-        });
+        }
+      }
+      if (navigator.clipboard && window.isSecureContext && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(markCopied).catch(fallbackCopy);
       } else {
-        window.prompt("Copy hidden link", url);
-        markCopied();
+        fallbackCopy();
       }
     });
   }

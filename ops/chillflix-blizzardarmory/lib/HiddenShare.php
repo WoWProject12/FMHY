@@ -90,7 +90,17 @@ final class HiddenShare
         if ($token === '') {
             return '';
         }
-        return ba_url('/h/' . rawurlencode($token));
+        $path = ba_url('/h/' . rawurlencode($token));
+        // Prefer absolute share links so Copy hidden link pastes a usable URL.
+        $host = trim((string) ($_SERVER['HTTP_X_FORWARDED_HOST'] ?? $_SERVER['HTTP_HOST'] ?? ''));
+        if ($host === '' || str_contains($host, "\n") || str_contains($host, "\r")) {
+            return $path;
+        }
+        $protoHeader = strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? ''));
+        $https = $protoHeader === 'https'
+            || (!empty($_SERVER['HTTPS']) && (string) $_SERVER['HTTPS'] !== 'off')
+            || ((string) ($_SERVER['SERVER_PORT'] ?? '') === '443');
+        return ($https ? 'https' : 'http') . '://' . $host . $path;
     }
 
     private static function secret(): string

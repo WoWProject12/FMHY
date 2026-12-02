@@ -3374,6 +3374,7 @@ body.page-pop {
   backdrop-filter: blur(8px);
   box-shadow: 0 18px 40px rgba(0, 0, 0, 0.28);
 }
+.PopHero[hidden] { display: none !important; }
 .PopHero-main {
   display: grid;
   gap: 0.22rem;
@@ -3527,6 +3528,7 @@ body.page-pop {
   border-radius: 0.85rem;
   background: rgba(8, 7, 6, 0.55);
 }
+.PopEmpty[hidden] { display: none !important; }
 .PopEmpty-crests {
   display: flex;
   align-items: center;
