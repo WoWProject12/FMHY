@@ -374,8 +374,12 @@ import { generateModels } from "./vendor/wow-model-viewer.js";
           var meta = await res.json();
           var mf = meta && meta.ModelFiles ? meta.ModelFiles : null;
           var keys = mf ? Object.keys(mf) : [];
-          // Texture-only armor (no ModelFiles) is fine for every race.
-          if (!keys.length) return pair;
+          // Texture-only armor (no ModelFiles) is usually fine — except legs/feet
+          // geoset-only boots that still hide Mechagnome Leg Upgrade meshes.
+          if (!keys.length) {
+            if ((slot === 7 || slot === 8) && raceId === 37) return null;
+            return pair;
+          }
           var supported = false;
           for (var i = 0; i < keys.length; i++) {
             var rows = mf[keys[i]] || [];

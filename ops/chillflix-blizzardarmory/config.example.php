@@ -18,7 +18,7 @@ return [
     'cache_ttl_seconds' => 600,
     'character_cache_ttl_seconds' => 900,
     'cache_dir' => __DIR__ . '/var/cache',
-    'asset_version' => '173',
+    'asset_version' => '174',
     // Optional dedicated secret for /h/{token} hidden share links.
     // 'hidden_share_secret' => 'change-me',
 ];

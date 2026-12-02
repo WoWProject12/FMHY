@@ -146,6 +146,7 @@ final class ModelOptions
         $viewerRace = self::viewerRaceForChrModel($chrModelId, $gender);
 
         $customizations = [];
+        $hasLegUpgrade = false;
         foreach ($character['viewer_customizations'] ?? [] as $row) {
             if (!is_array($row)) {
                 continue;
@@ -155,10 +156,22 @@ final class ModelOptions
             if ($optionId <= 0 || $choiceId <= 0) {
                 continue;
             }
+            if ($optionId === 367) {
+                $hasLegUpgrade = true;
+            }
             $customizations[] = [
                 'optionId' => $optionId,
                 'choiceId' => $choiceId,
             ];
+        }
+
+        // Mechagnome Leg Upgrade uses collection leg meshes. Pants/boots that lack a
+        // race-37 ModelFiles entry still hide those geosets → invisible lower body.
+        if ($race === 37 && $hasLegUpgrade) {
+            $items = array_values(array_filter(
+                $items,
+                static fn(array $pair): bool => !in_array((int) ($pair[0] ?? 0), [7, 8], true)
+            ));
         }
 
         $out = array_merge($look, [
