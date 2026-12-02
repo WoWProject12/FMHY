@@ -2,7 +2,7 @@
 declare(strict_types=1);
 /** @var string $default_game */
 /** @var string $default_region */
-$defaultGame = ArmoryGames::normalize((string) ($default_game ?? 'classic'));
+$defaultGame = ArmoryGames::normalize((string) ($default_game ?? 'retail'));
 $defaultRegion = strtoupper(ba_region((string) ($default_region ?? 'all')));
 // Keep ALL as a first-class Pop filter so totals match worldwide views.
 if (!in_array($defaultRegion, ['EU', 'US', 'ALL'], true)) {
@@ -10,7 +10,7 @@ if (!in_array($defaultRegion, ['EU', 'US', 'ALL'], true)) {
 }
 $popGames = ArmoryGames::all();
 if (!isset($popGames[$defaultGame]) || !PopulationService::hasLiveCounts($defaultGame)) {
-    $defaultGame = 'mop';
+    $defaultGame = 'retail';
 }
 $activeLabel = (string) ($popGames[$defaultGame]['label'] ?? $defaultGame);
 $regions = [

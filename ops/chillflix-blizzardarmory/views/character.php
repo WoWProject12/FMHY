@@ -35,8 +35,20 @@ $shadowUrl = (string) ($local['shadow'] ?? $media['shadow'] ?? $pickMedia($media
 $modelJson = json_encode($c['model'] ?? new stdClass(), JSON_UNESCAPED_UNICODE);
 $modelTransmogJson = json_encode($c['model_transmog'] ?? $c['model'] ?? new stdClass(), JSON_UNESCAPED_UNICODE);
 $modelRealJson = json_encode($c['model_real'] ?? $c['model'] ?? new stdClass(), JSON_UNESCAPED_UNICODE);
-$gameId = ArmoryGames::normalize((string) ($game ?? $c['game'] ?? 'forever'));
-$gameMeta = ArmoryGames::get($gameId) ?? ArmoryGames::get('forever');
+$gameId = ArmoryGames::normalize((string) ($game ?? $c['game'] ?? 'retail'));
+$gameMeta = ArmoryGames::get($gameId) ?? ArmoryGames::get('retail');
+$isHiddenShare = !empty($hidden_share);
+$displayName = $isHiddenShare ? 'Hidden' : (string) ($c['name'] ?? 'Unknown');
+$hiddenShareUrl = (string) ($hidden_share_url ?? '');
+if ($hiddenShareUrl === '' && !$isHiddenShare) {
+    require_once dirname(__DIR__) . '/lib/HiddenShare.php';
+    $hiddenShareUrl = HiddenShare::url(
+        $gameId,
+        (string) ($region ?? $c['region'] ?? 'eu'),
+        (string) ($realm ?? $c['realm'] ?? ''),
+        (string) ($c['name'] ?? '')
+    );
+}
 $viewerEnv = ArmoryGames::viewerEnv($gameId);
 $contentPath = rtrim(ba_url('/mv/modelviewer/' . $viewerEnv), '/') . '/';
 $renderHost = ArmoryGames::renderPrefix($gameId, strtolower((string) ($region ?? $c['region'] ?? 'eu')));
@@ -180,12 +192,29 @@ if ($overview === [] && !empty($c['stats'])) {
         <img class="CharacterHeader-avatar" src="<?= ba_e($c['portrait']) ?>" alt="" width="56" height="56">
       <?php endif; ?>
       <div class="CharacterHeader-nameArea">
-        <h1 class="CharacterHeader-name" style="color: <?= ba_e($classColor) ?>"><?= ba_e($c['name']) ?></h1>
+        <div class="CharacterHeader-nameRow">
+          <h1 class="CharacterHeader-name" style="color: <?= ba_e($classColor) ?>"><?= ba_e($displayName) ?></h1>
+          <?php if ($hiddenShareUrl !== '' && !$isHiddenShare): ?>
+            <button
+              type="button"
+              class="CharacterHeader-hiddenShare"
+              id="ba-hidden-share"
+              data-share-url="<?= ba_e($hiddenShareUrl) ?>"
+              title="Copy a link that hides this character’s name"
+            >
+              <span class="CharacterHeader-hiddenShareLabel">Copy hidden link</span>
+            </button>
+          <?php elseif ($isHiddenShare): ?>
+            <span class="CharacterHeader-hiddenBadge" title="Name hidden on this shared link">Hidden link</span>
+          <?php endif; ?>
+        </div>
         <div class="CharacterHeader-details">
-          <span class="CharacterHeader-detail"><?= ba_e((string) ($gameMeta['label'] ?? 'Forever')) ?></span>
-          <span class="CharacterHeader-detail"><?= ba_e((string) ($c['realm'] ?? '')) ?></span>
+          <span class="CharacterHeader-detail"><?= ba_e((string) ($gameMeta['label'] ?? 'Midnight')) ?></span>
+          <?php if (!$isHiddenShare): ?>
+            <span class="CharacterHeader-detail"><?= ba_e((string) ($c['realm'] ?? '')) ?></span>
+          <?php endif; ?>
           <span class="CharacterHeader-detail"><?= ba_e($levelClass) ?></span>
-          <?php if (!empty($c['guild'])): ?>
+          <?php if (!$isHiddenShare && !empty($c['guild'])): ?>
             <span class="CharacterHeader-detail CharacterHeader-guild">&lt;<?= ba_e($c['guild']) ?>&gt;</span>
           <?php endif; ?>
         </div>
@@ -219,14 +248,14 @@ if ($overview === [] && !empty($c['stats'])) {
              data-fallback-hd="<?= ba_e($hdUrl) ?>"
              data-fallback-sd="<?= ba_e($sdUrl) ?>"
              data-fallback-shadow="<?= ba_e($shadowUrl) ?>"
-             data-fallback-alt="<?= ba_e($c['name']) ?>"
+             data-fallback-alt="<?= ba_e($displayName) ?>"
            <?php endif; ?>>
         <?php /* Portraits stay in DOM so SD/HD can switch 2D vs 3D (HD=3D when live). */ ?>
         <?php if ($shadowUrl !== ''): ?>
           <img class="CharacterProfile-shadow" src="<?= ba_e($shadowUrl) ?>" alt="" aria-hidden="true">
         <?php endif; ?>
         <?php if ($hdUrl !== ''): ?>
-          <img class="CharacterProfile-image is-hd" src="<?= ba_e($hdUrl) ?>" alt="<?= ba_e($c['name']) ?>" decoding="async">
+          <img class="CharacterProfile-image is-hd" src="<?= ba_e($hdUrl) ?>" alt="<?= ba_e($displayName) ?>" decoding="async">
           <img class="CharacterProfile-image is-sd" src="<?= ba_e($sdUrl) ?>" alt="" hidden decoding="async">
         <?php endif; ?>
         <?php if ($enable3d): ?>

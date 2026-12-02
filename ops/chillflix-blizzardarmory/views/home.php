@@ -3,7 +3,7 @@ declare(strict_types=1);
 $bg = ba_url('/assets/renders/bg-hiddenarmory.jpg');
 $portrait = ba_url('/assets/renders/endora-main-raw.png');
 $shadow = ba_url('/assets/renders/fg-shadow.png');
-$defaultGame = ArmoryGames::normalize((string) ($default_game ?? 'forever'));
+$defaultGame = ArmoryGames::normalize((string) ($default_game ?? 'retail'));
 $defaultRegion = ba_region((string) ($default_region ?? 'all'));
 $needsRealm = false; // name search covers all realms; realm field is unused in the hero
 // Undead male (Endora) wearing Endoraftw retail end-game transmog / epics.

@@ -12,7 +12,7 @@ $homeUrl = ba_url('/');
 $ahUrl = ba_url('/ah');
 $popUrl = ba_url('/pop');
 $games = ArmoryGames::all();
-$activeGame = ArmoryGames::normalize((string) ($game ?? ($character['game'] ?? ($default_game ?? 'forever'))));
+$activeGame = ArmoryGames::normalize((string) ($game ?? ($character['game'] ?? ($default_game ?? 'retail'))));
 $ahGame = ArmoryGames::supportsAuctionHouse($activeGame) ? $activeGame : 'retail';
 $popGame = $activeGame;
 $mode = $isPop ? 'pop' : ($isAh ? 'ah' : 'armory');
@@ -43,7 +43,7 @@ $clientSkin = match ($activeGame) {
   <?php
   // Kick off 3D viewer downloads while the character page HTML is still parsing.
   if ($isCharacter && is_array($character ?? null) && (!array_key_exists('preview_3d', $character) || !empty($character['preview_3d']))) {
-      $baGame = ArmoryGames::normalize((string) ($game ?? $character['game'] ?? 'forever'));
+      $baGame = ArmoryGames::normalize((string) ($game ?? $character['game'] ?? 'retail'));
       $baViewerEnv = ArmoryGames::viewerEnv($baGame);
       $baContentPath = rtrim(ba_url('/mv/modelviewer/' . $baViewerEnv), '/') . '/';
       $baModel = is_array($character['model'] ?? null) ? $character['model'] : [];

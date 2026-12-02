@@ -1371,12 +1371,58 @@ body.page-home .wrap--home {
   padding: 1rem 1rem 0;
   background: linear-gradient(180deg, #12100e 0%, #000 100%);
 }
+.CharacterHeader-nameRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.7rem;
+}
 .CharacterHeader-name {
   margin: 0;
   font-weight: 700;
   font-size: clamp(1.7rem, 5vw, 2.4rem);
   line-height: 1.15;
   color: var(--class);
+}
+.CharacterHeader-hiddenShare {
+  appearance: none;
+  border: 1px solid rgba(248, 183, 0, 0.35);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.06), transparent 60%),
+    rgba(0, 0, 0, 0.35);
+  color: #ffe9a0;
+  font: inherit;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  line-height: 1;
+  padding: 0.42rem 0.62rem;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: color 0.14s ease, background 0.14s ease, border-color 0.14s ease;
+}
+.CharacterHeader-hiddenShare:hover {
+  color: #1a1208;
+  background: var(--wow-gold);
+  border-color: var(--wow-gold);
+}
+.CharacterHeader-hiddenShare.is-copied {
+  color: #1a1208;
+  background: #6dffa8;
+  border-color: #6dffa8;
+}
+.CharacterHeader-hiddenBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.34rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #1a1208;
+  background: linear-gradient(180deg, #ffe9a0, var(--wow-gold));
 }
 .CharacterHeader--PALADIN .CharacterHeader-name { color: #f48cba; }
 .CharacterHeader-details {

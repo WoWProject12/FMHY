@@ -6,6 +6,7 @@ require_once dirname(__DIR__) . '/lib/CharacterService.php';
 require_once dirname(__DIR__) . '/lib/CharacterSearch.php';
 require_once dirname(__DIR__) . '/lib/AuctionService.php';
 require_once dirname(__DIR__) . '/lib/PopulationService.php';
+require_once dirname(__DIR__) . '/lib/HiddenShare.php';
 
 $config = ba_config();
 $client = new BlizzardClient($config);
@@ -63,10 +64,10 @@ if (preg_match('#^/ah/?$#', $path)) {
 
 // Realm population
 if (preg_match('#^/pop/?$#', $path)) {
-    $game = ArmoryGames::normalize((string) ($_GET['game'] ?? 'mop'));
-    // Forever (and any client without a live feed) stays locked — default to MoP.
+    $game = ArmoryGames::normalize((string) ($_GET['game'] ?? 'retail'));
+    // Forever (and any client without a live feed) stays locked — default to Midnight.
     if (!PopulationService::hasLiveCounts($game)) {
-        $game = 'mop';
+        $game = 'retail';
     }
     $region = strtoupper(ba_region((string) ($_GET['region'] ?? 'all')));
     if (!in_array($region, ['EU', 'US', 'ALL'], true)) {
@@ -84,7 +85,7 @@ if (preg_match('#^/pop/?$#', $path)) {
 
 // Population JSON
 if (preg_match('#^/api/pop/?$#', $path)) {
-    $game = ArmoryGames::normalize((string) ($_GET['game'] ?? 'mop'));
+    $game = ArmoryGames::normalize((string) ($_GET['game'] ?? 'retail'));
     $region = strtoupper(ba_region((string) ($_GET['region'] ?? 'all')));
     if (!in_array($region, ['EU', 'US', 'ALL'], true)) {
         $region = 'ALL';
@@ -238,6 +239,63 @@ $renderSearchHome = static function (
     ]);
 };
 
+// Hidden share link: /h/{token} — same profile, masked name in the UI/URL.
+if (preg_match('#^/h/([^/]+)/?$#', $path, $m)) {
+    $decoded = HiddenShare::decode(rawurldecode((string) $m[1]));
+    if ($decoded === null) {
+        http_response_code(404);
+        ba_render('home', [
+            'title' => (string) ($config['site_name'] ?? 'HiddenArmory'),
+            'has_credentials' => $client->hasCredentials(),
+            'default_region' => ba_region((string) ($config['default_region'] ?? 'eu')),
+            'default_game' => 'retail',
+            'search_query' => '',
+            'search_realm' => '',
+            'search_results' => [],
+            'search_notice' => 'That hidden link is invalid or expired.',
+        ]);
+        exit;
+    }
+    $game = $decoded['game'];
+    $region = $decoded['region'];
+    $realm = $decoded['realm'];
+    $nameOrSlug = $decoded['name'];
+    $locale = ba_locale_for_region($region);
+    $result = ArmoryGames::requiresRealm($game)
+        ? $service->load($region, $nameOrSlug, $locale, $game, $realm)
+        : $service->load($region, $nameOrSlug, $locale, $game);
+    if (empty($result['character'])) {
+        http_response_code(404);
+        ba_render('home', [
+            'title' => (string) ($config['site_name'] ?? 'HiddenArmory'),
+            'has_credentials' => $client->hasCredentials(),
+            'default_region' => $region,
+            'default_game' => $game,
+            'search_query' => '',
+            'search_realm' => '',
+            'search_results' => [],
+            'search_notice' => 'That hidden profile could not be loaded.',
+        ]);
+        exit;
+    }
+    header('Cache-Control: private, max-age=30');
+    header('X-Robots-Tag: noindex, nofollow');
+    ba_render('character', [
+        'title' => 'Hidden — ' . (string) ($config['site_name'] ?? 'HiddenArmory'),
+        'character' => $result['character'],
+        'source' => $result['source'],
+        'error' => $result['error'],
+        'has_credentials' => $client->hasCredentials(),
+        'region' => $region,
+        'slug' => $nameOrSlug,
+        'game' => $game,
+        'realm' => $realm,
+        'hidden_share' => true,
+        'hidden_share_url' => HiddenShare::url($game, $region, $realm, $nameOrSlug),
+    ]);
+    exit;
+}
+
 // Forever realmless (and legacy /character alias)
 if (preg_match('#^/(?:forever|character)/([a-zA-Z]{2})/([^/]+)/?$#', $path, $m)) {
     $region = ba_region($m[1]);
@@ -268,6 +326,8 @@ if (preg_match('#^/(?:forever|character)/([a-zA-Z]{2})/([^/]+)/?$#', $path, $m))
         'slug' => $slug,
         'game' => 'forever',
         'realm' => '',
+        'hidden_share' => false,
+        'hidden_share_url' => HiddenShare::url('forever', $region, '', (string) ($result['character']['name'] ?? $slug)),
     ]);
     exit;
 }
@@ -308,6 +368,8 @@ if (preg_match('#^/(' . $gameIds . ')/([a-zA-Z]{2})/([^/]+)/([^/]+)/?$#', $path,
         'slug' => $name,
         'game' => $game,
         'realm' => $realm,
+        'hidden_share' => false,
+        'hidden_share_url' => HiddenShare::url($game, $region, $realm, (string) ($result['character']['name'] ?? $name)),
     ]);
     exit;
 }
@@ -341,7 +403,7 @@ if (preg_match('#^/(' . $gameIds . ')/([a-zA-Z]{2})/([^/]+)/?$#', $path, $m)) {
 if ($path === '/' || $path === '/index.php') {
     $q = trim((string) ($_GET['q'] ?? ''));
     $region = ba_region((string) ($_GET['region'] ?? $config['default_region'] ?? 'all'));
-    $game = ArmoryGames::normalize((string) ($_GET['game'] ?? 'forever'));
+    $game = ArmoryGames::normalize((string) ($_GET['game'] ?? 'retail'));
     $realm = trim((string) ($_GET['realm'] ?? ''));
     $results = [];
     $notice = isset($_GET['notice']) ? trim((string) $_GET['notice']) : null;

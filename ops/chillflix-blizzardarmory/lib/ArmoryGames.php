@@ -78,7 +78,7 @@ final class ArmoryGames
     public static function normalize(string $raw): string
     {
         $id = strtolower(trim($raw));
-        return self::get($id) !== null ? $id : 'forever';
+        return self::get($id) !== null ? $id : 'retail';
     }
 
     public static function profileNamespace(string $game, string $region): string

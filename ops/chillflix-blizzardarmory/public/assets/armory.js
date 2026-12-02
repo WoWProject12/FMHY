@@ -33,6 +33,31 @@
     });
   });
 
+  var hiddenShareBtn = document.getElementById("ba-hidden-share");
+  if (hiddenShareBtn) {
+    hiddenShareBtn.addEventListener("click", function () {
+      var url = hiddenShareBtn.getAttribute("data-share-url") || "";
+      if (!url) return;
+      var label = hiddenShareBtn.querySelector(".CharacterHeader-hiddenShareLabel");
+      function markCopied() {
+        hiddenShareBtn.classList.add("is-copied");
+        if (label) label.textContent = "Link copied";
+        window.setTimeout(function () {
+          hiddenShareBtn.classList.remove("is-copied");
+          if (label) label.textContent = "Copy hidden link";
+        }, 1600);
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(markCopied).catch(function () {
+          window.prompt("Copy hidden link", url);
+        });
+      } else {
+        window.prompt("Copy hidden link", url);
+        markCopied();
+      }
+    });
+  }
+
   var qualityBtn = document.getElementById("ba-quality");
   var renderRoot = document.getElementById("ba-render");
   var animBar = document.getElementById("ba-anims");
