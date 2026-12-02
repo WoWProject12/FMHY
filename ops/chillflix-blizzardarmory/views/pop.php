@@ -3,9 +3,10 @@ declare(strict_types=1);
 /** @var string $default_game */
 /** @var string $default_region */
 $defaultGame = ArmoryGames::normalize((string) ($default_game ?? 'classic'));
-$defaultRegion = strtoupper(ba_region((string) ($default_region ?? 'eu')));
-if ($defaultRegion === 'ALL') {
-    $defaultRegion = 'EU';
+$defaultRegion = strtoupper(ba_region((string) ($default_region ?? 'all')));
+// Keep ALL as a first-class Pop filter so totals match worldwide views.
+if (!in_array($defaultRegion, ['EU', 'US', 'ALL'], true)) {
+    $defaultRegion = 'ALL';
 }
 $popGames = ArmoryGames::all();
 if (!isset($popGames[$defaultGame])) {

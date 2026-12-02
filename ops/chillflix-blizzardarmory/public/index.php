@@ -61,12 +61,12 @@ if (preg_match('#^/ah/?$#', $path)) {
     exit;
 }
 
-// Realm population (Ironforge methodology)
+// Realm population
 if (preg_match('#^/pop/?$#', $path)) {
-    $game = ArmoryGames::normalize((string) ($_GET['game'] ?? 'classic'));
-    $region = ba_region((string) ($_GET['region'] ?? $config['default_region'] ?? 'eu'));
-    if ($region === 'all') {
-        $region = 'eu';
+    $game = ArmoryGames::normalize((string) ($_GET['game'] ?? 'mop'));
+    $region = strtoupper(ba_region((string) ($_GET['region'] ?? 'all')));
+    if (!in_array($region, ['EU', 'US', 'ALL'], true)) {
+        $region = 'ALL';
     }
     ba_render('pop', [
         'title' => 'Population — ' . (string) ($config['site_name'] ?? 'HiddenArmory'),
@@ -80,8 +80,11 @@ if (preg_match('#^/pop/?$#', $path)) {
 
 // Population JSON
 if (preg_match('#^/api/pop/?$#', $path)) {
-    $game = ArmoryGames::normalize((string) ($_GET['game'] ?? 'classic'));
-    $region = strtoupper(ba_region((string) ($_GET['region'] ?? 'eu')));
+    $game = ArmoryGames::normalize((string) ($_GET['game'] ?? 'mop'));
+    $region = strtoupper(ba_region((string) ($_GET['region'] ?? 'all')));
+    if (!in_array($region, ['EU', 'US', 'ALL'], true)) {
+        $region = 'ALL';
+    }
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: public, max-age=300');
     echo json_encode($population->snapshot($game, $region), JSON_UNESCAPED_UNICODE);

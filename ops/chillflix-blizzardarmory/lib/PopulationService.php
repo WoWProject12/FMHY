@@ -438,6 +438,7 @@ final class PopulationService
         $values = is_array($raw['values'] ?? null) ? $raw['values'] : [];
         $groups = [];
         $flat = [];
+        $standalone = [];
         $totals = ['total' => 0, 'alliance' => 0, 'horde' => 0];
 
         foreach ($values as $entry) {
@@ -495,7 +496,7 @@ final class PopulationService
                 continue;
             }
 
-            // Flat realm row (Anniversary).
+            // Standalone realm row (Anniversary, or MoP/Era leftovers outside clusters).
             $row = [
                 'name' => (string) ($entry['name'] ?? 'Unknown'),
                 'slug' => strtolower(preg_replace('/[^a-z0-9]+/i', '-', (string) ($entry['name'] ?? 'unknown')) ?: 'unknown'),
@@ -511,14 +512,19 @@ final class PopulationService
             if ($row['total'] <= 0) {
                 $row['total'] = $row['alliance'] + $row['horde'];
             }
+            // Skip empty stubs Ironforge still lists.
+            if ($row['total'] <= 0) {
+                continue;
+            }
             $row['balance'] = $row['total'] > 0 ? round($row['alliance'] / $row['total'], 4) : 0.5;
+            $standalone[] = $row;
             $flat[] = $row;
         }
 
-        // Anniversary-style: fold flat realms into locale groups for the UI.
-        if ($groups === [] && $flat !== []) {
+        // Fold standalone realms into locale groups (and into totals).
+        if ($standalone !== []) {
             $byLocale = [];
-            foreach ($flat as $row) {
+            foreach ($standalone as $row) {
                 $loc = strtoupper((string) ($row['region'] ?? 'ALL'));
                 if (!isset($byLocale[$loc])) {
                     $byLocale[$loc] = [
@@ -545,8 +551,14 @@ final class PopulationService
                 $totals['horde'] += $row['horde'];
                 $totals['total'] += $row['total'];
             }
-            ksort($byLocale);
-            $groups = array_values($byLocale);
+            if ($groups === []) {
+                ksort($byLocale);
+                $groups = array_values($byLocale);
+            } else {
+                foreach ($byLocale as $locGroup) {
+                    $groups[] = $locGroup;
+                }
+            }
         }
 
         usort($flat, static fn (array $a, array $b): int => ($b['total'] <=> $a['total']) ?: strcmp((string) $a['name'], (string) $b['name']));
