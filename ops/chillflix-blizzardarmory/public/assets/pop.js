@@ -10,12 +10,10 @@
   var gameEl = document.getElementById("ba-pop-game");
   var regionEl = document.getElementById("ba-pop-region");
   var statusEl = document.getElementById("ba-pop-status");
-  var noteEl = document.getElementById("ba-pop-note");
   var listEl = document.getElementById("ba-pop-list");
   var summaryEl = document.getElementById("ba-pop-summary");
   var emptyEl = document.getElementById("ba-pop-empty");
   var emptyTitle = document.getElementById("ba-pop-empty-title");
-  var emptyCopy = document.getElementById("ba-pop-empty-copy");
   var totalEl = document.getElementById("ba-pop-total");
   var allianceEl = document.getElementById("ba-pop-alliance");
   var hordeEl = document.getElementById("ba-pop-horde");
@@ -129,32 +127,11 @@
     return "Updated " + Math.floor(sec / 86400) + "d ago";
   }
 
-  function publicNote(data) {
-    if (!data) return null;
-    var n = (data.notice || "").toString();
-    if (!n) return null;
-    if (
-      /could not|returning errors|not configured|try again|no realms|http 500|unavailable|temporarily/i.test(
-        n
-      )
-    ) {
-      if (/forever/i.test(n)) return "Forever has no public population ladders to collect from.";
-      if (/classic era|era’s|era'/i.test(n))
-        return "Classic Era population is temporarily unavailable.";
-      if (/could not reach|try again/i.test(n))
-        return "Population is temporarily unavailable. Try again shortly.";
-      if (/not configured/i.test(n)) return "Population is temporarily unavailable.";
-      return "No population data for this filter right now.";
-    }
-    return n;
-  }
-
-  function showEmpty(title, copy) {
+  function showEmpty(title) {
     if (summaryEl) summaryEl.hidden = true;
     if (listEl) listEl.innerHTML = "";
     if (emptyEl) emptyEl.hidden = false;
-    if (emptyTitle) emptyTitle.textContent = title || "No population data";
-    if (emptyCopy) emptyCopy.textContent = copy || "Try another client or region.";
+    if (emptyTitle) emptyTitle.textContent = title || "No data right now";
   }
 
   function hideEmpty() {
@@ -348,17 +325,6 @@
     if (!listEl) return;
     syncGameName();
 
-    var note = publicNote(data);
-    if (noteEl) {
-      if (note) {
-        noteEl.hidden = false;
-        noteEl.textContent = note;
-      } else {
-        noteEl.hidden = true;
-        noteEl.textContent = "";
-      }
-    }
-
     var totals = (data && data.totals) || {};
     var total = Number(totals.total || 0);
     var alliance = Number(totals.alliance || 0);
@@ -376,12 +342,7 @@
       if (barH) barH.style.width = "50%";
       if (weekEl) weekEl.textContent = "";
       if (statusEl) statusEl.textContent = "";
-      showEmpty(
-        note || "No population data",
-        gameEl && gameEl.value === "forever"
-          ? "Forever isn’t on Blizzard/WCL ladders — try Era, MoP, Anniversary, or Midnight."
-          : "Try another client or region."
-      );
+      showEmpty("No data right now");
       return;
     }
 
@@ -393,10 +354,9 @@
     animateValue(hordeEl, fmt(horde));
 
     if (weekEl) {
-      var when =
+      weekEl.textContent =
         relativeTime(data && data.as_of) ||
         (data && data.week != null ? "Season " + data.week : "");
-      weekEl.textContent = when ? when + " · refreshes hourly" : "Refreshes hourly";
     }
 
     var splitBase = alliance + horde;
@@ -453,10 +413,6 @@
       if (listEl && !opts.keepList) listEl.innerHTML = "";
       if (summaryEl) summaryEl.hidden = true;
       hideEmpty();
-      if (noteEl) {
-        noteEl.hidden = true;
-        noteEl.textContent = "";
-      }
     }
 
     if (abort) abort.abort();
@@ -490,14 +446,7 @@
           return;
         }
         if (statusEl) statusEl.textContent = "";
-        if (noteEl) {
-          noteEl.hidden = false;
-          noteEl.textContent = "Population is temporarily unavailable.";
-        }
-        showEmpty(
-          "Couldn’t load population",
-          "The feed didn’t respond — try again in a moment."
-        );
+        showEmpty("No data right now");
       });
   }
 

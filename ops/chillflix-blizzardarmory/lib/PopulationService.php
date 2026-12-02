@@ -120,7 +120,7 @@ final class PopulationService
                 'as_of' => null,
                 'as_of_ts' => null,
                 'region' => $region,
-                'notice' => 'Forever has no public population ladders to collect from.',
+                'notice' => null,
                 'totals' => ['total' => 0, 'alliance' => 0, 'horde' => 0],
                 'groups' => [],
                 'realms' => [],

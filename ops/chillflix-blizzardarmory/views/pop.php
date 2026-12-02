@@ -129,14 +129,12 @@ $crestH = ba_url('/assets/blizzard/3edbc547ab318bd385b2.png');
       </div>
 
       <p class="PopStatus" id="ba-pop-status" role="status">Loading…</p>
-      <p class="PopNote" id="ba-pop-note" hidden></p>
       <div class="PopEmpty" id="ba-pop-empty" hidden>
         <div class="PopEmpty-crests" aria-hidden="true">
           <img src="<?= ba_e($crestA) ?>" alt="" width="56" height="72" decoding="async">
           <img src="<?= ba_e($crestH) ?>" alt="" width="56" height="72" decoding="async">
         </div>
-        <p class="PopEmpty-title" id="ba-pop-empty-title">No population data</p>
-        <p class="PopEmpty-copy" id="ba-pop-empty-copy">Try another client or region.</p>
+        <p class="PopEmpty-title" id="ba-pop-empty-title">No data right now</p>
       </div>
     </div>
 

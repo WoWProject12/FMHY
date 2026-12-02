@@ -3462,17 +3462,6 @@ body.page-pop {
   animation: popSpin 0.7s linear infinite;
 }
 @keyframes popSpin { to { transform: rotate(360deg); } }
-.PopNote {
-  margin: 0 0 0.75rem;
-  padding: 0.55rem 0.75rem;
-  border: 1px solid rgba(190, 140, 60, 0.3);
-  border-left: 3px solid rgba(248, 183, 0, 0.75);
-  background: rgba(80, 50, 10, 0.28);
-  color: #f0d9a0;
-  border-radius: 0.4rem;
-  font-size: 0.8rem;
-  line-height: 1.4;
-}
 .PopEmpty {
   display: grid;
   justify-items: center;
@@ -3501,13 +3490,6 @@ body.page-pop {
   color: #ffe9a0;
   font-weight: 800;
   font-size: 0.98rem;
-}
-.PopEmpty-copy {
-  margin: 0;
-  color: rgba(220, 210, 185, 0.7);
-  font-size: 0.82rem;
-  max-width: 26rem;
-  line-height: 1.45;
 }
 .PopList { display: grid; gap: 0.8rem; padding-bottom: 1rem; }
 .PopGroup {
