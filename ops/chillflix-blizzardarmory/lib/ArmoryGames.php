@@ -27,8 +27,8 @@ final class ArmoryGames
             ],
             'retail' => [
                 'id' => 'retail',
-                'label' => 'Retail',
-                'short' => 'Retail',
+                'label' => 'Midnight',
+                'short' => 'Midnight',
                 'requires_realm' => true,
                 'profile' => 'profile',
                 'static' => 'static',
@@ -47,8 +47,8 @@ final class ArmoryGames
             ],
             'mop' => [
                 'id' => 'mop',
-                'label' => 'Classic',
-                'short' => 'Classic',
+                'label' => 'Mists of Pandaria',
+                'short' => 'MoP',
                 'requires_realm' => true,
                 'profile' => 'profile-classic',
                 'static' => 'static-classic',
@@ -58,7 +58,7 @@ final class ArmoryGames
             'anniversary' => [
                 'id' => 'anniversary',
                 'label' => 'Anniversary',
-                'short' => 'Anniv.',
+                'short' => 'Anniversary',
                 'requires_realm' => true,
                 'profile' => 'profile-classicann',
                 'static' => 'static-classicann',

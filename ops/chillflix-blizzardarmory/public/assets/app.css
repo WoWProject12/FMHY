@@ -345,12 +345,12 @@ body.is-leaving .footer {
 .ha-nav-link {
   color: rgba(244, 239, 230, 0.58);
   text-decoration: none;
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   font-weight: 750;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  text-transform: none;
   line-height: 1;
-  padding: 0.42rem 0.62rem;
+  padding: 0.42rem 0.58rem;
   border-radius: 999px;
   transition: color 0.14s ease, background 0.14s ease, transform 0.14s ease;
   white-space: nowrap;
@@ -407,9 +407,9 @@ body.is-leaving .footer {
     flex: 1 1 0;
     text-align: center;
     justify-content: center;
-    min-width: 3.4rem;
-    padding: 0.5rem 0.35rem;
-    font-size: 0.64rem;
+    min-width: 3.8rem;
+    padding: 0.5rem 0.28rem;
+    font-size: 0.62rem;
     font-weight: 750;
     border-radius: 999px;
   }
@@ -3005,12 +3005,12 @@ body.page-pop {
   flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 0.75rem 1rem;
-  margin-bottom: 0.85rem;
+  gap: 0.85rem 1.1rem;
+  margin-bottom: 1rem;
   padding-left: 0.85rem;
   border-left: 3px solid var(--wow-gold);
 }
-.PopHead-copy { min-width: 0; }
+.PopHead-copy { min-width: 0; flex: 1 1 14rem; }
 .PopEyebrow {
   display: inline-flex;
   align-items: center;
@@ -3050,22 +3050,17 @@ body.page-pop {
   max-width: 34rem;
   line-height: 1.45;
 }
-.PopSwitchers {
-  display: grid;
-  gap: 0.75rem;
-  margin-bottom: 1rem;
-  padding: 0.85rem 0.9rem;
-  border: 1px solid var(--pop-line);
-  border-radius: 0.85rem;
-  background:
-    linear-gradient(180deg, rgba(255,255,255,0.03), transparent 40%),
-    var(--pop-panel);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,0.04);
+#ba-pop-game-name {
+  color: #ffe9a0;
+  font-weight: 700;
 }
 .PopSwitch {
   display: grid;
   gap: 0.38rem;
   min-width: 0;
+}
+.PopSwitch--region {
+  flex: 0 0 auto;
 }
 .PopSwitch-label {
   font-size: 0.66rem;
@@ -3148,105 +3143,99 @@ body.page-pop {
   border: 0;
 }
 .PopDash {
-  margin-bottom: 0.85rem;
+  margin-bottom: 0.95rem;
 }
-.PopSummary {
+.PopHero {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.55rem;
-  margin-bottom: 0.65rem;
-}
-.PopStat {
-  display: flex;
-  align-items: center;
-  gap: 0.55rem;
-  min-height: 4.1rem;
-  border: 1px solid rgba(180, 150, 80, 0.28);
-  border-left-width: 3px;
+  gap: 0.85rem;
+  margin-bottom: 0.7rem;
+  padding: 1rem 1.05rem 1.05rem;
+  border: 1px solid rgba(248, 183, 0, 0.28);
+  border-left: 3px solid var(--wow-gold);
+  border-radius: 0.75rem;
   background:
-    linear-gradient(135deg, rgba(255,255,255,0.03), transparent 45%),
-    rgba(0, 0, 0, 0.34);
-  border-radius: 0.55rem;
-  padding: 0.65rem 0.7rem;
+    linear-gradient(135deg, rgba(248, 183, 0, 0.07), transparent 42%),
+    linear-gradient(180deg, rgba(255,255,255,0.03), transparent 55%),
+    rgba(8, 7, 6, 0.72);
 }
-.PopStat--total { border-left-color: var(--wow-gold); }
-.PopStat--alliance { border-left-color: #6aa0ff; }
-.PopStat--horde { border-left-color: #ff8a78; }
-.PopStat--meta { border-left-color: rgba(220, 210, 185, 0.45); }
-.PopStat-icon {
+.PopHero-main {
   display: grid;
-  place-items: center;
-  width: 2rem;
-  height: 2rem;
-  border-radius: 0.45rem;
-  color: #ffe9a0;
-  background: rgba(248, 183, 0, 0.1);
-  border: 1px solid rgba(248, 183, 0, 0.18);
-  flex: 0 0 auto;
+  gap: 0.22rem;
 }
-.PopStat--alliance .PopStat-icon {
-  color: #9cbcff;
-  background: rgba(90, 130, 220, 0.14);
-  border-color: rgba(120, 160, 255, 0.22);
-}
-.PopStat--horde .PopStat-icon {
-  color: #ffb0a2;
-  background: rgba(180, 70, 55, 0.16);
-  border-color: rgba(255, 140, 120, 0.22);
-}
-.PopStat-body { min-width: 0; }
-.PopStat-label {
-  display: block;
-  font-size: 0.62rem;
-  letter-spacing: 0.1em;
+.PopHero-label {
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: rgba(220, 210, 185, 0.58);
-  margin-bottom: 0.15rem;
+  color: rgba(220, 210, 185, 0.62);
   font-weight: 750;
 }
-.PopStat-value {
-  display: inline-block;
-  font-size: 1.2rem;
+.PopHero-total {
+  font-family: var(--font-brand);
+  font-size: clamp(2.15rem, 6vw, 2.85rem);
+  line-height: 1;
   color: #fff4d0;
+  font-weight: 700;
+  letter-spacing: 0.01em;
   font-variant-numeric: tabular-nums;
-  line-height: 1.1;
 }
-.PopStat-value--sm { font-size: 0.95rem; }
-.PopStat-value.is-pop {
+.PopHero-total.is-pop,
+.PopHero-a strong.is-pop,
+.PopHero-h strong.is-pop {
   animation: popStatIn 0.28s ease;
 }
 @keyframes popStatIn {
   from { transform: translateY(0.2rem); opacity: 0.35; }
   to { transform: none; opacity: 1; }
 }
-.PopStat--alliance .PopStat-value { color: #9cbcff; }
-.PopStat--horde .PopStat-value { color: #ffb0a2; }
-.PopBalance {
-  margin-bottom: 0.65rem;
-  padding: 0.55rem 0.7rem 0.65rem;
-  border: 1px solid rgba(180, 150, 80, 0.22);
-  border-radius: 0.55rem;
-  background: rgba(0,0,0,0.22);
+.PopHero-meta {
+  color: rgba(210, 200, 175, 0.58);
+  font-size: 0.78rem;
 }
-.PopBalance-labels {
+.PopHero-factions {
+  display: grid;
+  gap: 0.45rem;
+}
+.PopHero-split {
   display: flex;
   justify-content: space-between;
-  gap: 0.75rem;
-  margin-bottom: 0.4rem;
-  font-size: 0.72rem;
-  font-weight: 750;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  gap: 1rem;
 }
-.PopBalance-a { color: #9cbcff; }
-.PopBalance-h { color: #ffb0a2; }
-.PopBalance em {
+.PopHero-a,
+.PopHero-h {
+  display: grid;
+  gap: 0.12rem;
+  min-width: 0;
+}
+.PopHero-h { text-align: right; }
+.PopHero-a i,
+.PopHero-h i {
   font-style: normal;
-  opacity: 0.85;
+  font-size: 0.66rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  font-weight: 750;
+  opacity: 0.8;
+}
+.PopHero-a i { color: #9cbcff; }
+.PopHero-h i { color: #ffb0a2; }
+.PopHero-a strong,
+.PopHero-h strong {
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+.PopHero-a strong { color: #9cbcff; }
+.PopHero-h strong { color: #ffb0a2; }
+.PopHero-a em,
+.PopHero-h em {
+  font-style: normal;
+  font-size: 0.75rem;
+  opacity: 0.72;
+  color: inherit;
 }
 .PopBar {
   display: flex;
-  height: 0.62rem;
+  height: 0.7rem;
   border-radius: 999px;
   overflow: hidden;
   border: 1px solid rgba(120, 100, 60, 0.35);
@@ -3367,14 +3356,16 @@ body.page-pop {
 .PopRealm-split .is-a { color: #9cbcff; }
 .PopRealm-split .is-h { color: #ffb0a2; }
 @media (max-width: 720px) {
-  .PopSummary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .PopSeg-btn {
     font-size: 0.68rem;
     padding: 0.54rem 0.7rem;
   }
-  .PopSeg--wrap .PopSeg-btn {
-    min-width: 3.35rem;
-    padding-inline: 0.4rem;
+  .PopHero {
+    padding: 0.9rem 0.85rem 0.95rem;
+  }
+  .PopHero-a strong,
+  .PopHero-h strong {
+    font-size: 1.1rem;
   }
   .PopRealm {
     grid-template-columns: 1.35rem minmax(0, 1fr) 3.5rem;

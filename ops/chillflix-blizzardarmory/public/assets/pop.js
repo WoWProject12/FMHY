@@ -13,21 +13,17 @@
   var summaryEl = document.getElementById("ba-pop-summary");
   var barWrap = document.getElementById("ba-pop-bar");
   var totalEl = document.getElementById("ba-pop-total");
-  var totalLabelEl = document.getElementById("ba-pop-total-label");
   var allianceEl = document.getElementById("ba-pop-alliance");
   var hordeEl = document.getElementById("ba-pop-horde");
   var weekEl = document.getElementById("ba-pop-week");
-  var weekLabelEl = document.getElementById("ba-pop-week-label");
   var pctA = document.getElementById("ba-pop-pct-a");
   var pctH = document.getElementById("ba-pop-pct-h");
   var barA = document.getElementById("ba-pop-bar-a");
   var barH = document.getElementById("ba-pop-bar-h");
-  var subEl = document.getElementById("ba-pop-sub");
+  var gameNameEl = document.getElementById("ba-pop-game-name");
   var abort = null;
   var reqId = 0;
   var cache = Object.create(null);
-  var friendlySub =
-    "Active characters across realms — pick a region and client.";
 
   function fmt(n) {
     return Number(n || 0).toLocaleString();
@@ -35,6 +31,16 @@
 
   function cacheKey() {
     return (gameEl.value || "") + "|" + (regionEl.value || "");
+  }
+
+  function selectedGameLabel() {
+    if (!gameEl) return "";
+    var opt = gameEl.options[gameEl.selectedIndex];
+    return (opt && (opt.getAttribute("data-label") || opt.textContent)) || gameEl.value;
+  }
+
+  function syncGameName() {
+    if (gameNameEl) gameNameEl.textContent = selectedGameLabel();
   }
 
   function factionBar(a, h, t) {
@@ -99,18 +105,17 @@
     var ts = Date.parse(iso);
     if (!ts) return null;
     var sec = Math.max(0, Math.round((Date.now() - ts) / 1000));
-    if (sec < 60) return "just now";
-    if (sec < 3600) return Math.floor(sec / 60) + "m ago";
-    if (sec < 86400) return Math.floor(sec / 3600) + "h ago";
-    return Math.floor(sec / 86400) + "d ago";
+    if (sec < 60) return "Updated just now";
+    if (sec < 3600) return "Updated " + Math.floor(sec / 60) + "m ago";
+    if (sec < 86400) return "Updated " + Math.floor(sec / 3600) + "h ago";
+    return "Updated " + Math.floor(sec / 86400) + "d ago";
   }
 
   function publicNote(data) {
     if (!data) return null;
-    // Only show short user-facing outage notes — never source / scrape details.
     var n = (data.notice || "").toString();
     if (!n) return null;
-    if (/could not|returning errors|not configured|try again|no realms|http 500|limited/i.test(n)) {
+    if (/could not|returning errors|not configured|try again|no realms|http 500|unavailable|temporarily/i.test(n)) {
       if (/forever/i.test(n)) return "Forever population is temporarily unavailable.";
       if (/classic era|era’s|era'/i.test(n)) return "Classic Era population is temporarily unavailable.";
       if (/could not reach|try again/i.test(n)) return "Population is temporarily unavailable. Try again shortly.";
@@ -160,17 +165,7 @@
       escapeHtml(g.name || "Realms") +
       "</strong>" +
       '<span class="PopGroup-meta">' +
-      escapeHtml(
-        [servers.length + (servers.length === 1 ? " realm" : " realms")]
-          .concat(
-            [g.locale, g.realm_type, g.language]
-              .filter(Boolean)
-              .filter(function (x) {
-                return String(x).toUpperCase() !== String(g.name || "").toUpperCase();
-              })
-          )
-          .join(" · ")
-      ) +
+      escapeHtml(servers.length + (servers.length === 1 ? " realm" : " realms")) +
       "</span></div>" +
       '<div class="PopGroup-count">' +
       fmt(t.total) +
@@ -263,16 +258,14 @@
   function animateValue(el, next) {
     if (!el) return;
     el.classList.remove("is-pop");
-    // force reflow for replay
     void el.offsetWidth;
     el.textContent = next;
     el.classList.add("is-pop");
   }
 
-  function render(data, opts) {
-    opts = opts || {};
+  function render(data) {
     if (!listEl) return;
-    if (subEl) subEl.textContent = friendlySub;
+    syncGameName();
 
     var note = publicNote(data);
     if (noteEl) {
@@ -292,16 +285,15 @@
     var hasData = !!(data && data.supported && total > 0);
 
     if (summaryEl) summaryEl.hidden = !hasData;
-    if (barWrap) barWrap.hidden = !hasData;
 
     animateValue(totalEl, fmt(total));
     animateValue(allianceEl, fmt(alliance));
     animateValue(hordeEl, fmt(horde));
-    if (totalLabelEl) totalLabelEl.textContent = "Active";
-    if (weekLabelEl) weekLabelEl.textContent = "Updated";
+
     if (weekEl) {
-      var rel = relativeTime(data && data.as_of);
-      weekEl.textContent = rel || (data && data.week != null ? "Week " + data.week : "—");
+      weekEl.textContent =
+        relativeTime(data && data.as_of) ||
+        (data && data.week != null ? "Week " + data.week : "");
     }
 
     var ap = total > 0 ? (100 * alliance) / total : 50;
@@ -316,29 +308,19 @@
     var displayGroups = buildDisplayGroups(data);
     listEl.innerHTML = "";
     if (!displayGroups.length) {
-      if (statusEl) {
-        statusEl.textContent = note || "No realms for this filter.";
-      }
+      if (statusEl) statusEl.textContent = note || "No realms for this filter.";
       return;
     }
 
     var realmCount = (data && data.realms && data.realms.length) || 0;
     if (statusEl) {
       statusEl.textContent =
-        fmt(realmCount) +
-        (realmCount === 1 ? " realm" : " realms") +
-        " · " +
-        fmt(total) +
-        " active";
+        fmt(realmCount) + (realmCount === 1 ? " realm" : " realms");
     }
 
     displayGroups.forEach(function (g, i) {
       listEl.appendChild(renderGroup(g, i));
     });
-
-    if (!opts.fromCache) {
-      root.classList.add("is-ready");
-    }
   }
 
   function load(opts) {
@@ -348,11 +330,11 @@
     var cached = cache[key];
     var myReq = ++reqId;
 
-    syncSeg("game", gameEl.value);
     syncSeg("region", regionEl.value);
+    syncGameName();
 
     if (cached) {
-      render(cached, { fromCache: true });
+      render(cached);
       setLoading(true, true);
       if (statusEl) statusEl.textContent = "Refreshing…";
     } else {
@@ -360,7 +342,6 @@
       if (statusEl) statusEl.textContent = "Loading…";
       if (listEl && !opts.keepList) listEl.innerHTML = "";
       if (summaryEl) summaryEl.hidden = true;
-      if (barWrap) barWrap.hidden = true;
       if (noteEl) {
         noteEl.hidden = true;
         noteEl.textContent = "";
@@ -384,7 +365,7 @@
         if (myReq !== reqId) return;
         cache[key] = data;
         setLoading(false, false);
-        render(data, { fromCache: false });
+        render(data);
       })
       .catch(function (err) {
         if (err && err.name === "AbortError") return;
@@ -411,13 +392,11 @@
         if (!value || selectEl.value === value) return;
         setSelectValue(selectEl, value);
         syncSeg(kind, value);
-        if (kind === "game") syncHeaderGame(value);
         load({ keepList: true });
       });
     });
   }
 
-  wireSeg("game", gameEl);
   wireSeg("region", regionEl);
 
   document.querySelectorAll(".ha-nav-link[data-game]").forEach(function (a) {
@@ -431,8 +410,8 @@
         }
         if (gameEl.value === g) return;
         gameEl.value = g;
-        syncSeg("game", g);
         syncHeaderGame(g);
+        syncGameName();
         load({ keepList: true });
       }
     });
