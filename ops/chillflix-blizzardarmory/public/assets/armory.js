@@ -305,18 +305,21 @@
     );
   }
 
-  /* Paged lists: show 10, then "Show 10 more" — hydrate extras from JSON, not giant SSR DOM */
+  /* Paged lists: first page SSR, then hydrate more as you scroll (IntersectionObserver) */
   function setupInfiniteRoot(root) {
     if (!root || root.__baInfinite) return;
     root.__baInfinite = true;
     var pageSize = parseInt(root.getAttribute("data-page-size") || "10", 10) || 10;
     var sentinel =
-      root.parentElement &&
-      root.parentElement.querySelector("[data-infinite-sentinel]");
+      (root.parentElement &&
+        root.parentElement.querySelector("[data-infinite-sentinel]")) ||
+      root.querySelector("[data-infinite-sentinel]");
     var collectionKey = root.getAttribute("data-collection-key") || "";
     var visible = 0;
     var filter = "";
     var hydrated = root.querySelectorAll("[data-infinite-item]").length;
+    var loadingMore = false;
+    var io = null;
 
     function sourceRows() {
       if (!collectionsData || !collectionKey) return null;
@@ -383,22 +386,28 @@
       if (sentinel) {
         var more = totalMatched > visible;
         sentinel.hidden = !more;
-        if (more) {
-          var left = totalMatched - visible;
-          var next = Math.min(pageSize, left);
-          sentinel.textContent = "Show " + next + " more";
-        }
+        sentinel.textContent = "";
+        sentinel.removeAttribute("role");
+        sentinel.removeAttribute("tabindex");
+        sentinel.classList.remove("InfiniteMore");
+        sentinel.setAttribute("aria-hidden", more ? "false" : "true");
       }
     }
 
     function revealMore() {
+      if (loadingMore) return;
       var rows = sourceRows();
       var total = rows
         ? (matchingIndexes() || []).length
         : matchingItems().length;
-      if (visible >= total) return;
+      if (visible >= total) {
+        paint();
+        return;
+      }
+      loadingMore = true;
       visible = Math.min(total, visible + pageSize);
       paint();
+      loadingMore = false;
     }
 
     function resetAndShowFirstPage() {
@@ -450,20 +459,28 @@
     root.__baInfinitePaint = paint;
     root.__baInfiniteFilter = applyFilter;
 
-    if (sentinel) {
+    if (sentinel && typeof IntersectionObserver === "function") {
       sentinel.hidden = true;
-      sentinel.setAttribute("role", "button");
-      sentinel.tabIndex = 0;
-      sentinel.classList.add("InfiniteMore");
+      sentinel.textContent = "";
+      sentinel.classList.remove("InfiniteMore");
+      io = new IntersectionObserver(
+        function (entries) {
+          for (var i = 0; i < entries.length; i++) {
+            if (entries[i].isIntersecting) {
+              revealMore();
+              break;
+            }
+          }
+        },
+        { root: null, rootMargin: "240px 0px", threshold: 0 }
+      );
+      io.observe(sentinel);
+    } else if (sentinel) {
+      // Very old browsers: keep a quiet click fallback without "Show N more" chrome.
+      sentinel.hidden = true;
       sentinel.addEventListener("click", function (ev) {
         ev.preventDefault();
         revealMore();
-      });
-      sentinel.addEventListener("keydown", function (ev) {
-        if (ev.key === "Enter" || ev.key === " ") {
-          ev.preventDefault();
-          revealMore();
-        }
       });
     }
 

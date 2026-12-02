@@ -1183,11 +1183,22 @@ body.page-home .wrap--home {
   font-weight: 700;
 }
 .HomeResults-col--class { color: #d4c4a0; }
+.InfiniteSentinel {
+  display: block;
+  width: 100%;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  list-style: none;
+  pointer-events: none;
+}
 .InfiniteMore,
 .InfiniteSentinel.InfiniteMore {
   display: block;
   margin: 0.65rem 1rem 0.25rem;
   padding: 0.7rem 0.9rem;
+  height: auto;
   text-align: center;
   color: #1a1208;
   font-weight: 800;
@@ -1195,6 +1206,7 @@ body.page-home .wrap--home {
   letter-spacing: 0.06em;
   text-transform: uppercase;
   cursor: pointer;
+  pointer-events: auto;
   border: 1px solid rgba(248, 183, 0, 0.45);
   border-radius: 0.35rem;
   background: linear-gradient(180deg, #ffe08a, var(--wow-gold));

@@ -209,7 +209,7 @@ $modelJson = json_encode($heroModel, JSON_UNESCAPED_UNICODE);
 
 <script>
   (function () {
-    /* Search results: 10 at a time via Show more */
+    /* Search results: first page, then load more on scroll */
     document.querySelectorAll('[data-infinite-root]').forEach(function (root) {
       var pageSize = parseInt(root.getAttribute('data-page-size') || '10', 10) || 10;
       var items = Array.prototype.slice.call(root.querySelectorAll('[data-infinite-item]'));
@@ -220,19 +220,25 @@ $modelJson = json_encode($heroModel, JSON_UNESCAPED_UNICODE);
         if (sentinel) {
           var moreLeft = items.length - visible;
           sentinel.hidden = moreLeft <= 0;
-          if (moreLeft > 0) {
-            sentinel.textContent = 'Show ' + Math.min(pageSize, moreLeft) + ' more';
-            sentinel.classList.add('InfiniteMore');
-            sentinel.setAttribute('role', 'button');
-            sentinel.tabIndex = 0;
-          }
+          sentinel.textContent = '';
+          sentinel.classList.remove('InfiniteMore');
+          sentinel.removeAttribute('role');
+          sentinel.removeAttribute('tabindex');
         }
       }
       function more() {
+        if (visible >= items.length) { paint(); return; }
         visible = Math.min(items.length, visible + pageSize);
         paint();
       }
-      if (sentinel) {
+      if (sentinel && typeof IntersectionObserver === 'function') {
+        var io = new IntersectionObserver(function (entries) {
+          for (var i = 0; i < entries.length; i++) {
+            if (entries[i].isIntersecting) { more(); break; }
+          }
+        }, { root: null, rootMargin: '240px 0px', threshold: 0 });
+        io.observe(sentinel);
+      } else if (sentinel) {
         sentinel.addEventListener('click', function (ev) {
           ev.preventDefault();
           more();
