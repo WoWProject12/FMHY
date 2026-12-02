@@ -28,6 +28,24 @@ if ($path === '//') {
 
 $gameIds = implode('|', array_map('preg_quote', array_keys(ArmoryGames::all())));
 
+// PWA shell files (must live at site root for correct service-worker scope).
+if ($path === '/manifest.webmanifest' || $path === '/sw.js') {
+    $file = dirname(__DIR__) . '/public' . $path;
+    if (is_file($file)) {
+        $types = [
+            '/manifest.webmanifest' => 'application/manifest+json; charset=utf-8',
+            '/sw.js' => 'application/javascript; charset=utf-8',
+        ];
+        header('Content-Type: ' . ($types[$path] ?? 'application/octet-stream'));
+        header('Cache-Control: public, max-age=300');
+        if ($path === '/sw.js') {
+            header('Service-Worker-Allowed: ' . (ba_base() !== '' ? ba_base() . '/' : '/'));
+        }
+        readfile($file);
+        exit;
+    }
+}
+
 // Routes:
 //   /                                      home / search
 //   /forever/{region}/{slug}               Forever character (realmless)
@@ -64,6 +82,16 @@ if (preg_match('#^/ah/?$#', $path)) {
         'default_region' => $region,
         'game' => $game,
         'is_ah' => true,
+    ]);
+    exit;
+}
+
+// Desktop / mobile apps + downloads
+if (preg_match('#^/apps/?$#', $path)) {
+    ba_render('apps', [
+        'title' => 'Apps — ' . (string) ($config['site_name'] ?? 'HiddenArmory'),
+        'is_apps' => true,
+        'game' => ArmoryGames::normalize((string) ($_GET['game'] ?? $config['default_game'] ?? 'retail')),
     ]);
     exit;
 }

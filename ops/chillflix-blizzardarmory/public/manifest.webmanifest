@@ -1,0 +1,47 @@
+{
+  "name": "HiddenArmory",
+  "short_name": "Armory",
+  "description": "HiddenArmory — character armory, auction house, and population.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#050403",
+  "theme_color": "#f8b700",
+  "lang": "en",
+  "categories": ["games", "utilities"],
+  "icons": [
+    {
+      "src": "assets/brand/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/brand/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/brand/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Auction House",
+      "short_name": "Auctions",
+      "url": "./ah",
+      "icons": [{ "src": "assets/brand/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Population",
+      "short_name": "Pop",
+      "url": "./pop",
+      "icons": [{ "src": "assets/brand/icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}

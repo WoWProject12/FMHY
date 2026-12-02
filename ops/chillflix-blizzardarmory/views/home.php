@@ -128,7 +128,21 @@ $modelJson = json_encode($heroModel, JSON_UNESCAPED_UNICODE);
       </form>
     </div>
   </div>
+
+<section class="HomeApps" aria-label="Download HiddenArmory apps">
+  <h2 class="HomeApps-title">Take HiddenArmory with you</h2>
+  <p class="HomeApps-sub">Android app, Windows, Mac, Linux — plus installable web app for iPhone.</p>
+  <div class="HomeApps-row">
+    <a class="HomeApps-link is-primary" href="<?= ba_e(ba_url('/apps')) ?>">Get the apps</a>
+    <a class="HomeApps-link" href="<?= ba_e(ba_asset('downloads/HiddenArmory-Android.apk')) ?>" download>Android</a>
+    <a class="HomeApps-link" href="<?= ba_e(ba_asset('downloads/HiddenArmory-Windows.zip')) ?>" download>Windows</a>
+    <a class="HomeApps-link" href="<?= ba_e(ba_asset('downloads/HiddenArmory-macOS.zip')) ?>" download>Mac</a>
+    <a class="HomeApps-link" href="<?= ba_e(ba_asset('downloads/HiddenArmory-Linux.AppImage')) ?>" download>Linux</a>
+    <button type="button" class="HomeApps-link" data-ha-install hidden>Install here</button>
+  </div>
 </section>
+</section>
+
 
 <?php
   $searchResults = is_array($search_results ?? null) ? $search_results : [];

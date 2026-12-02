@@ -3777,3 +3777,244 @@ body.page-pop {
   .PopRealm .PopFaction { grid-area: bar; }
   .PopRealm-split { grid-area: split; justify-content: flex-start; }
 }
+
+/* ——— Apps / downloads ——— */
+body.page-apps {
+  background:
+    radial-gradient(ellipse 80% 45% at 50% -5%, rgba(248, 183, 0, 0.07), transparent 55%),
+    #050403;
+}
+body.page-apps .site-header--apps {
+  background: linear-gradient(180deg, rgba(22, 17, 12, 0.78) 0%, rgba(8, 7, 6, 0.5) 100%);
+  border-bottom-color: rgba(248, 183, 0, 0.12);
+}
+.wrap--apps {
+  width: min(1040px, 100%);
+  margin: 0 auto;
+  padding: 0.75rem 0.85rem 1.25rem;
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.AppsPage { color: #f0e6c8; }
+.AppsHead {
+  padding: 0.85rem 0.15rem 1.1rem 0.85rem;
+  border-left: 3px solid var(--wow-gold);
+  margin-bottom: 1.1rem;
+}
+.AppsEyebrow {
+  margin: 0 0 0.28rem;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgba(255, 233, 160, 0.72);
+}
+.AppsTitle {
+  margin: 0;
+  font-family: var(--font-brand);
+  font-size: clamp(1.55rem, 3.2vw, 2.1rem);
+  color: #ffe9a0;
+  line-height: 1.05;
+}
+.AppsSub {
+  margin: 0.45rem 0 0;
+  max-width: 36rem;
+  color: rgba(220, 210, 185, 0.72);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+.AppsHead-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.85rem;
+}
+.AppsInstallBtn,
+.AppsGhostBtn,
+.AppsCard-cta {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-decoration: none;
+  padding: 0.62rem 1rem;
+  cursor: pointer;
+  border: 1px solid transparent;
+}
+.AppsInstallBtn,
+.AppsCard-cta {
+  background: linear-gradient(180deg, #ffd56a 0%, #f0b400 55%, #c68600 100%);
+  color: #1a1408;
+}
+.AppsGhostBtn {
+  border-color: rgba(248, 183, 0, 0.28);
+  background: rgba(0, 0, 0, 0.35);
+  color: #ffe9a0;
+}
+.AppsGhostBtn:hover { background: rgba(255, 255, 255, 0.05); color: #fff8d8; }
+.AppsGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12.5rem, 1fr));
+  gap: 0.75rem;
+}
+.AppsCard {
+  border: 1px solid rgba(248, 183, 0, 0.18);
+  border-radius: 14px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.03), transparent 40%),
+    rgba(12, 10, 8, 0.78);
+  padding: 1rem 0.95rem 0.95rem;
+  display: grid;
+  gap: 0.4rem;
+  align-content: start;
+}
+.AppsCard.is-soon { opacity: 0.72; }
+.AppsCard-icon {
+  width: 2.4rem;
+  height: 2.4rem;
+  border-radius: 0.7rem;
+  background:
+    radial-gradient(circle at 30% 30%, #ffe7a3, #f0c14a 55%, #9a6508),
+    #1a1408;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35);
+  margin-bottom: 0.2rem;
+}
+.AppsCard--android .AppsCard-icon { background: linear-gradient(145deg, #3ddc84, #0b7a3b); }
+.AppsCard--windows .AppsCard-icon { background: linear-gradient(145deg, #6cb6ff, #1a5fb4); }
+.AppsCard--mac .AppsCard-icon,
+.AppsCard--ios .AppsCard-icon { background: linear-gradient(145deg, #f5f5f7, #8e8e93); }
+.AppsCard--linux .AppsCard-icon { background: linear-gradient(145deg, #fcce4e, #e95420); }
+.AppsCard-name {
+  margin: 0;
+  font-size: 1.05rem;
+  color: #ffe9a0;
+  font-family: var(--font-brand);
+}
+.AppsCard-blurb {
+  margin: 0;
+  color: rgba(220, 210, 185, 0.72);
+  font-size: 0.82rem;
+  line-height: 1.4;
+  min-height: 2.6rem;
+}
+.AppsCard-cta.is-disabled {
+  opacity: 0.5;
+  cursor: default;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(244, 239, 230, 0.55);
+}
+.AppsCard-hint {
+  margin: 0.15rem 0 0;
+  color: rgba(220, 210, 185, 0.5);
+  font-size: 0.72rem;
+  line-height: 1.35;
+}
+.AppsHow {
+  margin-top: 1.35rem;
+  padding: 1rem 1.05rem;
+  border: 1px solid rgba(248, 183, 0, 0.16);
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.28);
+}
+.AppsHow-title {
+  margin: 0 0 0.55rem;
+  font-family: var(--font-brand);
+  color: #ffe9a0;
+  font-size: 1.2rem;
+}
+.AppsHow-list {
+  margin: 0;
+  padding-left: 1.15rem;
+  color: rgba(220, 210, 185, 0.78);
+  font-size: 0.88rem;
+  line-height: 1.5;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.HomeApps {
+  position: absolute;
+  left: 50%;
+  bottom: max(0.75rem, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 5;
+  width: min(1040px, calc(100% - 1.5rem));
+  margin: 0;
+  padding: 0.85rem 1rem;
+  border: 1px solid rgba(248, 183, 0, 0.2);
+  border-radius: 14px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.035), transparent 40%),
+    rgba(10, 8, 6, 0.88);
+  backdrop-filter: blur(10px);
+}
+.HomeApps-title {
+  margin: 0;
+  font-family: var(--font-brand);
+  color: #ffe9a0;
+  font-size: 1.25rem;
+}
+.HomeApps-sub {
+  margin: 0.3rem 0 0.75rem;
+  color: rgba(220, 210, 185, 0.7);
+  font-size: 0.84rem;
+}
+.HomeApps-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+.HomeApps-link {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border-radius: 999px;
+  border: 1px solid rgba(248, 183, 0, 0.28);
+  background: rgba(0, 0, 0, 0.4);
+  color: #ffe9a0;
+  text-decoration: none;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 0.55rem 0.85rem;
+  cursor: pointer;
+  font-family: inherit;
+}
+.HomeApps-link:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: #fff8d8;
+}
+.HomeApps-link.is-primary {
+  background: linear-gradient(180deg, #ffd56a 0%, #f0b400 55%, #c68600 100%);
+  color: #1a1408;
+  border-color: transparent;
+}
+.footer--home {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem 1rem;
+  align-items: center;
+  justify-content: space-between;
+}
+.footer-apps {
+  color: var(--wow-gold);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-size: 0.72rem;
+}
+@media (max-width: 720px) {
+  .HomeApps {
+    width: calc(100% - 0.8rem);
+    margin: 0.35rem auto 1rem;
+  }
+  .AppsHead { padding-left: 0.7rem; }
+}
