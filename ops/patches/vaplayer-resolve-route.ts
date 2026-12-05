@@ -84,8 +84,8 @@ const UNLOCK_PY = path.join(process.cwd(), "scripts", "vaplayer-unlock.py")
 const CACHE_DIR = path.join(process.cwd(), "data", "vaplayer-unlock-cache")
 /** Soft TTL for background refresh hints; we still serve while CDN JWT is alive. */
 const CACHE_TTL_MS = Number(process.env.VAPLAYER_UNLOCK_CACHE_TTL || 14400) * 1000
-/** How often to soft-probe a cached playlist. Hot path skips probe otherwise. */
-const CACHE_REVALIDATE_MS = Number(process.env.VAPLAYER_CACHE_REVALIDATE_MS || 10 * 60 * 1000)
+/** How often to soft-probe a cached playlist (CF can ban hosts while JWT lives). */
+const CACHE_REVALIDATE_MS = Number(process.env.VAPLAYER_CACHE_REVALIDATE_MS || 90 * 1000)
 
 type UnlockResult = {
   ok?: boolean
@@ -97,6 +97,7 @@ type UnlockResult = {
   matchedAs?: string
   error?: string
   _ts?: number
+  _probedAt?: number
 }
 
 function cacheKey(
@@ -112,12 +113,35 @@ function cacheKey(
   return createHash("sha1").update(raw).digest("hex")
 }
 
+function streamNeedsCdnToken(url: string): boolean {
+  try {
+    const parsed = new URL(url)
+    const host = parsed.hostname.toLowerCase()
+    if (/(?:^|\.)stellarconductornexus\.com$/i.test(host)) return true
+    if (host.endsWith(".site") && /\/pl\//i.test(parsed.pathname + parsed.search)) return true
+    if (
+      /(?:^|\.)(strategicgrowthpartners|influencerstrategygroup|nicheauthorityengine|remoteconsultinggroup|boldvisionstrategy|onlinecoachingacademy|onlinecoursecreator|scalablecontentengine|modernconsultinglab)\.site$/i.test(
+        host
+      )
+    ) {
+      return true
+    }
+  } catch {
+    return /[?&]token=/.test(url) || /\.site\/.*\/pl\//i.test(url)
+  }
+  return false
+}
+
 function streamsTokenAlive(streams: unknown, skewSec = 90): boolean {
   const now = Date.now() / 1000
   if (!Array.isArray(streams) || !streams.length) return false
   let sawToken = false
+  let needsToken = false
+  let minLeft: number | null = null
   for (const u of streams) {
-    const m = String(u || "").match(/[?&]token=([^&]+)/)
+    const url = String(u || "")
+    if (streamNeedsCdnToken(url)) needsToken = true
+    const m = url.match(/[?&]token=([^&]+)/)
     if (!m) continue
     sawToken = true
     try {
@@ -128,13 +152,45 @@ function streamsTokenAlive(streams: unknown, skewSec = 90): boolean {
         Buffer.from(parts[1].replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8")
       ) as { exp?: number }
       const exp = Number(payload.exp || 0)
-      if (exp && exp <= now + skewSec) return false
+      if (exp) {
+        const left = exp - now
+        if (minLeft == null || left < minLeft) minLeft = left
+        if (left <= skewSec) return false
+      }
     } catch {
       return false
     }
   }
-  // No JWT in URLs — treat as alive until playlist probe says otherwise.
+  // Tokenized VA CDN hosts must carry a live JWT — bare URLs after generate.php
+  // failure used to look "alive" forever and play black after a few hours.
+  if (needsToken && !sawToken) return false
   return true
+}
+
+/** Seconds until the soonest CDN JWT expires; null if unknown/missing. */
+function streamsTokenTtlSec(streams: unknown): number | null {
+  const now = Date.now() / 1000
+  if (!Array.isArray(streams) || !streams.length) return null
+  let minLeft: number | null = null
+  for (const u of streams) {
+    const m = String(u || "").match(/[?&]token=([^&]+)/)
+    if (!m) continue
+    try {
+      const tok = decodeURIComponent(m[1])
+      const parts = tok.split(".")
+      if (parts.length < 2) continue
+      const payload = JSON.parse(
+        Buffer.from(parts[1].replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8")
+      ) as { exp?: number }
+      const exp = Number(payload.exp || 0)
+      if (!exp) continue
+      const left = exp - now
+      if (minLeft == null || left < minLeft) minLeft = left
+    } catch {
+      /* ignore */
+    }
+  }
+  return minLeft
 }
 
 async function readUnlockCacheFile(key: string): Promise<UnlockResult | null> {
@@ -163,20 +219,65 @@ async function playlistReachable(url: string): Promise<boolean> {
     const res = await fetch(url, {
       headers: {
         "User-Agent":
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
         Referer: `${IFRAME_ORIGIN}/`,
+        Origin: IFRAME_ORIGIN,
         Accept: "*/*",
       },
       signal: ctrl.signal,
       cache: "no-store",
     })
     clearTimeout(timer)
+    const body = (await res.text()).slice(0, 800)
+    const head = body.toLowerCase()
+    if (
+      head.includes("website access blocked") ||
+      head.includes("cf-error-details") ||
+      head.includes("attention required") ||
+      head.includes("you have been blocked")
+    ) {
+      return false
+    }
     if (!res.ok) return false
-    const body = (await res.text()).slice(0, 240)
-    return /#EXTM3U/i.test(body)
+    return /#EXTM3U/i.test(body.slice(0, 240))
   } catch {
     return false
   }
+}
+
+async function invalidateUnlockCache(key: string): Promise<void> {
+  try {
+    await fs.unlink(path.join(CACHE_DIR, `${key}.json`))
+  } catch {
+    /* ignore */
+  }
+}
+
+/** JWT-alive cache that fails a soft CDN probe must not be served (black screen). */
+async function readUnlockCachePlayable(key: string): Promise<UnlockResult | null> {
+  const data = await readUnlockCacheAlive(key)
+  if (!data) return null
+  const streams = Array.isArray(data.streams) ? data.streams : []
+  const url = String(streams[0] || "")
+  if (!url.startsWith("http")) return data
+  const probedAt = Number(data._probedAt || 0) * 1000
+  const due = !probedAt || Date.now() - probedAt >= CACHE_REVALIDATE_MS
+  if (!due) return data
+  const ok = await playlistReachable(url)
+  if (ok) {
+    try {
+      const raw = await readUnlockCacheFile(key)
+      if (raw) {
+        const next = { ...raw, _probedAt: Date.now() / 1000 }
+        await fs.writeFile(path.join(CACHE_DIR, `${key}.json`), JSON.stringify(next))
+      }
+    } catch {
+      /* ignore */
+    }
+    return data
+  }
+  await invalidateUnlockCache(key)
+  return null
 }
 
 /** Cap concurrent unlock Pythons.
@@ -194,7 +295,7 @@ const UNLOCK_SLOT_WAIT_MS = Math.max(
 )
 const UNLOCK_WAITERS_MAX = Math.max(
   4,
-  Number(process.env.VAPLAYER_UNLOCK_WAITERS_MAX || 12)
+  Number(process.env.VAPLAYER_UNLOCK_WAITERS_MAX || 64)
 )
 let unlockInflight = 0
 const unlockWaiters: Array<() => void> = []
@@ -219,9 +320,6 @@ async function acquireUnlockSlot(): Promise<() => void> {
     unlockInflight += 1
     return release
   }
-  if (unlockWaiters.length >= UNLOCK_WAITERS_MAX) {
-    throw new UnlockSlotTimeout()
-  }
   await new Promise<void>((resolve, reject) => {
     let settled = false
     const timer = setTimeout(() => {
@@ -237,6 +335,15 @@ async function acquireUnlockSlot(): Promise<() => void> {
       clearTimeout(timer)
       unlockInflight += 1
       resolve()
+    }
+    // Allow a larger waiter backlog so load doesn't fail instantly; hard-cap at 2x.
+    if (unlockWaiters.length >= UNLOCK_WAITERS_MAX) {
+      unlockWaiters.shift() // oldest keeps its timer and becomes UnlockSlotTimeout
+    }
+    if (unlockWaiters.length >= UNLOCK_WAITERS_MAX * 2) {
+      clearTimeout(timer)
+      reject(new UnlockSlotTimeout())
+      return
     }
     unlockWaiters.push(wake)
   })
@@ -394,14 +501,32 @@ export async function GET(request: Request) {
       type === "tv" ? episodeN : undefined
     )
 
-    // 1) Serve cached streams while JWT still valid — only remint when broken/expired.
-    // Instant hot path: trust streamsTokenAlive (JWT). Do NOT probe CDN on every
-    // Sources tap — that made cache feel as slow as a fresh unlock (1–120s).
+    // 1) Serve cached streams while JWT still valid — soft-probe CDN every
+    // CACHE_REVALIDATE_MS so CF host bans cannot stick behind a live JWT.
     // Client/playback errors can pass ?refresh=1 to force remint.
     if (!force) {
-      const cached = await readUnlockCacheAlive(key)
+      const cached = await readUnlockCachePlayable(key)
       const cachedStreams = okStreams(cached)
       if (cached && cachedStreams.length) {
+        const ttl = streamsTokenTtlSec(cachedStreams)
+        // Remint before the ~4h CDN JWT dies — rotator was starved under load.
+        if (ttl != null && ttl < 25 * 60) {
+          enqueueUnlockJob({
+            type,
+            tmdbId,
+            season: seasonN,
+            episode: episodeN,
+            force: true,
+            reason: `expire-in-${Math.max(0, Math.floor(ttl))}s`,
+          })
+          void runUnlockSingleflight(key, {
+            type,
+            tmdbId,
+            season: seasonN,
+            episode: episodeN,
+            force: true,
+          }).catch(() => undefined)
+        }
         return playbackJsonResponse({
           ok: true,
           streams: cachedStreams,
@@ -418,9 +543,24 @@ export async function GET(request: Request) {
 
     // 2) Remint with soft timeout so Sources can fall through (~45s client budget).
     // Unlock keeps running in singleflight for the next viewer / retry.
+    // Auto passes budgetMs≈4000 so Sources can leave VA after one row budget.
+    // Manual taps omit it and keep the longer unlock soft-timeout.
+    const budgetRaw = Number(
+      searchParams.get("budgetMs") || searchParams.get("waitMs") || 0
+    )
+    // Cap HTTP wait hard — long budgetMs (e.g. 60s) was holding nginx max_conns
+    // slots and cascading 503 "no live upstreams" across the player.
+    // Keep HTTP soft-wait tiny — long waits saturated nginx max_conns and made
+    // even warm-cache titles return the @vaplayer_resolve_busy fake pending.
+    // Unlock keeps running in singleflight; client already polls retryAfterMs.
     const SOFT_MS = Math.max(
-      8_000,
-      Number(process.env.VAPLAYER_RESOLVE_SOFT_MS || 4_000)
+      500,
+      Math.min(
+        1_500,
+        budgetRaw > 0
+          ? budgetRaw
+          : Number(process.env.VAPLAYER_RESOLVE_SOFT_MS || 1_500)
+      )
     )
     const unlockPromise = runUnlockSingleflight(key, {
       type,
@@ -504,31 +644,70 @@ export async function GET(request: Request) {
         force,
         reason: "unlock-busy",
       })
+      // Only serve still-alive CDN JWTs when busy. Dead/expired tokens here are
+      // why VA "returned sources" after a few hours then played black.
+      const stale = await readUnlockCacheAlive(key)
+      const staleStreams = okStreams(stale)
+      if (stale && staleStreams.length) {
+        return playbackJsonResponse({
+          ok: true,
+          streams: staleStreams,
+          fileName: stale.fileName || undefined,
+          referer: stale.referer || `${IFRAME_ORIGIN}/`,
+          via: "cache-busy",
+          matchedAs: stale.matchedAs || `tmdb:${type}:${tmdbId}`,
+          title: stale.title || undefined,
+          playbackMode: "server-proxy",
+          tried: [`unlock:tmdb:${type}:${tmdbId}`],
+        })
+      }
       return playbackJsonResponse({
         ok: false,
         error: unlocked?.error || "VAPlayer unlock busy — queued",
-        retryAfterMs: 5000,
+        retryAfterMs: 4000,
         streams: [],
         via: "unlock-pending",
         tried: [`unlock:tmdb:${type}:${tmdbId}`],
       })
     }
 
-    // Hard empty (unlock finished, no streams) — still queue a force remint once.
+    // Rate-limit: do NOT force-remint (that worsens 429). Keep client polling.
+    const unlockErr = String(unlocked?.error || "")
+    if (/429|Too Many Requests|rate.?limit/i.test(unlockErr)) {
+      enqueueUnlockJob({
+        type,
+        tmdbId,
+        season: seasonN,
+        episode: episodeN,
+        force: false,
+        reason: "429",
+      })
+      return playbackJsonResponse({
+        ok: false,
+        error: "VAPlayer rate limited — retry",
+        retryAfterMs: 8_000,
+        streams: [],
+        via: "unlock-pending",
+        tried: [`unlock:tmdb:${type}:${tmdbId}`],
+      })
+    }
+
+    // Hard empty (unlock finished, no streams) — queue remint unless catalog miss.
+    const catalogMiss = /404|catalog-miss|streamdata failed|no stream_urls/i.test(unlockErr)
     enqueueUnlockJob({
       type,
       tmdbId,
       season: seasonN,
       episode: episodeN,
-      force: true,
-      reason: "empty-result",
+      force: !catalogMiss,
+      reason: catalogMiss ? "catalog-miss" : "empty-result",
     })
     return playbackJsonResponse({
       ok: false,
       error: unlocked?.error || "no streams for this title/episode",
-      retryAfterMs: 6000,
+      retryAfterMs: catalogMiss ? 0 : 6000,
       streams: [],
-      via: "unlock-pending",
+      via: catalogMiss ? "catalog-miss" : "unlock-pending",
       tried: [`unlock:tmdb:${type}:${tmdbId}`],
     })
   } catch (error) {

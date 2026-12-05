@@ -521,7 +521,7 @@ function isVaplayerCdnUrl(url: string) {
   try {
     const host = new URL(url).hostname.toLowerCase()
     if (
-      /(?:^|\.)(strategicgrowthpartners|influencerstrategygroup|nicheauthorityengine|remoteconsultinggroup|boldvisionstrategy|onlinecoachingacademy|onlinecoursecreator|scalablecontentengine|modernconsultinglab)\.site$/i.test(
+      /(?:^|\.)(strategicgrowthpartners|influencerstrategygroup|nicheauthorityengine|remoteconsultinggroup|boldvisionstrategy|onlinecoachingacademy|onlinecoursecreator|scalablecontentengine|modernconsultinglab|subscriptionbusinesshub)\.site$/i.test(
         host
       )
     ) {
