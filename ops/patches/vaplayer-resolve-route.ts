@@ -781,7 +781,12 @@ export async function GET(request: Request) {
     }
 
     // Hard empty (unlock finished, no streams) — queue remint unless catalog miss.
-    const catalogMiss = /404|catalog-miss|streamdata failed|no stream_urls/i.test(unlockErr)
+    // iframe redirects (vidfast/etc.) mean VA no longer hosts this title —
+    // treat as catalog miss so Auto stops polling and falls through.
+    const catalogMiss =
+      /404|catalog-miss|streamdata failed|no stream_urls|redirected to|no CONFIG/i.test(
+        unlockErr
+      )
     enqueueUnlockJob({
       type,
       tmdbId,
