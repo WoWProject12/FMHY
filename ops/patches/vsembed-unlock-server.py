@@ -24,6 +24,8 @@ UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like 
 # Jump-host relay (SSH -R 127.0.0.1:3021) — player VPS is often CF 429'd on vs_src.php.
 VS_SRC_RELAY = os.environ.get("VSEMBED_VS_SRC_RELAY", "http://127.0.0.1:3021/").rstrip("/") + "/"
 VS_SRC_RELAY_SECRET = os.environ.get("VSEMBED_VS_SRC_RELAY_SECRET", "cf-vs-relay-7f3a9c")
+# WARP SOCKS on the player — works when both DC IPs are 429'd on vs_src.php.
+WARP_SOCKS = os.environ.get("VSEMBED_WARP_SOCKS", "127.0.0.1:40000")
 
 import threading
 from collections import OrderedDict
@@ -115,7 +117,13 @@ class _Inflight:
             _inflight_cv.notify_all()
 
 
-def http(url: str, headers: dict | None = None, data: bytes | None = None, timeout: int = 25) -> tuple[int, bytes]:
+def http(
+    url: str,
+    headers: dict | None = None,
+    data: bytes | None = None,
+    timeout: int = 25,
+    socks5: str | None = None,
+) -> tuple[int, bytes]:
     """Use curl — Cloudflare blocks Python urllib on data.vidsrc.sh."""
     out = tempfile.NamedTemporaryFile(delete=False, prefix="vsembed-http-")
     out_path = out.name
@@ -125,6 +133,8 @@ def http(url: str, headers: dict | None = None, data: bytes | None = None, timeo
             "curl", "-sS", "-L", "-o", out_path, "-w", "%{http_code}",
             "-A", UA, "--max-time", str(timeout), "--connect-timeout", "10",
         ]
+        if socks5:
+            cmd += ["--socks5-hostname", socks5]
         for k, v in (headers or {}).items():
             cmd += ["-H", f"{k}: {v}"]
         if data is not None:
@@ -290,7 +300,13 @@ def solve_captcha(origin: str, player: str, xff: dict) -> str:
 
 
 def fetch_vs_src(media_type: str, tmdb_id: str, season: str, episode: str, xff: dict) -> str:
-    """Resolve vidsrc.sh vs_src.php → embed src. Prefer direct; on failure use jump relay."""
+    """Resolve vidsrc.sh vs_src.php → embed src.
+
+    Egress order when DC IPs are CF-429'd:
+      1) WARP SOCKS (player)
+      2) jump-host relay
+      3) direct from player
+    """
     if media_type == "tv":
         season_n = max(1, int(season or 1))
         episode_n = max(1, int(episode or 1))
@@ -306,22 +322,37 @@ def fetch_vs_src(media_type: str, tmdb_id: str, season: str, episode: str, xff: 
         direct = f"{EMBED_HOST}/vs_src.php?type=movie&id={tmdb_id}"
         relay_url = f"{VS_SRC_RELAY.rstrip('/')}?type=movie&tmdbId={tmdb_id}"
 
-    # Prefer jump-host relay (player DC IP is frequently CF 429'd on vs_src.php).
-    code, body = http(
-        relay_url,
-        {
-            "Accept": "application/json",
-            "X-Relay-Secret": VS_SRC_RELAY_SECRET,
-            **xff,
-        },
-    )
+    hdr = {"Referer": f"{EMBED_HOST}/", "Accept": "application/json", **xff}
+    attempts: list[tuple[str, int, bytes]] = []
+
+    if WARP_SOCKS:
+        code, body = http(direct, hdr, socks5=WARP_SOCKS)
+        attempts.append((f"warp:{WARP_SOCKS}", code, body))
+        if code == 200:
+            pass  # body ready
+        else:
+            body = b""
+    else:
+        code, body = 0, b""
+
     if code != 200:
-        code2, body2 = http(
-            direct, {"Referer": f"{EMBED_HOST}/", "Accept": "application/json", **xff}
+        code_r, body_r = http(
+            relay_url,
+            {"Accept": "application/json", "X-Relay-Secret": VS_SRC_RELAY_SECRET, **xff},
         )
-        if code2 != 200:
-            raise RuntimeError(f"vs_src relay HTTP {code} (direct HTTP {code2})")
-        body = body2
+        attempts.append(("relay", code_r, body_r))
+        if code_r == 200:
+            code, body = code_r, body_r
+
+    if code != 200:
+        code_d, body_d = http(direct, hdr)
+        attempts.append(("direct", code_d, body_d))
+        if code_d == 200:
+            code, body = code_d, body_d
+
+    if code != 200:
+        detail = ", ".join(f"{name}={c}" for name, c, _ in attempts) or "no-attempts"
+        raise RuntimeError(f"vs_src failed ({detail})")
     try:
         src = json.loads(body).get("src")
     except Exception as exc:
