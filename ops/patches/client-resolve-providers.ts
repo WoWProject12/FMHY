@@ -77,15 +77,18 @@ export type ClientResolveParams = {
   requestOrigin?: string
   /** Cap unlock/soft-gap polling (Auto scan passes ~4s). */
   waitMs?: number
+  /** Abort when Auto moves to the next Sources row. */
+  signal?: AbortSignal
 }
 
 function inferSourceType(streamUrl: string) {
   const lower = streamUrl.toLowerCase()
   if (lower.includes(".m3u8")) return "hls"
-  // VAPlayer/YTS masters are extensionless /pl/... playlists
-  if (/\/pl\/[a-z0-9._-]+/i.test(lower)) return "hls"
+  // VAPlayer/YTS masters are extensionless /pl/... or /pla/... playlists
+  if (/\/pla?\/[a-z0-9._-]+/i.test(lower)) return "hls"
   if (lower.includes("onlinecoachingacademy.site/")) return "hls"
   if (lower.includes("remoteconsultinggroup.site/")) return "hls"
+  if (lower.includes(".space/pla/") || lower.includes(".space/pl/")) return "hls"
   return "file"
 }
 
@@ -366,6 +369,7 @@ export async function resolveClientProviderSources(
       season: params.season,
       episode: params.episode,
       waitMs: params.waitMs,
+      signal: params.signal,
     })
 
     if (!resolved.streams.length) {
