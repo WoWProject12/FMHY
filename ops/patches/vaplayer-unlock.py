@@ -11,6 +11,7 @@ import hashlib
 import http.cookiejar
 import json
 import os
+import random
 import re
 import subprocess
 import sys
@@ -36,6 +37,25 @@ WASM_DECRYPT = Path("/var/www/chillflix.pw/scripts/vaplayer-wasm-decrypt.mjs")
 
 UNLOCK_LOCK = Path(os.environ.get("VAPLAYER_UNLOCK_LOCK", "/var/www/chillflix.pw/data/vaplayer-unlock.lock"))
 
+# Viewer IP for XFF minting (apiToken is IP-bound — must match browser stamp).
+_VIEWER_IP = ""
+
+
+def set_viewer_ip(ip: str | None) -> None:
+    global _VIEWER_IP
+    ip = (ip or "").strip()
+    # Basic sanity — ignore garbage / multi-value leftovers.
+    if ip and re.fullmatch(r"[0-9a-fA-F:.]+", ip) and len(ip) <= 64:
+        _VIEWER_IP = ip
+    else:
+        _VIEWER_IP = ""
+
+
+def _viewer_xff_headers() -> dict[str, str]:
+    if not _VIEWER_IP:
+        return {}
+    return {"X-Forwarded-For": _VIEWER_IP, "X-Real-IP": _VIEWER_IP}
+
 
 def with_unlock_mutex():
     """Serialize captcha/unlock work across concurrent resolve workers."""
@@ -59,27 +79,82 @@ def fail(msg: str, code: int = 1) -> None:
     sys.exit(code)
 
 
+def _cf_blocked_body(body: bytes) -> bool:
+    head = (body or b"")[:800].lower()
+    return (
+        b"website access blocked" in head
+        or b"attention required" in head
+        or b"cf-error-details" in head
+        or b"you have been blocked" in head
+    )
+
+
 def fetch(op, url, headers=None, data=None):
     h = {"User-Agent": UA}
+    # Do NOT attach viewer XFF to VA captcha/streamdata — nextgencloudfabric
+    # 403s spoofed XFF from the VPS (unlike vidsrc.sh). Client stamp uses the
+    # browser's real IP on generate.php; apiToken only authorizes the mint.
     if headers:
         h.update(headers)
     req = urllib.request.Request(url, data=data, headers=h)
-    with op.open(req, timeout=30) as r:
-        return r.status, r.read(), dict(r.headers)
+    try:
+        with op.open(req, timeout=30) as r:
+            return r.status, r.read(), dict(r.headers)
+    except urllib.error.HTTPError as e:
+        body = e.read() if hasattr(e, "read") else b""
+        if e.code == 403 and _cf_blocked_body(body):
+            host = urllib.parse.urlparse(url).hostname or "cdn"
+            raise RuntimeError(f"cdn-host-blocked: {host}") from e
+        # Surface 429 clearly for retry logic / logs.
+        raise RuntimeError(f"HTTP Error {e.code}: {e.reason}") from e
 
 
-def cache_key(media_type: str, tmdb: str, season: int | None, episode: int | None) -> str:
+def cache_key(
+    media_type: str,
+    tmdb: str,
+    season: int | None,
+    episode: int | None,
+    viewer_ip: str = "",
+) -> str:
     raw = f"{media_type}:{tmdb}:{season or ''}:{episode or ''}"
+    # Viewer-stamped apiTokens are IP-bound — isolate cache per viewer.
+    if viewer_ip:
+        raw += f":ip:{viewer_ip}"
     return hashlib.sha1(raw.encode()).hexdigest()
+
+
+def _stream_needs_cdn_token(url: str) -> bool:
+    try:
+        parts = urllib.parse.urlparse(url)
+        host = (parts.hostname or "").lower()
+        path_q = f"{parts.path}?{parts.query}"
+        if host.endswith("stellarconductornexus.com"):
+            return True
+        if host.endswith(".site") and "/pl/" in path_q:
+            return True
+        if re.search(
+            r"(?:^|\.)(strategicgrowthpartners|influencerstrategygroup|nicheauthorityengine|remoteconsultinggroup|boldvisionstrategy|onlinecoachingacademy|onlinecoursecreator|scalablecontentengine|modernconsultinglab|subscriptionbusinesshub)\.site$",
+            host,
+        ):
+            return True
+    except Exception:
+        return bool(re.search(r"\.site/.*/pl/", url, re.I))
+    return False
 
 
 def _streams_token_alive(streams, skew: int = 90) -> bool:
     """CDN host JWTs die ~4h after mint; never serve dead tokens from cache."""
     now = time.time()
+    saw_token = False
+    needs_token = False
     for u in streams or []:
-        m = re.search(r"[?&]token=([^&]+)", str(u))
+        url = str(u)
+        if _stream_needs_cdn_token(url):
+            needs_token = True
+        m = re.search(r"[?&]token=([^&]+)", url)
         if not m:
             continue
+        saw_token = True
         tok = urllib.parse.unquote(m.group(1))
         parts = tok.split(".")
         if len(parts) < 2:
@@ -92,6 +167,9 @@ def _streams_token_alive(streams, skew: int = 90) -> bool:
                 return False
         except Exception:
             return False
+    # Bare .site/pl URLs without JWT must not be treated as warm cache hits.
+    if needs_token and not saw_token:
+        return False
     return True
 
 
@@ -123,6 +201,44 @@ def write_cache(key: str, data: dict) -> None:
     data = dict(data)
     data["_ts"] = time.time()
     (CACHE_DIR / f"{key}.json").write_text(json.dumps(data))
+
+
+def invalidate_cache(key: str) -> None:
+    """Drop a cached unlock so Auto/rotator do not keep serving a CF-banned host."""
+    try:
+        (CACHE_DIR / f"{key}.json").unlink(missing_ok=True)
+    except Exception:
+        pass
+
+
+def probe_master(op, url: str) -> None:
+    """Confirm the stamped master is actually playable before caching.
+
+    Child /pl/ paths need the same JWT query (cinepro/segproxy already
+    re-attach token=). We only require the master #EXTM3U here — that is
+    enough to catch CF Website Access Blocked hosts before they poison cache.
+    """
+    try:
+        _, raw, _ = fetch(
+            op,
+            url,
+            {
+                "Referer": IFRAME_ORIGIN + "/",
+                "Origin": IFRAME_ORIGIN,
+                "Accept": "*/*",
+            },
+        )
+    except RuntimeError:
+        raise
+    except Exception as e:
+        host = urllib.parse.urlparse(url).hostname or "cdn"
+        raise RuntimeError(f"cdn-host-blocked: {host} (probe {e})") from e
+    if _cf_blocked_body(raw):
+        host = urllib.parse.urlparse(url).hostname or "cdn"
+        raise RuntimeError(f"cdn-host-blocked: {host}")
+    if b"#EXTM3U" not in raw[:200]:
+        host = urllib.parse.urlparse(url).hostname or "cdn"
+        raise RuntimeError(f"cdn-host-blocked: {host} (master not m3u8)")
 
 
 def embed_path(media_type: str, tmdb: str, season: int, episode: int) -> str:
@@ -259,6 +375,36 @@ def redeem_pass(op, src: str, token: str) -> str:
     return j["pass"]
 
 
+def detect_va_shell(html: str) -> str | None:
+    """Return error if nextgen is the new SP_CONFIG aggregator (native V2 down).
+
+    As of 2026-12, va_src always lands on nextgencloudfabric with:
+      window.SP_CONFIG={id,type,s,e,title,seasons}
+    and a SERVERS list (Premium→vidy.st, Vidfast, Rive, …). Their own comment
+    says Max/V2 (vaplayer.ru) are currently down. There is no apiToken /
+    streamDataApiUrl / wasm path on this page anymore — captcha→CONFIG unlock
+    cannot fulfill streams.
+    """
+    if not html:
+        return None
+    if re.search(r"window\.SP_CONFIG\s*=", html) or "SP_CONFIG" in html:
+        return "VA native shell (V2 down — SP_CONFIG aggregator)"
+    if "currently down" in html and "vaplayer.ru" in html:
+        return "VA native shell (V2 down — SP_CONFIG aggregator)"
+    # Bare shell-shaped CONFIG (id/type/s/e/title) without player fields.
+    for m in re.finditer(r"(?:^|[^A-Za-z_])CONFIG\s*=\s*(\{.*?\});", html, re.S):
+        try:
+            cfg = json.loads(m.group(1))
+        except Exception:
+            continue
+        if cfg.get("apiToken") or cfg.get("streamDataApiUrl"):
+            return None
+        keys = set(cfg.keys())
+        if {"id", "type"}.issubset(keys) and not ({"apiToken", "streamDataApiUrl", "mediaId"} & keys):
+            return "VA native shell (no apiToken — aggregator CONFIG)"
+    return None
+
+
 def load_player_config(op, src: str, cst: str) -> tuple[str, dict]:
     u = urllib.parse.urlparse(src)
     q = urllib.parse.parse_qs(u.query)
@@ -275,12 +421,23 @@ def load_player_config(op, src: str, cst: str) -> tuple[str, dict]:
     )
     _, raw, _ = fetch(op, play, {"Referer": f"{VAPLAYER}/embed/"})
     html = raw.decode("utf-8", "replace")
-    m = re.search(r"CONFIG\s*=\s*(\{.*?\});", html, re.S)
+    shell = detect_va_shell(html)
+    if shell:
+        raise RuntimeError(shell)
+    # Do NOT match SP_CONFIG — only a bare CONFIG assignment.
+    m = re.search(r"(?:^|[^A-Za-z_])CONFIG\s*=\s*(\{.*?\});", html, re.S)
     if not m:
+        # Some titles iframe out to vidfast/other embeds. Treat as hard miss.
+        iframe = re.search(
+            r'<iframe[^>]+src=["\'](https?://[^"\']+)', html, re.I
+        )
+        if iframe:
+            host = urllib.parse.urlparse(iframe.group(1)).netloc.lower()
+            raise RuntimeError(f"VA embed redirected to {host} (no CONFIG)")
         raise RuntimeError("player CONFIG missing (captcha again?)")
     cfg = json.loads(m.group(1))
     if not cfg.get("apiToken"):
-        raise RuntimeError("apiToken missing")
+        raise RuntimeError("apiToken missing — VA native shell/structure change")
     return play, cfg
 
 
@@ -320,6 +477,9 @@ def host_token(op, origin: str, api_token: str) -> str:
         },
     )
     tok = raw.decode().strip()
+    if _cf_blocked_body(raw):
+        host = urllib.parse.urlparse(origin).hostname or "cdn"
+        raise RuntimeError(f"cdn-host-blocked: {host}")
     if not tok or tok.startswith("<") or "invalid" in tok.lower():
         raise RuntimeError(f"generate.php failed: {tok[:120]}")
     return tok
@@ -331,43 +491,126 @@ def with_token(url: str, token: str) -> str:
     return url + ("&" if "?" in url else "?") + "token=" + urllib.parse.quote(token)
 
 
+def _is_rate_limited(err: BaseException) -> bool:
+    s = str(err)
+    return ("429" in s) or ("Too Many Requests" in s)
+
+
+def _is_cdn_host_blocked(err: BaseException) -> bool:
+    return "cdn-host-blocked" in str(err).lower()
+
+
 def unlock(media_type: str, tmdb: str, season: int, episode: int, force: bool = False) -> dict:
-    key = cache_key(media_type, tmdb, season if media_type == "tv" else None, episode if media_type == "tv" else None)
+    # Prefer shared VPS-stamped cache; fall back to per-viewer client-stamp cache.
+    shared_key = cache_key(
+        media_type,
+        tmdb,
+        season if media_type == "tv" else None,
+        episode if media_type == "tv" else None,
+    )
+    key = cache_key(
+        media_type,
+        tmdb,
+        season if media_type == "tv" else None,
+        episode if media_type == "tv" else None,
+        _VIEWER_IP,
+    )
     if not force:
-        cached = read_cache(key)
-        if cached:
+        for ck in (shared_key, key):
+            cached = read_cache(ck)
+            if not cached:
+                continue
+            # Never hand a VPS-IP apiToken client-stamp row to another viewer.
+            if cached.get("needsClientStamp") and ck == shared_key:
+                continue
+            if cached.get("needsClientStamp") and _VIEWER_IP and cached.get("viewerIp") not in (
+                None,
+                "",
+                _VIEWER_IP,
+            ):
+                continue
             cached["via"] = "cache"
             return cached
 
-    lock_fh = with_unlock_mutex()
-    try:
-        # Re-check after waiting — another worker may have filled cache.
-        if not force:
-            cached = read_cache(key)
-            if cached:
-                cached["via"] = "cache"
-                return cached
+    attempts = max(1, int(os.environ.get("VAPLAYER_UNLOCK_429_RETRIES", "4")))
+    last_err: BaseException | None = None
+    for i in range(attempts):
+        lock_fh = with_unlock_mutex()
         try:
-            return _unlock_uncached(media_type, tmdb, season, episode, key)
-        except Exception as e:
-            stale = read_cache(key, allow_stale=True)
-            if stale:
-                stale["via"] = "cache-stale"
-                stale["warning"] = str(e)[:160]
-                return stale
-            raise
-    finally:
-        try:
-            fcntl.flock(lock_fh.fileno(), fcntl.LOCK_UN)
+            # Re-check after waiting — another worker may have filled cache.
+            if not force:
+                for ck in (shared_key, key):
+                    cached = read_cache(ck)
+                    if not cached:
+                        continue
+                    if cached.get("needsClientStamp") and ck == shared_key:
+                        continue
+                    cached["via"] = "cache"
+                    return cached
+            try:
+                return _unlock_uncached(
+                    media_type, tmdb, season, episode, key, shared_key
+                )
+            except Exception as e:
+                last_err = e
+                # CF IP-ban on VPS-stamped masters: drop banned cache entries so
+                # the next remint can return needsClientStamp (viewer JWT) instead
+                # of serving black-screen VPS tokens.
+                if _is_cdn_host_blocked(e):
+                    invalidate_cache(key)
+                    invalidate_cache(shared_key)
+                    raise
+                stale = read_cache(key, allow_stale=True) or read_cache(
+                    shared_key, allow_stale=True
+                )
+                if stale and not _is_rate_limited(e):
+                    stale["via"] = "cache-stale"
+                    stale["warning"] = str(e)[:160]
+                    return stale
+                if not (_is_rate_limited(e) and i + 1 < attempts):
+                    if stale:
+                        stale["via"] = "cache-stale"
+                        stale["warning"] = str(e)[:160]
+                        return stale
+                    raise
+                # 429: release mutex BEFORE sleeping so other titles can unlock.
+                delay = min(40.0, 5.0 * (2 ** i)) + random.uniform(0.4, 1.8)
         finally:
-            lock_fh.close()
+            try:
+                fcntl.flock(lock_fh.fileno(), fcntl.LOCK_UN)
+            finally:
+                lock_fh.close()
+        if last_err is not None and _is_rate_limited(last_err) and i + 1 < attempts:
+            time.sleep(delay)
+            continue
+        break
+    if last_err:
+        raise last_err
+    raise RuntimeError("vaplayer unlock failed")
 
 
-def _unlock_uncached(media_type: str, tmdb: str, season: int, episode: int, key: str) -> dict:
+def _unlock_uncached(
+    media_type: str,
+    tmdb: str,
+    season: int,
+    episode: int,
+    key: str,
+    shared_key: str | None = None,
+) -> dict:
     cj = http.cookiejar.CookieJar()
     op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
     path = embed_path(media_type, tmdb, season, episode)
     src = get_src(op, path)
+    # Fail fast on the new SP_CONFIG aggregator — captcha cannot mint apiToken.
+    try:
+        _, land_raw, _ = fetch(op, src, {"Referer": f"{VAPLAYER}/"})
+        shell = detect_va_shell(land_raw.decode("utf-8", "replace"))
+        if shell:
+            raise RuntimeError(shell)
+    except RuntimeError:
+        raise
+    except Exception:
+        pass
     src, token = solve_captcha(op, src)
     cst = redeem_pass(op, src, token)
     play, cfg = load_player_config(op, src, cst)
@@ -410,26 +653,57 @@ def _unlock_uncached(media_type: str, tmdb: str, season: int, episode: int, key:
     else:
         raise RuntimeError("no stream_urls in streamdata response")
 
-    # stamp host tokens per origin
+    # Prefer stamp on VPS. When every CDN origin is CF-banned for this VPS
+    # (and WARP), return untokenized URLs + apiToken so the browser stamps
+    # generate.php on the viewer IP (same pattern as VSEmbed).
+    clean_urls = [u for u in urls if "tmstrd.justhd.tv" not in u and u.startswith("http")]
     by_origin: dict[str, str] = {}
+    blocked_origins: set[str] = set()
     stamped: list[str] = []
-    for u in urls:
-        if "tmstrd.justhd.tv" in u:
-            continue
+    last_block: BaseException | None = None
+    for u in clean_urls:
         origin = f"{urllib.parse.urlparse(u).scheme}://{urllib.parse.urlparse(u).netloc}"
+        if origin in blocked_origins:
+            continue
         if origin not in by_origin:
-            by_origin[origin] = host_token(op, origin, api_token)
+            try:
+                by_origin[origin] = host_token(op, origin, api_token)
+            except Exception as e:
+                if _is_cdn_host_blocked(e):
+                    blocked_origins.add(origin)
+                    last_block = e
+                    continue
+                raise
         stamped.append(with_token(u, by_origin[origin]))
-    if not stamped:
+
+    needs_client_stamp = False
+    streams_out: list[str]
+    if stamped:
+        try:
+            # Probe before write — never cache a VPS-stamped master we cannot fetch.
+            probe_master(op, stamped[0])
+            streams_out = stamped
+        except Exception as e:
+            if not _is_cdn_host_blocked(e) or not clean_urls:
+                raise
+            needs_client_stamp = True
+            streams_out = clean_urls
+            last_block = e
+    elif last_block is not None and clean_urls:
+        needs_client_stamp = True
+        streams_out = clean_urls
+    elif last_block is not None:
+        raise last_block
+    else:
         raise RuntimeError("no usable streams after host token")
 
     out = {
         "ok": True,
-        "streams": stamped,
+        "streams": streams_out,
         "fileName": data.get("file_name") if isinstance(data.get("file_name"), str) else None,
         "title": data.get("title") if isinstance(data.get("title"), str) else None,
         "referer": f"{IFRAME_ORIGIN}/",
-        "via": "unlock",
+        "via": "unlock-client-stamp" if needs_client_stamp else "unlock",
         "matchedAs": f"tmdb:{media_type}:{tmdb}",
         # Rotator uses these to remint before CDN JWT expiry.
         "mediaType": media_type,
@@ -437,7 +711,19 @@ def _unlock_uncached(media_type: str, tmdb: str, season: int, episode: int, key:
         "season": int(season) if media_type == "tv" else None,
         "episode": int(episode) if media_type == "tv" else None,
     }
-    write_cache(key, out)
+    if needs_client_stamp:
+        out["needsClientStamp"] = True
+        out["apiToken"] = api_token
+        out["playbackMode"] = "client-direct"
+        if _VIEWER_IP:
+            out["viewerIp"] = _VIEWER_IP
+        if last_block is not None:
+            out["warning"] = str(last_block)[:160]
+        # Per-viewer cache only — apiToken IP must match the stamper.
+        write_cache(key, out)
+    else:
+        # Shared VPS-stamped masters — one cache for every viewer (cinepro).
+        write_cache(shared_key or key, out)
     return out
 
 
@@ -448,11 +734,19 @@ def main() -> None:
     ap.add_argument("--season", type=int, default=1)
     ap.add_argument("--episode", type=int, default=1)
     ap.add_argument("--force", action="store_true", help="Ignore disk cache and remint")
+    ap.add_argument(
+        "--viewer-ip",
+        default="",
+        help="Viewer IP for XFF apiToken mint (required for needsClientStamp play)",
+    )
     args = ap.parse_args()
     if not re.fullmatch(r"\d+", args.tmdb):
         fail("invalid tmdb")
+    set_viewer_ip(args.viewer_ip or os.environ.get("VAPLAYER_VIEWER_IP", ""))
     try:
         result = unlock(args.type, args.tmdb, max(1, args.season), max(1, args.episode), force=bool(args.force))
+        if _VIEWER_IP:
+            result["viewerIp"] = _VIEWER_IP
         print(json.dumps(result))
     except Exception as e:
         fail(str(e))

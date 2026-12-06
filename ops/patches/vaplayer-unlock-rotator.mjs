@@ -29,6 +29,7 @@ const {
   enqueueUnlockJob,
   listUnlockJobs,
   completeUnlockJob,
+  pruneUnlockJobs,
 } = require(QUEUE_MODULE)
 
 const REFRESH_WITHIN_SEC = Math.max(
@@ -51,6 +52,15 @@ const MAX_REFRESH_PER_SCAN = Math.max(
   1,
   Number(process.env.VAPLAYER_ROTATE_MAX_REFRESH || 40)
 )
+const PROBE_EVERY_MS = Math.max(
+  30_000,
+  Number(process.env.VAPLAYER_ROTATE_PROBE_MS || 60_000)
+)
+const PROBE_BATCH = Math.max(
+  3,
+  Number(process.env.VAPLAYER_ROTATE_PROBE_BATCH || 12)
+)
+const IFRAME_ORIGIN = "https://nextgencloudfabric.com"
 
 function log(...args) {
   console.log(new Date().toISOString(), "[va-rotator]", ...args)
@@ -132,6 +142,106 @@ function scanCacheForRefresh() {
   return due.slice(0, MAX_REFRESH_PER_SCAN)
 }
 
+async function masterReachable(url) {
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), 2500)
+  try {
+    const res = await fetch(String(url), {
+      headers: {
+        "User-Agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        Referer: `${IFRAME_ORIGIN}/`,
+        Origin: IFRAME_ORIGIN,
+        Accept: "*/*",
+      },
+      signal: ctrl.signal,
+      redirect: "follow",
+    })
+    const body = await res.text()
+    clearTimeout(timer)
+    const head = body.slice(0, 800).toLowerCase()
+    if (
+      head.includes("website access blocked") ||
+      head.includes("cf-error-details") ||
+      head.includes("attention required") ||
+      head.includes("you have been blocked")
+    ) {
+      return false
+    }
+    if (!res.ok) return false
+    return /#EXTM3U/i.test(body.slice(0, 240))
+  } catch {
+    clearTimeout(timer)
+    return false
+  }
+}
+
+/**
+ * CF can IP-ban a VA CDN host while the JWT is still valid for hours.
+ * Resolve trusts JWT and would keep returning black streams — purge + remint.
+ */
+async function purgeDeadCaches() {
+  let files
+  try {
+    files = fs.readdirSync(CACHE_DIR).filter((n) => n.endsWith(".json"))
+  } catch {
+    return { checked: 0, purged: 0 }
+  }
+  // Prefer entries not probed recently; fall back to oldest _ts.
+  const ranked = []
+  for (const name of files) {
+    try {
+      const full = path.join(CACHE_DIR, name)
+      const data = JSON.parse(fs.readFileSync(full, "utf8"))
+      if (!data?.ok || !Array.isArray(data.streams) || !data.streams.length) continue
+      const left = tokenExpLeft(data.streams)
+      if (left == null || left <= 0) continue
+      ranked.push({
+        name,
+        full,
+        data,
+        probedAt: Number(data._probedAt || 0),
+        ts: Number(data._ts || 0),
+      })
+    } catch {
+      /* ignore */
+    }
+  }
+  ranked.sort((a, b) => a.probedAt - b.probedAt || a.ts - b.ts)
+  const batch = ranked.slice(0, PROBE_BATCH)
+  let purged = 0
+  for (const entry of batch) {
+    const url = String(entry.data.streams[0] || "")
+    if (!url.startsWith("http")) continue
+    const ok = await masterReachable(url)
+    entry.data._probedAt = Date.now() / 1000
+    if (ok) {
+      try {
+        fs.writeFileSync(entry.full, JSON.stringify(entry.data))
+      } catch {
+        /* ignore */
+      }
+      continue
+    }
+    const meta = mediaFromCache(entry.data)
+    log("cdn-dead-purge", entry.name.slice(0, 12), meta?.tmdbId || "?", url.slice(0, 60))
+    try {
+      fs.unlinkSync(entry.full)
+    } catch {
+      /* ignore */
+    }
+    purged += 1
+    if (meta) {
+      enqueueUnlockJob({
+        ...meta,
+        force: true,
+        reason: "cdn-host-blocked-probe",
+      })
+    }
+  }
+  return { checked: batch.length, purged }
+}
+
 function runUnlock(job) {
   return new Promise((resolve) => {
     const args = [UNLOCK_PY, "--type", job.type, "--tmdb", String(job.tmdbId)]
@@ -176,6 +286,25 @@ function runUnlock(job) {
 }
 
 let lastScanAt = 0
+let lastProbeAt = 0
+/** Consecutive full-slot yields; after this many, steal one remint anyway. */
+let consecutiveYields = 0
+const STEAL_AFTER_YIELDS = Math.max(
+  3,
+  Number(process.env.VAPLAYER_ROTATE_STEAL_AFTER || 12)
+)
+
+function countUnlockPy() {
+  try {
+    const out = require("node:child_process")
+      .execFileSync("pgrep", ["-c", "-f", "vaplayer-unlock.py"], { encoding: "utf8" })
+      .trim()
+    return Math.max(0, Number(out) || 0)
+  } catch {
+    return 0
+  }
+}
+
 
 function demandScore(job) {
   const reason = String(job.reason || "")
@@ -187,12 +316,38 @@ function demandScore(job) {
 }
 
 async function tick() {
+  // Player unlocks use up to 2 Python workers. Yield only when both slots are
+  // busy — yielding on any live>0 starved CDN JWT remints for hours.
+  const live = countUnlockPy()
+  const maxLive = Math.max(
+    1,
+    Number(process.env.VAPLAYER_UNLOCK_MAX_INFLIGHT || 2)
+  )
+  if (live >= maxLive) {
+    consecutiveYields += 1
+    if (consecutiveYields < STEAL_AFTER_YIELDS) {
+      log("yield-to-player", live)
+      await new Promise((r) => setTimeout(r, 5_000))
+      return
+    }
+    // Captcha slots stayed full for ~1min — still remint one due CDN JWT or
+    // demand job so tokens are not left dead for hours.
+    log("steal-slot-after-yield", live, "yields=", consecutiveYields)
+    consecutiveYields = 0
+  } else {
+    consecutiveYields = 0
+  }
   // Prefer viewer-demand queue jobs over proactive expiry refresh.
-  const jobs = listUnlockJobs(80).sort((a, b) => {
+  let jobs = listUnlockJobs(80).sort((a, b) => {
     const ds = demandScore(a) - demandScore(b)
     if (ds !== 0) return ds
-    return Number(a.enqueuedAt || 0) - Number(b.enqueuedAt || 0)
+    // Newest viewer demand first
+    return Number(b.enqueuedAt || 0) - Number(a.enqueuedAt || 0)
   })
+  // One player unlock running: still drain demand, skip expire-* rotation.
+  if (live > 0) {
+    jobs = jobs.filter((j) => demandScore(j) <= 1)
+  }
   if (jobs.length) {
     const job = jobs[0]
     log(
@@ -216,21 +371,45 @@ async function tick() {
       streams,
       result?.error || result?.via || ""
     )
-    const err = String(result?.error || "")
+    const err = String(result?.error || result?.via || "")
     if (result?.ok && streams > 0) {
       completeUnlockJob(job._file)
+    } else if (/429|Too Many Requests/i.test(err)) {
+      log("drain-429-backoff", job.tmdbId)
+      await new Promise((r) => setTimeout(r, 90_000))
     } else if (/busy|lock timeout|slot wait/i.test(err)) {
-      // Keep original file (FIFO); do not rewrite. Back off so we don't
-      // hot-loop against the captcha flock held by the player unlock.
       log("drain-busy-keep", job.tmdbId)
       await new Promise((r) => setTimeout(r, 8_000))
+    } else if (/404|catalog-miss|streamdata failed|cdn-host-blocked/i.test(err)) {
+      log("drain-catalog-drop", job.tmdbId, err.slice(0, 80))
+      completeUnlockJob(job._file)
     } else {
       completeUnlockJob(job._file)
     }
     return
   }
 
+  // Keep a free captcha slot for live viewers — only scan/refresh when idle.
+  if (live > 0) {
+    await new Promise((r) => setTimeout(r, IDLE_SLEEP_MS))
+    return
+  }
+
   const now = Date.now()
+  if (now - lastProbeAt >= PROBE_EVERY_MS) {
+    lastProbeAt = now
+    try {
+      const pruned =
+        typeof pruneUnlockJobs === "function" ? pruneUnlockJobs() : null
+      if (pruned?.removed) log("queue-prune", pruned)
+    } catch {
+      /* ignore */
+    }
+    const probed = await purgeDeadCaches()
+    if (probed.checked) log("cdn-probe", probed)
+    if (probed.purged) return
+  }
+
   if (now - lastScanAt >= SCAN_EVERY_MS) {
     lastScanAt = now
     // Only schedule expiry remints when the demand queue is idle.
@@ -247,6 +426,12 @@ async function tick() {
 
 async function main() {
   log("start", { ROOT, UNLOCK_PY, CACHE_DIR, REFRESH_WITHIN_SEC })
+  try {
+    const pruned = typeof pruneUnlockJobs === "function" ? pruneUnlockJobs() : null
+    if (pruned) log("queue-prune", pruned)
+  } catch (e) {
+    log("queue-prune-error", e instanceof Error ? e.message : e)
+  }
   for (;;) {
     try {
       await tick()

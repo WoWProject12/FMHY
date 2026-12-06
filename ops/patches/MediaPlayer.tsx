@@ -135,16 +135,21 @@ function isVideasyKiteViewerHost(url: string) {
   )
 }
 
-function isVaplayerViewerCdnHost(url: string) {
-  // VA CDN fronts 401 from VPS/Worker (DC IP / CF 1010). Tokenized /pl/ masters
-  // and segments play on the VIEWER browser IP — same path as colleague sites.
-  // Never tunnel these through cinepro; browser cannot use our blocked egress.
+function isVaplayerViewerCdnHost(url: string, opts?: { allowTokenized?: boolean }) {
+  // VA/VS CDN fronts 401 from VPS/Worker (DC IP / CF 1010). Viewer-stamped
+  // masters (directClientPlayback) must stay on the browser IP + null bridge —
+  // never tunnel through cinepro. VPS-stamped tokens still use cinepro unless
+  // allowTokenized is set by the directClientPlayback path.
   try {
     const parsed = new URL(url)
-    if (parsed.searchParams.has("token") || parsed.searchParams.has("cast_token")) {
+    if (
+      !opts?.allowTokenized &&
+      (parsed.searchParams.has("token") || parsed.searchParams.has("cast_token"))
+    ) {
       return false
     }
     const host = parsed.hostname.toLowerCase()
+    const pathQ = parsed.pathname + parsed.search
     if (
       /(?:^|\.)(strategicgrowthpartners|influencerstrategygroup|nicheauthorityengine|remoteconsultinggroup|boldvisionstrategy|onlinecoachingacademy|onlinecoursecreator|scalablecontentengine)\.site$/i.test(
         host
@@ -153,8 +158,9 @@ function isVaplayerViewerCdnHost(url: string) {
       return true
     }
     if (/(?:^|\.)stellarconductornexus\.com$/i.test(host)) return true
-    // Future VA fronts: tokenized playlist hosts under *.site
-    if (host.endsWith(".site") && /\/pl\//i.test(url)) return true
+    // VA / VSEmbed playlist fronts (*.site /pl/, *.space /pla?/)
+    if (host.endsWith(".site") && /\/pl\//i.test(pathQ)) return true
+    if (host.endsWith(".space") && /\/(pl|pla)\//i.test(pathQ)) return true
   } catch {
     return false
   }
@@ -174,10 +180,16 @@ function isBrowserIpDirectHost(url: string): boolean {
   }
 }
 
-function shouldTunnelDirectClientSegment(url: string) {
+function shouldTunnelDirectClientSegment(
+  url: string,
+  opts?: { viewerStamped?: boolean }
+) {
   if (isAthenaViewerOnlyHost(url)) return false
   if (isVideasyKiteViewerHost(url)) return false
-  if (isVaplayerViewerCdnHost(url)) return false
+  // Viewer-stamped VA/VS JWTs must never hit cinepro (VPS CF-banned).
+  if (isVaplayerViewerCdnHost(url, { allowTokenized: Boolean(opts?.viewerStamped) })) {
+    return false
+  }
   if (isBrowserIpDirectHost(url)) return false
   if (isLikelyHlsSegmentUrl(url)) return true
   const lower = url.toLowerCase()
@@ -1949,6 +1961,10 @@ export function MediaPlayer({
       Boolean(source.directClientPlayback) ||
       Boolean(vaFromProxy) ||
       isVaplayerViewerCdnHost(playbackUrl)
+    // Viewer-stamped (directClientPlayback) CDN hosts keep null-bridge even with ?token=.
+    const viewerStampedCdn =
+      Boolean(source.directClientPlayback) &&
+      isVaplayerViewerCdnHost(playbackUrl, { allowTokenized: true })
     const directHeaders =
       source.clientPlaybackHeaders ??
       (vaFromProxy?.headers as Record<string, string> | undefined) ??
@@ -2208,11 +2224,16 @@ export function MediaPlayer({
       let fatalMediaRetries = 0
       const DefaultLoader = Hls.DefaultConfig.loader
       const VaNullBridgeLoader =
-        isDirectClientPlayback && isVaplayerViewerCdnHost(playbackUrl)
+        isDirectClientPlayback &&
+        (viewerStampedCdn || isVaplayerViewerCdnHost(playbackUrl))
           ? class extends DefaultLoader {
               load(context: any, config: any, callbacks: any) {
                 const requestUrl = String(context?.url || "")
-                if (!isVaplayerViewerCdnHost(requestUrl)) {
+                if (
+                  !isVaplayerViewerCdnHost(requestUrl, {
+                    allowTokenized: viewerStampedCdn,
+                  })
+                ) {
                   return super.load(context, config, callbacks)
                 }
                 const responseType =
@@ -2287,8 +2308,13 @@ export function MediaPlayer({
 
           if (isDirectClientPlayback) {
             // VAPlayer/etc: playlists OK on viewer Origin; segments often 403.
-            // Browsers cannot spoof Referer/Origin — tunnel segments via proxy.
-            if (shouldTunnelDirectClientSegment(requestUrl)) {
+            // Browsers cannot spoof Referer/Origin — tunnel segments via proxy
+            // UNLESS this is a viewer-stamped VA/VS CDN host (VPS is CF-banned).
+            if (
+              shouldTunnelDirectClientSegment(requestUrl, {
+                viewerStamped: viewerStampedCdn,
+              })
+            ) {
               const requestToken =
                 resolveRequestToken(requestUrl) ||
                 resolveRequestToken(playbackUrl) ||
@@ -2305,7 +2331,11 @@ export function MediaPlayer({
             // preflight is skipped. Viewer IP + tokenized URL is the auth.
             // Drop hls.js Accept (application/vnd.apple.mpegurl) — that alone
             // triggers OPTIONS and kills playback on chillflix origins.
-            if (isVaplayerViewerCdnHost(requestUrl)) {
+            if (
+              isVaplayerViewerCdnHost(requestUrl, {
+                allowTokenized: viewerStampedCdn,
+              })
+            ) {
               return { ...initParams, url: requestUrl, headers: new Headers() }
             }
             const headers = new Headers(initParams.headers)
@@ -2365,7 +2395,11 @@ export function MediaPlayer({
           const requestUrl = normalizeCinemacityCdnPlaybackUrl(url)
 
           if (isDirectClientPlayback) {
-            if (shouldTunnelDirectClientSegment(requestUrl)) {
+            if (
+              shouldTunnelDirectClientSegment(requestUrl, {
+                viewerStamped: viewerStampedCdn,
+              })
+            ) {
               const requestToken =
                 resolveRequestToken(requestUrl) ||
                 resolveRequestToken(playbackUrl) ||
@@ -2380,7 +2414,11 @@ export function MediaPlayer({
               return
             }
             xhr.open("GET", requestUrl, true)
-            if (isVaplayerViewerCdnHost(requestUrl)) {
+            if (
+              isVaplayerViewerCdnHost(requestUrl, {
+                allowTokenized: viewerStampedCdn,
+              })
+            ) {
               return
             }
             for (const [key, value] of Object.entries(directHeaders)) {
