@@ -160,6 +160,28 @@ def http(
             pass
 
 
+def http_resilient(
+    url: str,
+    headers: dict | None = None,
+    data: bytes | None = None,
+    timeout: int = 25,
+) -> tuple[int, bytes]:
+    """Direct first; on 429/ban/fail, retry via WARP SOCKS (keep XFF viewer IP)."""
+    code, body = http(url, headers=headers, data=data, timeout=timeout)
+    if code == 200:
+        return code, body
+    if WARP_SOCKS and "127.0.0.1:3021" not in url:
+        code2, body2 = http(
+            url, headers=headers, data=data, timeout=timeout, socks5=WARP_SOCKS
+        )
+        if code2 == 200:
+            return code2, body2
+        # Prefer the WARP error if direct was also bad — more actionable.
+        if code2:
+            return code2, body2
+    return code, body
+
+
 def find_x_ncc(bg: np.ndarray, pc: np.ndarray, y: int) -> tuple[float, int]:
     bg = bg.astype(np.float32)
     pc = pc.astype(np.float32)
@@ -196,7 +218,7 @@ def quality_from_file_name(name: str | None) -> str:
 
 
 def decrypt_stream_urls(encrypted: str, wasm_url: str) -> list[str]:
-    code, wasm = http(wasm_url)
+    code, wasm = http_resilient(wasm_url)
     if code != 200:
         raise RuntimeError(f"wasm HTTP {code} url={wasm_url} body={wasm[:120]!r}")
     if wasm[:4] != bytes([0, 97, 115, 109]):
@@ -258,7 +280,7 @@ def decrypt_stream_urls(encrypted: str, wasm_url: str) -> list[str]:
 
 def solve_captcha(origin: str, player: str, xff: dict) -> str:
     for attempt in range(6):
-        code, body = http(
+        code, body = http_resilient(
             f"{origin}/vs_captcha/public/api.php?action=create&type=slide&_={int(time.time()*1000)}",
             {"Referer": player, "Origin": origin, **xff},
         )
@@ -269,8 +291,8 @@ def solve_captcha(origin: str, player: str, xff: dict) -> str:
         if ch.get("locked") or not ch.get("bg"):
             time.sleep(int(ch.get("retry_after") or 2) + 0.5)
             continue
-        _, bg_b = http(urljoin(origin, ch["bg"]), {"Referer": player, **xff})
-        _, pc_b = http(urljoin(origin, ch["piece"]), {"Referer": player, **xff})
+        _, bg_b = http_resilient(urljoin(origin, ch["bg"]), {"Referer": player, **xff})
+        _, pc_b = http_resilient(urljoin(origin, ch["piece"]), {"Referer": player, **xff})
         td = tempfile.mkdtemp(prefix="vsembed-cap-")
         try:
             Path(os.path.join(td, "bg")).write_bytes(bg_b)
@@ -282,7 +304,7 @@ def solve_captcha(origin: str, player: str, xff: dict) -> str:
             shutil.rmtree(td, ignore_errors=True)
         time.sleep(1.25)
         form = urlencode({"id": ch["id"], "value": f"{x:.2f}", "duration": str(1600 + attempt * 40)}).encode()
-        code, body = http(
+        code, body = http_resilient(
             f"{origin}/vs_captcha/public/api.php?action=verify",
             {
                 "Referer": player,
@@ -322,7 +344,10 @@ def fetch_vs_src(media_type: str, tmdb_id: str, season: str, episode: str, xff: 
         direct = f"{EMBED_HOST}/vs_src.php?type=movie&id={tmdb_id}"
         relay_url = f"{VS_SRC_RELAY.rstrip('/')}?type=movie&tmdbId={tmdb_id}"
 
-    hdr = {"Referer": f"{EMBED_HOST}/", "Accept": "application/json", **xff}
+    # Do NOT forward viewer XFF on vs_src — CF rate-limits WARP egress when
+    # X-Forwarded-For is a residential IP. Viewer IP is only needed later when
+    # minting apiToken on the player/landing (those keep xff).
+    hdr = {"Referer": f"{EMBED_HOST}/", "Accept": "application/json"}
     attempts: list[tuple[str, int, bytes]] = []
 
     if WARP_SOCKS:
@@ -338,7 +363,7 @@ def fetch_vs_src(media_type: str, tmdb_id: str, season: str, episode: str, xff: 
     if code != 200:
         code_r, body_r = http(
             relay_url,
-            {"Accept": "application/json", "X-Relay-Secret": VS_SRC_RELAY_SECRET, **xff},
+            {"Accept": "application/json", "X-Relay-Secret": VS_SRC_RELAY_SECRET},
         )
         attempts.append(("relay", code_r, body_r))
         if code_r == 200:
@@ -367,7 +392,8 @@ def unlock(media_type: str, tmdb_id: str, season: str, episode: str, viewer_ip: 
         raise ValueError("invalid tmdb id")
     xff = {"X-Forwarded-For": viewer_ip, "X-Real-IP": viewer_ip}
     src = fetch_vs_src(media_type, tmdb_id, season, episode, xff)
-    code, body = http(src, {"Referer": f"{EMBED_HOST}/", **xff})
+    # Landing/player/streamdata are also CF-rate-limited on the VPS IP — use WARP fallback.
+    code, body = http_resilient(src, {"Referer": f"{EMBED_HOST}/", **xff})
     if code != 200:
         raise RuntimeError(f"landing HTTP {code}")
     land = body.decode("utf-8", "ignore")
@@ -377,7 +403,7 @@ def unlock(media_type: str, tmdb_id: str, season: str, episode: str, viewer_ip: 
     cfg = json.loads(cfg_m.group(1))
     player = urljoin(src, cfg["playerUrl"])
     embed_origin = urlparse(src).scheme + "://" + urlparse(src).netloc
-    code, body = http(player, {"Referer": src, **xff})
+    code, body = http_resilient(player, {"Referer": src, **xff})
     if code != 200:
         raise RuntimeError(f"player HTTP {code}")
     html = body.decode("utf-8", "ignore")
@@ -391,7 +417,7 @@ def unlock(media_type: str, tmdb_id: str, season: str, episode: str, viewer_ip: 
         form = urlencode(
             {"captcha": "cst", "token": captcha_tok, "gate_ticket": ticket_m.group(1)}
         ).encode()
-        code, body = http(
+        code, body = http_resilient(
             urljoin(player, "/embed/verify_cst.php"),
             {
                 "Referer": player,
@@ -409,7 +435,7 @@ def unlock(media_type: str, tmdb_id: str, season: str, episode: str, viewer_ip: 
     stream_url = f"https://data.vidsrc.sh/api.php?type={'tv' if media_type=='tv' else 'movie'}&tmdb={tmdb_id}&stream_urls&api_token={api_token_s}"
     if media_type == "tv":
         stream_url += f"&season={max(1,int(season or 1))}&episode={max(1,int(episode or 1))}"
-    code, body = http(
+    code, body = http_resilient(
         stream_url,
         {"Referer": player, "Origin": embed_origin, "Accept": "application/json", **xff},
     )
@@ -451,6 +477,10 @@ def unlock(media_type: str, tmdb_id: str, season: str, episode: str, viewer_ip: 
 
 
 def client_ip(handler: BaseHTTPRequestHandler) -> str:
+    # Prefer Cloudflare's true client IP (nginx may leave XFF as the edge).
+    cf = (handler.headers.get("CF-Connecting-IP") or "").strip()
+    if cf:
+        return cf
     xff = handler.headers.get("X-Forwarded-For") or ""
     if xff:
         ip = xff.split(",")[0].strip()
