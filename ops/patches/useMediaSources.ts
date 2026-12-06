@@ -271,6 +271,7 @@ function buildSourcesFetchDedupeKey(
 
 /** Auto-scan per-provider budget (legacy fallback). */
 const AUTO_PROVIDER_SCAN_TIMEOUT_MS = 4_000
+const VSEMBED_AUTO_SCAN_TIMEOUT_MS = 18_000
 /**
  * Multi-pass discovery (3 circles through admin order).
  * Keep each Auto row short (~4s) so unlock-pending VA doesn't freeze the
@@ -1687,7 +1688,10 @@ function unwrapVaplayerViewerSource(source: MediaSource): MediaSource {
                 {
                   // Match the Auto row budget so unlock-pending doesn't poll
                   // for 60s while the spinner sits on VAPlayer.
-                  waitMs: options.scanTimeoutMs ?? AUTO_PROVIDER_SCAN_TIMEOUT_MS,
+                  waitMs: options.scanTimeoutMs
+                    ?? (normalizeProviderName(providerId) === "vsembed"
+                      ? VSEMBED_AUTO_SCAN_TIMEOUT_MS
+                      : AUTO_PROVIDER_SCAN_TIMEOUT_MS),
                 }
               )
             )

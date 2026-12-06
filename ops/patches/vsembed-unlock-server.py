@@ -21,6 +21,9 @@ HOST = "127.0.0.1"
 PORT = 3017
 EMBED_HOST = "https://vidsrc.sh"
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+# Jump-host relay (SSH -R 127.0.0.1:3021) — player VPS is often CF 429'd on vs_src.php.
+VS_SRC_RELAY = os.environ.get("VSEMBED_VS_SRC_RELAY", "http://127.0.0.1:3021/").rstrip("/") + "/"
+VS_SRC_RELAY_SECRET = os.environ.get("VSEMBED_VS_SRC_RELAY_SECRET", "cf-vs-relay-7f3a9c")
 
 import threading
 from collections import OrderedDict
@@ -281,20 +284,53 @@ def solve_captcha(origin: str, player: str, xff: dict) -> str:
     raise RuntimeError("captcha solve failed")
 
 
+def fetch_vs_src(media_type: str, tmdb_id: str, season: str, episode: str, xff: dict) -> str:
+    """Resolve vidsrc.sh vs_src.php → embed src. Prefer direct; on failure use jump relay."""
+    if media_type == "tv":
+        season_n = max(1, int(season or 1))
+        episode_n = max(1, int(episode or 1))
+        direct = (
+            f"{EMBED_HOST}/vs_src.php?type=tv&id={tmdb_id}"
+            f"&season={season_n}&episode={episode_n}"
+        )
+        relay_url = (
+            f"{VS_SRC_RELAY.rstrip('/')}?type=tv&tmdbId={tmdb_id}"
+            f"&season={season_n}&episode={episode_n}"
+        )
+    else:
+        direct = f"{EMBED_HOST}/vs_src.php?type=movie&id={tmdb_id}"
+        relay_url = f"{VS_SRC_RELAY.rstrip('/')}?type=movie&tmdbId={tmdb_id}"
+
+    # Prefer jump-host relay (player DC IP is frequently CF 429'd on vs_src.php).
+    code, body = http(
+        relay_url,
+        {
+            "Accept": "application/json",
+            "X-Relay-Secret": VS_SRC_RELAY_SECRET,
+            **xff,
+        },
+    )
+    if code != 200:
+        code2, body2 = http(
+            direct, {"Referer": f"{EMBED_HOST}/", "Accept": "application/json", **xff}
+        )
+        if code2 != 200:
+            raise RuntimeError(f"vs_src relay HTTP {code} (direct HTTP {code2})")
+        body = body2
+    try:
+        src = json.loads(body).get("src")
+    except Exception as exc:
+        raise RuntimeError(f"vs_src bad json: {body[:160]!r}") from exc
+    if not src:
+        raise RuntimeError("vs_src missing src")
+    return src
+
+
 def unlock(media_type: str, tmdb_id: str, season: str, episode: str, viewer_ip: str) -> dict:
     if not re.fullmatch(r"\d+", tmdb_id):
         raise ValueError("invalid tmdb id")
     xff = {"X-Forwarded-For": viewer_ip, "X-Real-IP": viewer_ip}
-    if media_type == "tv":
-        vs = f"{EMBED_HOST}/vs_src.php?type=tv&id={tmdb_id}&season={max(1,int(season or 1))}&episode={max(1,int(episode or 1))}"
-    else:
-        vs = f"{EMBED_HOST}/vs_src.php?type=movie&id={tmdb_id}"
-    code, body = http(vs, {"Referer": f"{EMBED_HOST}/", "Accept": "application/json", **xff})
-    if code != 200:
-        raise RuntimeError(f"vs_src HTTP {code}")
-    src = json.loads(body).get("src")
-    if not src:
-        raise RuntimeError("vs_src missing src")
+    src = fetch_vs_src(media_type, tmdb_id, season, episode, xff)
     code, body = http(src, {"Referer": f"{EMBED_HOST}/", **xff})
     if code != 200:
         raise RuntimeError(f"landing HTTP {code}")
