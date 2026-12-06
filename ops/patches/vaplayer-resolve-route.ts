@@ -685,14 +685,23 @@ export async function GET(request: Request) {
     }
 
     // 1b) Native V2 down → SP_CONFIG shell. Don't burn unlock slots on captcha.
+    // Hand the live SERVERS Premium (vidy.st) iframe URL so the client can
+    // fulfill Alpha without apiToken/streamdata.
     const shellErr = await probeVaNativeShell(type, tmdbId, seasonN, episodeN)
     if (shellErr) {
+      const iframeEmbedUrl =
+        type === "tv"
+          ? `https://www.vidy.st/tv/${encodeURIComponent(tmdbId)}/${Math.max(1, seasonN || 1)}/${Math.max(1, episodeN || 1)}?color=8B5CF6&autoplay=true`
+          : `https://www.vidy.st/movie/${encodeURIComponent(tmdbId)}?color=8B5CF6&autoplay=true`
       return playbackJsonResponse({
         ok: false,
         error: shellErr,
         retryAfterMs: 0,
         streams: [],
-        via: "catalog-miss",
+        iframeEmbedUrl,
+        via: "va-premium-shell",
+        referer: "https://www.vidy.st/",
+        playbackMode: "client-direct",
         tried: [`unlock:tmdb:${type}:${tmdbId}`],
       })
     }

@@ -25,6 +25,33 @@ export type VaplayerClientResolveResult = {
   needsClientStamp?: boolean
   playbackMode?: "server-proxy" | "client-direct"
   referer?: string
+  /**
+   * Live nextgen SP_CONFIG SERVERS Premium row (vidy.st embed). Used when native
+   * VA apiToken/streamdata is gone and Videasy HLS mint also fails.
+   */
+  iframeEmbedUrl?: string
+}
+
+/** Live VA SERVERS Premium templates (nextgencloudfabric, Dec 2026). */
+function vaPremiumIframeUrl(params: {
+  type: "movie" | "tv"
+  tmdbId: string
+  season?: string
+  episode?: string
+}): string {
+  const id = encodeURIComponent(params.tmdbId)
+  if (params.type === "tv") {
+    const s = Math.max(1, Number(params.season) || 1)
+    const e = Math.max(1, Number(params.episode) || 1)
+    return `https://www.vidy.st/tv/${id}/${s}/${e}?color=8B5CF6&autoplay=true`
+  }
+  return `https://www.vidy.st/movie/${id}?color=8B5CF6&autoplay=true`
+}
+
+function isVaShellMiss(err?: string): boolean {
+  return /native shell|SP_CONFIG|V2 down|catalog-miss|apiToken missing/i.test(
+    String(err || "")
+  )
 }
 
 async function fetchGenerateText(genUrl: string): Promise<{
@@ -156,6 +183,7 @@ export async function resolveVaplayerClient(params: {
     apiToken?: string
     playbackMode?: "server-proxy" | "client-direct"
     referer?: string
+    iframeEmbedUrl?: string
   }> {
     if (signal?.aborted) {
       return { streams: [], error: "aborted", failureReason: "aborted", hard: true }
@@ -196,13 +224,21 @@ export async function resolveVaplayerClient(params: {
       playbackMode:
         data?.playbackMode === "client-direct" ? "client-direct" : "server-proxy",
       referer: typeof data?.referer === "string" ? data.referer : undefined,
+      iframeEmbedUrl:
+        typeof data?.iframeEmbedUrl === "string" &&
+        data.iframeEmbedUrl.startsWith("http")
+          ? data.iframeEmbedUrl
+          : undefined,
     }
   }
 
   try {
     const deadline = Date.now() + waitMs
     let data = await once()
-    if (data.hard) {
+    const shellMiss = isVaShellMiss(data.failureReason || data.error)
+    // HTTP hard fails still skip unlock polling — but SP_CONFIG shell must fall
+    // through to Premium fulfillment (HLS and/or live SERVERS iframe).
+    if (data.hard && !shellMiss) {
       return {
         streams: [],
         fileName: data.fileName,
@@ -213,6 +249,7 @@ export async function resolveVaplayerClient(params: {
     while (
       !data.streams.length &&
       data.retryAfterMs &&
+      !shellMiss &&
       !signal?.aborted &&
       Date.now() + 500 < deadline
     ) {
@@ -235,7 +272,7 @@ export async function resolveVaplayerClient(params: {
       })
       if (signal?.aborted) break
       data = await once()
-      if (data.hard) break
+      if (data.hard && !isVaShellMiss(data.failureReason || data.error)) break
     }
     if (signal?.aborted) {
       return { streams: [], error: "aborted", failureReason: "aborted" }
@@ -260,10 +297,31 @@ export async function resolveVaplayerClient(params: {
       }
     }
 
-    // Native VA (streamdata/apiToken) is down — nextgen is an SP_CONFIG shell whose
-    // Premium row is vidy.st. Fulfill any empty VA tap via that Premium path
-    // (including unlock-pending exhaustion while the rotator drains).
+    // Native VA (streamdata/apiToken) is down — nextgen is an SP_CONFIG shell
+    // whose SERVERS Premium row is vidy.st. Match that structure immediately
+    // with the Premium iframe so Auto/Alpha is not burned on seed mint 503s.
+    // For non-shell empty unlocks, still try Videasy HLS then iframe fallback.
     if (!streams.length && !signal?.aborted) {
+      const iframeEmbedUrl = vaPremiumIframeUrl({
+        type,
+        tmdbId,
+        season,
+        episode,
+      })
+
+      if (shellMiss || isVaShellMiss(data.failureReason || data.error)) {
+        return {
+          streams: [],
+          iframeEmbedUrl: data.iframeEmbedUrl || iframeEmbedUrl,
+          failureReason: undefined,
+          error: undefined,
+          needsClientStamp: false,
+          playbackMode: "client-direct",
+          referer: "https://www.vidy.st/",
+          fileName: data.fileName,
+        }
+      }
+
       try {
         const premium = await resolveVideasyStreamsClient({
           type,
@@ -284,25 +342,19 @@ export async function resolveVaplayerClient(params: {
             referer: "https://www.vidy.st/",
           }
         }
-        if (premium.failureReason) {
-          return {
-            streams: [],
-            failureReason: `VA Premium(vidy.st): ${premium.failureReason}`,
-            error: `VA Premium(vidy.st): ${premium.failureReason}`,
-          }
-        }
-      } catch (err) {
-        return {
-          streams: [],
-          failureReason:
-            err instanceof Error
-              ? `VA Premium(vidy.st): ${err.message}`
-              : "VA Premium(vidy.st) failed",
-          error:
-            err instanceof Error
-              ? `VA Premium(vidy.st): ${err.message}`
-              : "VA Premium(vidy.st) failed",
-        }
+      } catch {
+        /* iframe fallback below */
+      }
+
+      return {
+        streams: [],
+        iframeEmbedUrl,
+        failureReason: undefined,
+        error: undefined,
+        needsClientStamp: false,
+        playbackMode: "client-direct",
+        referer: "https://www.vidy.st/",
+        fileName: data.fileName,
       }
     }
 

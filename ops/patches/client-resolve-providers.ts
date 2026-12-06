@@ -372,11 +372,30 @@ export async function resolveClientProviderSources(
       signal: params.signal,
     })
 
+    const label = DEFAULT_PROVIDER_LABELS.vaplayer ?? "VAPlayer"
+
+    // SP_CONFIG SERVERS Premium → vidy.st iframe when native VA + Videasy HLS miss.
+    if (!resolved.streams.length && resolved.iframeEmbedUrl) {
+      return {
+        sources: [
+          {
+            url: resolved.iframeEmbedUrl,
+            type: "embed" as const,
+            quality: "Premium",
+            provider: { id: "vaplayer", name: label },
+            iframeEmbed: true,
+            audioTracks: [
+              { id: "original", language: "Original", label: "Original" },
+            ],
+          },
+        ],
+      }
+    }
+
     if (!resolved.streams.length) {
       return { sources: [], failureReason: resolved.failureReason || resolved.error }
     }
 
-    const label = DEFAULT_PROVIDER_LABELS.vaplayer ?? "VAPlayer"
     const clientDirect =
       Boolean(resolved.needsClientStamp) ||
       resolved.playbackMode === "client-direct"
