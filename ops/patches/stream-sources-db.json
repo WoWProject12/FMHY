@@ -14,7 +14,7 @@
     },
     {
       "id": "rivestream",
-      "name": "Rive",
+      "name": "RiveSync",
       "enabled": true,
       "builtin": true,
       "timeoutSeconds": 55
@@ -392,13 +392,8 @@
     "cno"
   ],
   "enabledIds": [
+    "vsembed",
     "7movies",
-    "rivestream",
-    "videasy",
-    "vidmoly",
-    "novahd",
-    "cine4k",
-    "cineverse",
-    "cno"
+    "rivestream"
   ]
 }

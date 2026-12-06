@@ -24,7 +24,7 @@
     },
     {
       "id": "rivestream",
-      "name": "Rive",
+      "name": "RiveSync",
       "enabled": true,
       "builtin": true,
       "timeoutSeconds": 55,
