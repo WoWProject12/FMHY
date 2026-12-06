@@ -31,7 +31,10 @@ from collections import OrderedDict
 # Stampede guard: vidsrc.sh 429s when every viewer unlocks in parallel.
 _POS_TTL = float(os.environ.get("VSEMBED_CACHE_TTL", "900"))
 _NEG_TTL = float(os.environ.get("VSEMBED_NEG_TTL", "45"))
-_MAX_INFLIGHT = int(os.environ.get("VSEMBED_MAX_INFLIGHT", "2"))
+# Under load, 2 was starving every phone with "vsembed busy" while Odyssey
+# unlock itself only needs ~0.4–3s once vs_src is relayed.
+_MAX_INFLIGHT = int(os.environ.get("VSEMBED_MAX_INFLIGHT", "8"))
+_INFLIGHT_WAIT_S = float(os.environ.get("VSEMBED_INFLIGHT_WAIT_S", "40"))
 _CACHE_MAX = 256
 _cache_lock = threading.Lock()
 _cache: OrderedDict[str, tuple[float, dict]] = OrderedDict()
@@ -95,11 +98,13 @@ def _neg_put(key: str, code: int):
 class _Inflight:
     def __enter__(self):
         global _inflight
+        deadline = time.time() + _INFLIGHT_WAIT_S
         with _inflight_cv:
             while _inflight >= _MAX_INFLIGHT:
-                _inflight_cv.wait(timeout=2.0)
-                if _inflight >= _MAX_INFLIGHT:
+                remaining = deadline - time.time()
+                if remaining <= 0:
                     raise RuntimeError("vsembed busy (inflight cap)")
+                _inflight_cv.wait(timeout=min(2.0, remaining))
             _inflight += 1
         return self
 
