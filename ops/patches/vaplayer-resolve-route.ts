@@ -228,7 +228,11 @@ async function readUnlockCacheAlive(key: string): Promise<UnlockResult | null> {
   ) {
     return null
   }
-  const ageMs = Date.now() - Number(data._ts || 0) * 1000
+  // Missing _ts used to become age≈Date.now() (epoch 0) and drop every
+  // needsClientStamp row as "expired", so Auto saw perpetual unlock-pending.
+  const tsRaw = Number(data._ts || (data as { cachedAt?: number }).cachedAt || 0)
+  const tsMs = tsRaw > 1e12 ? tsRaw : tsRaw * 1000
+  const ageMs = tsMs > 0 ? Date.now() - tsMs : 0
   // Client-stamp rows carry a short-lived apiToken — don't reuse for hours.
   if (data.needsClientStamp && ageMs > 20 * 60 * 1000) return null
   const via = ageMs <= CACHE_TTL_MS ? "cache" : "cache-reuse"
