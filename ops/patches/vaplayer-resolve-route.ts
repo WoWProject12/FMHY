@@ -80,8 +80,12 @@ function enqueueUnlockJob(job: {
 }
 
 const IFRAME_ORIGIN = "https://nextgencloudfabric.com"
+const VAPLAYER_ORIGIN = "https://vaplayer.ru"
 const UNLOCK_PY = path.join(process.cwd(), "scripts", "vaplayer-unlock.py")
 const CACHE_DIR = path.join(process.cwd(), "data", "vaplayer-unlock-cache")
+/** Once SP_CONFIG aggregator is seen, skip captcha unlock for all titles awhile. */
+let vaShellDownUntil = 0
+let vaShellDownReason = ""
 /** Soft TTL for background refresh hints; we still serve while CDN JWT is alive. */
 const CACHE_TTL_MS = Number(process.env.VAPLAYER_UNLOCK_CACHE_TTL || 14400) * 1000
 /** How often to soft-probe a cached playlist (CF can ban hosts while JWT lives). */
@@ -390,6 +394,68 @@ function clientIpFromRequest(request: Request): string {
   return ""
 }
 
+/**
+ * nextgencloudfabric replaced native VA CONFIG/apiToken with window.SP_CONFIG +
+ * third-party SERVERS (Premium→vidy.st). Detect once and short-circuit unlock.
+ */
+async function probeVaNativeShell(
+  type: "movie" | "tv",
+  tmdbId: string,
+  season: number,
+  episode: number
+): Promise<string | null> {
+  if (Date.now() < vaShellDownUntil && vaShellDownReason) {
+    return vaShellDownReason
+  }
+  try {
+    const embedPath =
+      type === "tv"
+        ? `/embed/tv/${tmdbId}/${season}/${episode}`
+        : `/embed/movie/${tmdbId}`
+    const vsRes = await fetch(
+      `${VAPLAYER_ORIGIN}/embed/va_src.php?path=${encodeURIComponent(embedPath)}`,
+      {
+        headers: {
+          Accept: "application/json",
+          Referer: `${VAPLAYER_ORIGIN}${embedPath}`,
+          Origin: VAPLAYER_ORIGIN,
+          "User-Agent":
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        },
+        signal: AbortSignal.timeout(10_000),
+        cache: "no-store",
+      }
+    )
+    if (!vsRes.ok) return null
+    const vsJson = (await vsRes.json()) as { src?: string }
+    const src = String(vsJson?.src || "")
+    if (!src.startsWith("http")) return null
+    const landRes = await fetch(src, {
+      headers: {
+        Referer: `${VAPLAYER_ORIGIN}/`,
+        "User-Agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+      },
+      signal: AbortSignal.timeout(10_000),
+      cache: "no-store",
+    })
+    if (!landRes.ok) return null
+    const html = await landRes.text()
+    if (
+      /window\.SP_CONFIG\s*=/i.test(html) ||
+      /SP_CONFIG/i.test(html) ||
+      (/currently down/i.test(html) && /vaplayer\.ru/i.test(html))
+    ) {
+      vaShellDownUntil = Date.now() + 30 * 60 * 1000
+      vaShellDownReason = "VA native shell (V2 down — SP_CONFIG aggregator)"
+      return vaShellDownReason
+    }
+  } catch {
+    /* probe only — fall through to unlock */
+  }
+  return null
+}
+
 function runUnlock(params: {
   type: "movie" | "tv"
   tmdbId: string
@@ -618,6 +684,19 @@ export async function GET(request: Request) {
       }
     }
 
+    // 1b) Native V2 down → SP_CONFIG shell. Don't burn unlock slots on captcha.
+    const shellErr = await probeVaNativeShell(type, tmdbId, seasonN, episodeN)
+    if (shellErr) {
+      return playbackJsonResponse({
+        ok: false,
+        error: shellErr,
+        retryAfterMs: 0,
+        streams: [],
+        via: "catalog-miss",
+        tried: [`unlock:tmdb:${type}:${tmdbId}`],
+      })
+    }
+
     // 2) Remint with soft timeout so Sources can fall through (~45s client budget).
     // Unlock keeps running in singleflight for the next viewer / retry.
     // Auto passes budgetMs≈4000 so Sources can leave VA after one row budget.
@@ -783,8 +862,9 @@ export async function GET(request: Request) {
     // Hard empty (unlock finished, no streams) — queue remint unless catalog miss.
     // iframe redirects (vidfast/etc.) mean VA no longer hosts this title —
     // treat as catalog miss so Auto stops polling and falls through.
+    // SP_CONFIG aggregator = native V2 down (Premium→vidy.st shell). Not remintable.
     const catalogMiss =
-      /404|catalog-miss|streamdata failed|no stream_urls|redirected to|no CONFIG/i.test(
+      /404|catalog-miss|streamdata failed|no stream_urls|redirected to|no CONFIG|apiToken missing|native shell|SP_CONFIG|V2 down/i.test(
         unlockErr
       )
     enqueueUnlockJob({

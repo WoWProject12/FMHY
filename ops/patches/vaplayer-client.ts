@@ -15,6 +15,7 @@
  */
 
 import { fetchVaCdnViaNullBridge } from "@/lib/providers/vaplayer-null-bridge"
+import { resolveVideasyStreamsClient } from "@/lib/providers/videasy-client-resolver"
 
 export type VaplayerClientResolveResult = {
   streams: string[]
@@ -255,6 +256,52 @@ export async function resolveVaplayerClient(params: {
           failureReason:
             err instanceof Error ? err.message : "VAPlayer client stamp failed",
           error: err instanceof Error ? err.message : "VAPlayer client stamp failed",
+        }
+      }
+    }
+
+    // Native VA (streamdata/apiToken) is down — nextgen is an SP_CONFIG shell whose
+    // Premium row is vidy.st. Fulfill any empty VA tap via that Premium path
+    // (including unlock-pending exhaustion while the rotator drains).
+    if (!streams.length && !signal?.aborted) {
+      try {
+        const premium = await resolveVideasyStreamsClient({
+          type,
+          tmdbId,
+          season,
+          episode,
+        })
+        const urls = (premium.streams || [])
+          .map((s) => s.url)
+          .filter((u) => typeof u === "string" && u.startsWith("http"))
+        if (urls.length) {
+          return {
+            streams: urls,
+            failureReason: undefined,
+            error: undefined,
+            needsClientStamp: false,
+            playbackMode: "client-direct",
+            referer: "https://www.vidy.st/",
+          }
+        }
+        if (premium.failureReason) {
+          return {
+            streams: [],
+            failureReason: `VA Premium(vidy.st): ${premium.failureReason}`,
+            error: `VA Premium(vidy.st): ${premium.failureReason}`,
+          }
+        }
+      } catch (err) {
+        return {
+          streams: [],
+          failureReason:
+            err instanceof Error
+              ? `VA Premium(vidy.st): ${err.message}`
+              : "VA Premium(vidy.st) failed",
+          error:
+            err instanceof Error
+              ? `VA Premium(vidy.st): ${err.message}`
+              : "VA Premium(vidy.st) failed",
         }
       }
     }

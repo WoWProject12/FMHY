@@ -375,6 +375,36 @@ def redeem_pass(op, src: str, token: str) -> str:
     return j["pass"]
 
 
+def detect_va_shell(html: str) -> str | None:
+    """Return error if nextgen is the new SP_CONFIG aggregator (native V2 down).
+
+    As of 2026-12, va_src always lands on nextgencloudfabric with:
+      window.SP_CONFIG={id,type,s,e,title,seasons}
+    and a SERVERS list (Premium→vidy.st, Vidfast, Rive, …). Their own comment
+    says Max/V2 (vaplayer.ru) are currently down. There is no apiToken /
+    streamDataApiUrl / wasm path on this page anymore — captcha→CONFIG unlock
+    cannot fulfill streams.
+    """
+    if not html:
+        return None
+    if re.search(r"window\.SP_CONFIG\s*=", html) or "SP_CONFIG" in html:
+        return "VA native shell (V2 down — SP_CONFIG aggregator)"
+    if "currently down" in html and "vaplayer.ru" in html:
+        return "VA native shell (V2 down — SP_CONFIG aggregator)"
+    # Bare shell-shaped CONFIG (id/type/s/e/title) without player fields.
+    for m in re.finditer(r"(?:^|[^A-Za-z_])CONFIG\s*=\s*(\{.*?\});", html, re.S):
+        try:
+            cfg = json.loads(m.group(1))
+        except Exception:
+            continue
+        if cfg.get("apiToken") or cfg.get("streamDataApiUrl"):
+            return None
+        keys = set(cfg.keys())
+        if {"id", "type"}.issubset(keys) and not ({"apiToken", "streamDataApiUrl", "mediaId"} & keys):
+            return "VA native shell (no apiToken — aggregator CONFIG)"
+    return None
+
+
 def load_player_config(op, src: str, cst: str) -> tuple[str, dict]:
     u = urllib.parse.urlparse(src)
     q = urllib.parse.parse_qs(u.query)
@@ -391,10 +421,13 @@ def load_player_config(op, src: str, cst: str) -> tuple[str, dict]:
     )
     _, raw, _ = fetch(op, play, {"Referer": f"{VAPLAYER}/embed/"})
     html = raw.decode("utf-8", "replace")
-    m = re.search(r"CONFIG\s*=\s*(\{.*?\});", html, re.S)
+    shell = detect_va_shell(html)
+    if shell:
+        raise RuntimeError(shell)
+    # Do NOT match SP_CONFIG — only a bare CONFIG assignment.
+    m = re.search(r"(?:^|[^A-Za-z_])CONFIG\s*=\s*(\{.*?\});", html, re.S)
     if not m:
-        # Some titles (e.g. Odyssey) no longer ship VA CONFIG — they iframe
-        # out to vidfast/other embeds. Treat as hard miss so Auto can skip.
+        # Some titles iframe out to vidfast/other embeds. Treat as hard miss.
         iframe = re.search(
             r'<iframe[^>]+src=["\'](https?://[^"\']+)', html, re.I
         )
@@ -404,7 +437,7 @@ def load_player_config(op, src: str, cst: str) -> tuple[str, dict]:
         raise RuntimeError("player CONFIG missing (captcha again?)")
     cfg = json.loads(m.group(1))
     if not cfg.get("apiToken"):
-        raise RuntimeError("apiToken missing")
+        raise RuntimeError("apiToken missing — VA native shell/structure change")
     return play, cfg
 
 
@@ -568,6 +601,16 @@ def _unlock_uncached(
     op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
     path = embed_path(media_type, tmdb, season, episode)
     src = get_src(op, path)
+    # Fail fast on the new SP_CONFIG aggregator — captcha cannot mint apiToken.
+    try:
+        _, land_raw, _ = fetch(op, src, {"Referer": f"{VAPLAYER}/"})
+        shell = detect_va_shell(land_raw.decode("utf-8", "replace"))
+        if shell:
+            raise RuntimeError(shell)
+    except RuntimeError:
+        raise
+    except Exception:
+        pass
     src, token = solve_captcha(op, src)
     cst = redeem_pass(op, src, token)
     play, cfg = load_player_config(op, src, cst)
