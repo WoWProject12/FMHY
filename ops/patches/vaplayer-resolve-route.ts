@@ -96,6 +96,11 @@ type UnlockResult = {
   via?: string
   matchedAs?: string
   error?: string
+  warning?: string
+  apiToken?: string
+  needsClientStamp?: boolean
+  playbackMode?: "server-proxy" | "client-direct"
+  viewerIp?: string
   _ts?: number
   _probedAt?: number
 }
@@ -104,12 +109,14 @@ function cacheKey(
   type: "movie" | "tv",
   tmdbId: string,
   season?: number,
-  episode?: number
+  episode?: number,
+  viewerIp?: string
 ) {
-  const raw =
+  let raw =
     type === "tv"
       ? `tv:${tmdbId}:${season || ""}:${episode || ""}`
       : `movie:${tmdbId}::`
+  if (viewerIp) raw += `:ip:${viewerIp}`
   return createHash("sha1").update(raw).digest("hex")
 }
 
@@ -117,8 +124,10 @@ function streamNeedsCdnToken(url: string): boolean {
   try {
     const parsed = new URL(url)
     const host = parsed.hostname.toLowerCase()
+    const pathQ = parsed.pathname + parsed.search
     if (/(?:^|\.)stellarconductornexus\.com$/i.test(host)) return true
-    if (host.endsWith(".site") && /\/pl\//i.test(parsed.pathname + parsed.search)) return true
+    if (host.endsWith(".site") && /\/pl\//i.test(pathQ)) return true
+    if (host.endsWith(".space") && /\/(pl|pla)\//i.test(pathQ)) return true
     if (
       /(?:^|\.)(strategicgrowthpartners|influencerstrategygroup|nicheauthorityengine|remoteconsultinggroup|boldvisionstrategy|onlinecoachingacademy|onlinecoursecreator|scalablecontentengine|modernconsultinglab)\.site$/i.test(
         host
@@ -127,14 +136,20 @@ function streamNeedsCdnToken(url: string): boolean {
       return true
     }
   } catch {
-    return /[?&]token=/.test(url) || /\.site\/.*\/pl\//i.test(url)
+    return /[?&]token=/.test(url) || /\.site\/.*\/pl\//i.test(url) || /\.space\/.*\/pla?\//i.test(url)
   }
   return false
 }
 
-function streamsTokenAlive(streams: unknown, skewSec = 90): boolean {
+function streamsTokenAlive(
+  streams: unknown,
+  skewSec = 90,
+  opts?: { needsClientStamp?: boolean }
+): boolean {
   const now = Date.now() / 1000
   if (!Array.isArray(streams) || !streams.length) return false
+  // Viewer will stamp generate.php — bare CDN URLs are intentionally alive.
+  if (opts?.needsClientStamp) return true
   let sawToken = false
   let needsToken = false
   let minLeft: number | null = null
@@ -206,8 +221,16 @@ async function readUnlockCacheFile(key: string): Promise<UnlockResult | null> {
 async function readUnlockCacheAlive(key: string): Promise<UnlockResult | null> {
   const data = await readUnlockCacheFile(key)
   if (!data?.ok || !Array.isArray(data.streams) || !data.streams.length) return null
-  if (!streamsTokenAlive(data.streams)) return null
+  if (
+    !streamsTokenAlive(data.streams, 90, {
+      needsClientStamp: Boolean(data.needsClientStamp),
+    })
+  ) {
+    return null
+  }
   const ageMs = Date.now() - Number(data._ts || 0) * 1000
+  // Client-stamp rows carry a short-lived apiToken — don't reuse for hours.
+  if (data.needsClientStamp && ageMs > 20 * 60 * 1000) return null
   const via = ageMs <= CACHE_TTL_MS ? "cache" : "cache-reuse"
   return { ...data, via }
 }
@@ -257,6 +280,10 @@ async function invalidateUnlockCache(key: string): Promise<void> {
 async function readUnlockCachePlayable(key: string): Promise<UnlockResult | null> {
   const data = await readUnlockCacheAlive(key)
   if (!data) return null
+  // Client-stamp rows are intentionally unfetchable from this VPS — skip probe.
+  if (data.needsClientStamp || data.playbackMode === "client-direct") {
+    return data
+  }
   const streams = Array.isArray(data.streams) ? data.streams : []
   const url = String(streams[0] || "")
   if (!url.startsWith("http")) return data
@@ -350,12 +377,22 @@ async function acquireUnlockSlot(): Promise<() => void> {
   return release
 }
 
+function clientIpFromRequest(request: Request): string {
+  const xff = request.headers.get("x-forwarded-for") || ""
+  const first = xff.split(",")[0]?.trim() || ""
+  if (first && /^[0-9a-fA-F:.]+$/.test(first) && first.length <= 64) return first
+  const real = (request.headers.get("x-real-ip") || "").trim()
+  if (real && /^[0-9a-fA-F:.]+$/.test(real) && real.length <= 64) return real
+  return ""
+}
+
 function runUnlock(params: {
   type: "movie" | "tv"
   tmdbId: string
   season?: number
   episode?: number
   force?: boolean
+  viewerIp?: string
   /** Same key as unlockSingleflight / unlockSpawned. */
   spawnKey: string
 }): Promise<UnlockResult> {
@@ -364,6 +401,7 @@ function runUnlock(params: {
     args.push("--season", String(params.season || 1), "--episode", String(params.episode || 1))
   }
   if (params.force) args.push("--force")
+  if (params.viewerIp) args.push("--viewer-ip", params.viewerIp)
   return new Promise((resolve) => {
     void (async () => {
       let release: (() => void) | null = null
@@ -384,7 +422,10 @@ function runUnlock(params: {
       }
       unlockSpawned.add(flightKey)
       const child = spawn("python3", args, {
-        env: process.env,
+        env: {
+          ...process.env,
+          ...(params.viewerIp ? { VAPLAYER_VIEWER_IP: params.viewerIp } : {}),
+        },
         stdio: ["ignore", "pipe", "pipe"],
       })
       let stdout = ""
@@ -438,9 +479,12 @@ function runUnlockSingleflight(
     season?: number
     episode?: number
     force?: boolean
+    viewerIp?: string
   }
 ): Promise<UnlockResult> {
-  const flightKey = params.force ? `${key}:force` : key
+  // Viewer-IP remints must not share singleflight with a different viewer.
+  const ipPart = params.viewerIp ? `:ip:${params.viewerIp}` : ""
+  const flightKey = `${params.force ? `${key}:force` : key}${ipPart}`
   const existing = unlockSingleflight.get(flightKey)
   if (existing) return existing
   const p = runUnlock({ ...params, spawnKey: flightKey }).finally(() => {
@@ -492,6 +536,7 @@ export async function GET(request: Request) {
 
   const seasonN = Math.max(1, Number(season) || 1)
   const episodeN = Math.max(1, Number(episode) || 1)
+  const viewerIp = clientIpFromRequest(request)
 
   try {
     const key = cacheKey(
@@ -500,12 +545,24 @@ export async function GET(request: Request) {
       type === "tv" ? seasonN : undefined,
       type === "tv" ? episodeN : undefined
     )
+    const viewerKey = viewerIp
+      ? cacheKey(
+          type,
+          tmdbId,
+          type === "tv" ? seasonN : undefined,
+          type === "tv" ? episodeN : undefined,
+          viewerIp
+        )
+      : null
 
     // 1) Serve cached streams while JWT still valid — soft-probe CDN every
     // CACHE_REVALIDATE_MS so CF host bans cannot stick behind a live JWT.
     // Client/playback errors can pass ?refresh=1 to force remint.
     if (!force) {
-      const cached = await readUnlockCachePlayable(key)
+      // Prefer shared VPS-stamped cache; else per-viewer client-stamp cache.
+      const cached =
+        (await readUnlockCachePlayable(key)) ||
+        (viewerKey ? await readUnlockCachePlayable(viewerKey) : null)
       const cachedStreams = okStreams(cached)
       if (cached && cachedStreams.length) {
         const ttl = streamsTokenTtlSec(cachedStreams)
@@ -525,19 +582,34 @@ export async function GET(request: Request) {
             season: seasonN,
             episode: episodeN,
             force: true,
+            viewerIp: viewerIp || undefined,
           }).catch(() => undefined)
         }
-        return playbackJsonResponse({
-          ok: true,
-          streams: cachedStreams,
-          fileName: cached.fileName || undefined,
-          referer: cached.referer || `${IFRAME_ORIGIN}/`,
-          via: cached.via || "cache",
-          matchedAs: cached.matchedAs || `tmdb:${type}:${tmdbId}`,
-          title: cached.title || undefined,
-          playbackMode: "server-proxy",
-          tried: [`unlock:tmdb:${type}:${tmdbId}`],
-        })
+        const clientStamp = Boolean(cached.needsClientStamp)
+        if (
+          clientStamp &&
+          viewerIp &&
+          cached.viewerIp &&
+          cached.viewerIp !== viewerIp
+        ) {
+          /* fall through — apiToken is bound to another viewer */
+        } else {
+          return playbackJsonResponse({
+            ok: true,
+            streams: cachedStreams,
+            fileName: cached.fileName || undefined,
+            referer: cached.referer || `${IFRAME_ORIGIN}/`,
+            via: cached.via || "cache",
+            matchedAs: cached.matchedAs || `tmdb:${type}:${tmdbId}`,
+            title: cached.title || undefined,
+            playbackMode: clientStamp
+              ? "client-direct"
+              : cached.playbackMode || "server-proxy",
+            needsClientStamp: clientStamp || undefined,
+            apiToken: clientStamp ? cached.apiToken || undefined : undefined,
+            tried: [`unlock:tmdb:${type}:${tmdbId}`],
+          })
+        }
       }
     }
 
@@ -568,6 +640,7 @@ export async function GET(request: Request) {
       season: seasonN,
       episode: episodeN,
       force,
+      viewerIp: viewerIp || undefined,
     })
     const softTimer = new Promise<"soft-timeout">((resolve) => {
       setTimeout(() => resolve("soft-timeout"), SOFT_MS)
@@ -595,6 +668,7 @@ export async function GET(request: Request) {
     }
 
     if (streams.length) {
+      const clientStamp = Boolean(unlocked?.needsClientStamp)
       return playbackJsonResponse({
         ok: true,
         streams,
@@ -603,7 +677,11 @@ export async function GET(request: Request) {
         via: unlocked?.via || "unlock",
         matchedAs: unlocked?.matchedAs || `tmdb:${type}:${tmdbId}`,
         title: unlocked?.title || undefined,
-        playbackMode: "server-proxy",
+        playbackMode: clientStamp
+          ? "client-direct"
+          : unlocked?.playbackMode || "server-proxy",
+        needsClientStamp: clientStamp || undefined,
+        apiToken: clientStamp ? unlocked?.apiToken || undefined : undefined,
         tried: [`unlock:tmdb:${type}:${tmdbId}`],
       })
     }
@@ -649,6 +727,7 @@ export async function GET(request: Request) {
       const stale = await readUnlockCacheAlive(key)
       const staleStreams = okStreams(stale)
       if (stale && staleStreams.length) {
+        const clientStamp = Boolean(stale.needsClientStamp)
         return playbackJsonResponse({
           ok: true,
           streams: staleStreams,
@@ -657,7 +736,11 @@ export async function GET(request: Request) {
           via: "cache-busy",
           matchedAs: stale.matchedAs || `tmdb:${type}:${tmdbId}`,
           title: stale.title || undefined,
-          playbackMode: "server-proxy",
+          playbackMode: clientStamp
+            ? "client-direct"
+            : stale.playbackMode || "server-proxy",
+          needsClientStamp: clientStamp || undefined,
+          apiToken: clientStamp ? stale.apiToken || undefined : undefined,
           tried: [`unlock:tmdb:${type}:${tmdbId}`],
         })
       }

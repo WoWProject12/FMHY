@@ -373,30 +373,47 @@ export async function resolveClientProviderSources(
     }
 
     const label = DEFAULT_PROVIDER_LABELS.vaplayer ?? "VAPlayer"
-    // Server unlock mints IP-bound CDN tokens for the VPS. Play through cinepro
-    // proxy so segments are fetched with those tokens (viewer IP cannot use them).
+    const clientDirect =
+      Boolean(resolved.needsClientStamp) ||
+      resolved.playbackMode === "client-direct"
+    // VPS-stamped JWTs must stay on cinepro (viewer IP ≠ token IP).
+    // Viewer-stamped JWTs must NOT — VPS egress is CF-banned on many CDN hosts.
     const proxyHeaders = {
-      Referer: "https://nextgencloudfabric.com/",
+      Referer: resolved.referer || "https://nextgencloudfabric.com/",
       Origin: "https://nextgencloudfabric.com",
       Accept: "*/*",
     }
-    const sources = resolved.streams.map((streamUrl, index) => ({
-      url: buildCineproProxyHref(
-        origin,
-        streamUrl,
-        proxyHeaders,
-        params.playbackToken
-      ),
-      type: inferSourceType(streamUrl),
-      quality:
+    const sources = resolved.streams.map((streamUrl, index) => {
+      const quality =
         index === 0
           ? "Auto"
           : resolved.fileName
             ? `Mirror ${index + 1}`
-            : `Stream ${index + 1}`,
-      provider: { id: "vaplayer", name: label },
-      audioTracks: [{ id: "original", language: "Original", label: "Original" }],
-    }))
+            : `Stream ${index + 1}`
+      if (clientDirect) {
+        return {
+          url: streamUrl,
+          type: inferSourceType(streamUrl),
+          quality,
+          provider: { id: "vaplayer", name: label },
+          audioTracks: [{ id: "original", language: "Original", label: "Original" }],
+          directClientPlayback: true,
+          clientPlaybackHeaders: proxyHeaders,
+        }
+      }
+      return {
+        url: buildCineproProxyHref(
+          origin,
+          streamUrl,
+          proxyHeaders,
+          params.playbackToken
+        ),
+        type: inferSourceType(streamUrl),
+        quality,
+        provider: { id: "vaplayer", name: label },
+        audioTracks: [{ id: "original", language: "Original", label: "Original" }],
+      }
+    })
 
     return { sources }
   }
@@ -861,15 +878,18 @@ export async function resolveClientProviderSources(
           "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
       }
 
+      // Viewer-stamped CDN JWTs — play on the browser IP. Cinepro (VPS egress)
+      // is CF-banned on these hosts and demotes VSEmbed out of Auto.
       const sources = resolved.streams.map((stream) => {
         const rawUrl = String(stream.url || "")
-        // Tunnel so Referer/Origin match the gate host from vs_src landing.
         return {
-          url: buildCineproProxyHref(origin, rawUrl, proxyHeaders, params.playbackToken),
+          url: rawUrl,
           type: "hls" as const,
           quality: stream.quality || "Auto",
           provider: { id: "vsembed", name: label },
           audioTracks: [{ id: "english", language: "English", label: "English" }],
+          directClientPlayback: true,
+          clientPlaybackHeaders: proxyHeaders,
         }
       })
 

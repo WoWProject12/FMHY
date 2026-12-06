@@ -37,6 +37,25 @@ WASM_DECRYPT = Path("/var/www/chillflix.pw/scripts/vaplayer-wasm-decrypt.mjs")
 
 UNLOCK_LOCK = Path(os.environ.get("VAPLAYER_UNLOCK_LOCK", "/var/www/chillflix.pw/data/vaplayer-unlock.lock"))
 
+# Viewer IP for XFF minting (apiToken is IP-bound — must match browser stamp).
+_VIEWER_IP = ""
+
+
+def set_viewer_ip(ip: str | None) -> None:
+    global _VIEWER_IP
+    ip = (ip or "").strip()
+    # Basic sanity — ignore garbage / multi-value leftovers.
+    if ip and re.fullmatch(r"[0-9a-fA-F:.]+", ip) and len(ip) <= 64:
+        _VIEWER_IP = ip
+    else:
+        _VIEWER_IP = ""
+
+
+def _viewer_xff_headers() -> dict[str, str]:
+    if not _VIEWER_IP:
+        return {}
+    return {"X-Forwarded-For": _VIEWER_IP, "X-Real-IP": _VIEWER_IP}
+
 
 def with_unlock_mutex():
     """Serialize captcha/unlock work across concurrent resolve workers."""
@@ -72,6 +91,9 @@ def _cf_blocked_body(body: bytes) -> bool:
 
 def fetch(op, url, headers=None, data=None):
     h = {"User-Agent": UA}
+    # Do NOT attach viewer XFF to VA captcha/streamdata — nextgencloudfabric
+    # 403s spoofed XFF from the VPS (unlike vidsrc.sh). Client stamp uses the
+    # browser's real IP on generate.php; apiToken only authorizes the mint.
     if headers:
         h.update(headers)
     req = urllib.request.Request(url, data=data, headers=h)
@@ -87,8 +109,17 @@ def fetch(op, url, headers=None, data=None):
         raise RuntimeError(f"HTTP Error {e.code}: {e.reason}") from e
 
 
-def cache_key(media_type: str, tmdb: str, season: int | None, episode: int | None) -> str:
+def cache_key(
+    media_type: str,
+    tmdb: str,
+    season: int | None,
+    episode: int | None,
+    viewer_ip: str = "",
+) -> str:
     raw = f"{media_type}:{tmdb}:{season or ''}:{episode or ''}"
+    # Viewer-stamped apiTokens are IP-bound — isolate cache per viewer.
+    if viewer_ip:
+        raw += f":ip:{viewer_ip}"
     return hashlib.sha1(raw.encode()).hexdigest()
 
 
@@ -429,10 +460,34 @@ def _is_cdn_host_blocked(err: BaseException) -> bool:
 
 
 def unlock(media_type: str, tmdb: str, season: int, episode: int, force: bool = False) -> dict:
-    key = cache_key(media_type, tmdb, season if media_type == "tv" else None, episode if media_type == "tv" else None)
+    # Prefer shared VPS-stamped cache; fall back to per-viewer client-stamp cache.
+    shared_key = cache_key(
+        media_type,
+        tmdb,
+        season if media_type == "tv" else None,
+        episode if media_type == "tv" else None,
+    )
+    key = cache_key(
+        media_type,
+        tmdb,
+        season if media_type == "tv" else None,
+        episode if media_type == "tv" else None,
+        _VIEWER_IP,
+    )
     if not force:
-        cached = read_cache(key)
-        if cached:
+        for ck in (shared_key, key):
+            cached = read_cache(ck)
+            if not cached:
+                continue
+            # Never hand a VPS-IP apiToken client-stamp row to another viewer.
+            if cached.get("needsClientStamp") and ck == shared_key:
+                continue
+            if cached.get("needsClientStamp") and _VIEWER_IP and cached.get("viewerIp") not in (
+                None,
+                "",
+                _VIEWER_IP,
+            ):
+                continue
             cached["via"] = "cache"
             return cached
 
@@ -443,22 +498,30 @@ def unlock(media_type: str, tmdb: str, season: int, episode: int, force: bool = 
         try:
             # Re-check after waiting — another worker may have filled cache.
             if not force:
-                cached = read_cache(key)
-                if cached:
+                for ck in (shared_key, key):
+                    cached = read_cache(ck)
+                    if not cached:
+                        continue
+                    if cached.get("needsClientStamp") and ck == shared_key:
+                        continue
                     cached["via"] = "cache"
                     return cached
             try:
-                return _unlock_uncached(media_type, tmdb, season, episode, key)
+                return _unlock_uncached(
+                    media_type, tmdb, season, episode, key, shared_key
+                )
             except Exception as e:
                 last_err = e
-                # CF IP-ban on the title's CDN host won't clear with retries,
-                # and returning stale banned URLs makes Auto "play" a black
-                # screen. Drop cache so the next remint (or host rotation)
-                # can succeed, and so Auto fails over to Nova/Cine4K/7Movies.
+                # CF IP-ban on VPS-stamped masters: drop banned cache entries so
+                # the next remint can return needsClientStamp (viewer JWT) instead
+                # of serving black-screen VPS tokens.
                 if _is_cdn_host_blocked(e):
                     invalidate_cache(key)
+                    invalidate_cache(shared_key)
                     raise
-                stale = read_cache(key, allow_stale=True)
+                stale = read_cache(key, allow_stale=True) or read_cache(
+                    shared_key, allow_stale=True
+                )
                 if stale and not _is_rate_limited(e):
                     stale["via"] = "cache-stale"
                     stale["warning"] = str(e)[:160]
@@ -485,7 +548,14 @@ def unlock(media_type: str, tmdb: str, season: int, episode: int, force: bool = 
     raise RuntimeError("vaplayer unlock failed")
 
 
-def _unlock_uncached(media_type: str, tmdb: str, season: int, episode: int, key: str) -> dict:
+def _unlock_uncached(
+    media_type: str,
+    tmdb: str,
+    season: int,
+    episode: int,
+    key: str,
+    shared_key: str | None = None,
+) -> dict:
     cj = http.cookiejar.CookieJar()
     op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
     path = embed_path(media_type, tmdb, season, episode)
@@ -532,14 +602,15 @@ def _unlock_uncached(media_type: str, tmdb: str, season: int, episode: int, key:
     else:
         raise RuntimeError("no stream_urls in streamdata response")
 
-    # stamp host tokens per origin — skip CF-banned origins when others remain
+    # Prefer stamp on VPS. When every CDN origin is CF-banned for this VPS
+    # (and WARP), return untokenized URLs + apiToken so the browser stamps
+    # generate.php on the viewer IP (same pattern as VSEmbed).
+    clean_urls = [u for u in urls if "tmstrd.justhd.tv" not in u and u.startswith("http")]
     by_origin: dict[str, str] = {}
     blocked_origins: set[str] = set()
     stamped: list[str] = []
     last_block: BaseException | None = None
-    for u in urls:
-        if "tmstrd.justhd.tv" in u:
-            continue
+    for u in clean_urls:
         origin = f"{urllib.parse.urlparse(u).scheme}://{urllib.parse.urlparse(u).netloc}"
         if origin in blocked_origins:
             continue
@@ -553,21 +624,35 @@ def _unlock_uncached(media_type: str, tmdb: str, season: int, episode: int, key:
                     continue
                 raise
         stamped.append(with_token(u, by_origin[origin]))
-    if not stamped:
-        if last_block is not None:
-            raise last_block
-        raise RuntimeError("no usable streams after host token")
 
-    # Probe before write — never cache a master the VPS cannot fetch.
-    probe_master(op, stamped[0])
+    needs_client_stamp = False
+    streams_out: list[str]
+    if stamped:
+        try:
+            # Probe before write — never cache a VPS-stamped master we cannot fetch.
+            probe_master(op, stamped[0])
+            streams_out = stamped
+        except Exception as e:
+            if not _is_cdn_host_blocked(e) or not clean_urls:
+                raise
+            needs_client_stamp = True
+            streams_out = clean_urls
+            last_block = e
+    elif last_block is not None and clean_urls:
+        needs_client_stamp = True
+        streams_out = clean_urls
+    elif last_block is not None:
+        raise last_block
+    else:
+        raise RuntimeError("no usable streams after host token")
 
     out = {
         "ok": True,
-        "streams": stamped,
+        "streams": streams_out,
         "fileName": data.get("file_name") if isinstance(data.get("file_name"), str) else None,
         "title": data.get("title") if isinstance(data.get("title"), str) else None,
         "referer": f"{IFRAME_ORIGIN}/",
-        "via": "unlock",
+        "via": "unlock-client-stamp" if needs_client_stamp else "unlock",
         "matchedAs": f"tmdb:{media_type}:{tmdb}",
         # Rotator uses these to remint before CDN JWT expiry.
         "mediaType": media_type,
@@ -575,7 +660,19 @@ def _unlock_uncached(media_type: str, tmdb: str, season: int, episode: int, key:
         "season": int(season) if media_type == "tv" else None,
         "episode": int(episode) if media_type == "tv" else None,
     }
-    write_cache(key, out)
+    if needs_client_stamp:
+        out["needsClientStamp"] = True
+        out["apiToken"] = api_token
+        out["playbackMode"] = "client-direct"
+        if _VIEWER_IP:
+            out["viewerIp"] = _VIEWER_IP
+        if last_block is not None:
+            out["warning"] = str(last_block)[:160]
+        # Per-viewer cache only — apiToken IP must match the stamper.
+        write_cache(key, out)
+    else:
+        # Shared VPS-stamped masters — one cache for every viewer (cinepro).
+        write_cache(shared_key or key, out)
     return out
 
 
@@ -586,11 +683,19 @@ def main() -> None:
     ap.add_argument("--season", type=int, default=1)
     ap.add_argument("--episode", type=int, default=1)
     ap.add_argument("--force", action="store_true", help="Ignore disk cache and remint")
+    ap.add_argument(
+        "--viewer-ip",
+        default="",
+        help="Viewer IP for XFF apiToken mint (required for needsClientStamp play)",
+    )
     args = ap.parse_args()
     if not re.fullmatch(r"\d+", args.tmdb):
         fail("invalid tmdb")
+    set_viewer_ip(args.viewer_ip or os.environ.get("VAPLAYER_VIEWER_IP", ""))
     try:
         result = unlock(args.type, args.tmdb, max(1, args.season), max(1, args.episode), force=bool(args.force))
+        if _VIEWER_IP:
+            result["viewerIp"] = _VIEWER_IP
         print(json.dumps(result))
     except Exception as e:
         fail(str(e))

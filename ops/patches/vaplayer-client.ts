@@ -5,7 +5,83 @@
  * Cold unlock can take 20-60s under load. The API soft-times-out with
  * retryAfterMs so Sources can fall through; we keep polling here until streams
  * appear, unlock finishes hard-fail, the deadline elapses, or signal aborts.
+ *
+ * When the VPS is CF-banned from the title's CDN host, unlock returns
+ * untokenized URLs + apiToken (needsClientStamp). We stamp generate.php in
+ * the browser so the JWT binds the viewer IP — same pattern as VSEmbed.
  */
+
+export type VaplayerClientResolveResult = {
+  streams: string[]
+  error?: string
+  failureReason?: string
+  fileName?: string
+  needsClientStamp?: boolean
+  playbackMode?: "server-proxy" | "client-direct"
+  referer?: string
+}
+
+async function stampHostToken(
+  playlistUrl: string,
+  apiToken?: string
+): Promise<string> {
+  if (/[?&]token=/.test(playlistUrl)) return playlistUrl
+  const origin = new URL(playlistUrl).origin
+  let lastError = "generate.php failed"
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt > 0) await new Promise((r) => setTimeout(r, 700 * attempt))
+    const genUrl = apiToken
+      ? `${origin}/generate.php?api_token=${encodeURIComponent(apiToken)}`
+      : `${origin}/generate.php`
+    // Browsers ignore custom Referer/Origin; keep this a CORS-simple GET.
+    const res = await fetch(genUrl, {
+      credentials: "omit",
+      cache: "no-store",
+      mode: "cors",
+      signal: AbortSignal.timeout(12_000),
+    })
+    if (res.status === 429) {
+      lastError = "generate.php 429"
+      continue
+    }
+    if (!res.ok) {
+      lastError = `generate.php HTTP ${res.status}`
+      continue
+    }
+    let token = (await res.text()).trim()
+    try {
+      const parsed = JSON.parse(token) as { token?: string; data?: string }
+      token = parsed.token || parsed.data || token
+    } catch {
+      /* plain JWT */
+    }
+    if (!token || token.startsWith("<")) {
+      lastError = "generate.php empty token"
+      continue
+    }
+    const joiner = playlistUrl.includes("?") ? "&" : "?"
+    return `${playlistUrl}${joiner}token=${encodeURIComponent(token)}`
+  }
+  throw new Error(lastError)
+}
+
+async function stampStreams(
+  streams: string[],
+  apiToken?: string
+): Promise<string[]> {
+  const out: string[] = []
+  let lastError = ""
+  for (const url of streams) {
+    try {
+      out.push(await stampHostToken(url, apiToken))
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : String(err)
+    }
+  }
+  if (!out.length && lastError) throw new Error(lastError)
+  return out
+}
+
 export async function resolveVaplayerClient(params: {
   type: "movie" | "tv"
   tmdbId: string
@@ -15,7 +91,7 @@ export async function resolveVaplayerClient(params: {
   waitMs?: number
   /** Abort when Auto moves to the next Sources row. */
   signal?: AbortSignal
-}): Promise<{ streams: string[]; error?: string; failureReason?: string; fileName?: string }> {
+}): Promise<VaplayerClientResolveResult> {
   const { type, tmdbId, season, episode, signal } = params
   if (!tmdbId) return { streams: [], error: "Missing TMDB id" }
 
@@ -44,6 +120,10 @@ export async function resolveVaplayerClient(params: {
     fileName?: string
     retryAfterMs?: number
     hard?: boolean
+    needsClientStamp?: boolean
+    apiToken?: string
+    playbackMode?: "server-proxy" | "client-direct"
+    referer?: string
   }> {
     if (signal?.aborted) {
       return { streams: [], error: "aborted", failureReason: "aborted", hard: true }
@@ -79,6 +159,11 @@ export async function resolveVaplayerClient(params: {
         typeof data?.retryAfterMs === "number" ? data.retryAfterMs : undefined,
       error: typeof data?.error === "string" ? data.error : undefined,
       hard: false,
+      needsClientStamp: Boolean(data?.needsClientStamp),
+      apiToken: typeof data?.apiToken === "string" ? data.apiToken : undefined,
+      playbackMode:
+        data?.playbackMode === "client-direct" ? "client-direct" : "server-proxy",
+      referer: typeof data?.referer === "string" ? data.referer : undefined,
     }
   }
 
@@ -123,11 +208,34 @@ export async function resolveVaplayerClient(params: {
     if (signal?.aborted) {
       return { streams: [], error: "aborted", failureReason: "aborted" }
     }
+
+    let streams = data.streams
+    let playbackMode = data.playbackMode
+    let needsClientStamp = data.needsClientStamp
+    if (streams.length && (data.needsClientStamp || data.playbackMode === "client-direct")) {
+      try {
+        streams = await stampStreams(streams, data.apiToken)
+        needsClientStamp = true
+        playbackMode = "client-direct"
+      } catch (err) {
+        return {
+          streams: [],
+          fileName: data.fileName,
+          failureReason:
+            err instanceof Error ? err.message : "VAPlayer client stamp failed",
+          error: err instanceof Error ? err.message : "VAPlayer client stamp failed",
+        }
+      }
+    }
+
     return {
-      streams: data.streams,
+      streams,
       fileName: data.fileName,
       failureReason: data.failureReason,
       error: data.error,
+      needsClientStamp,
+      playbackMode,
+      referer: data.referer,
     }
   } catch (err) {
     if (signal?.aborted || (err instanceof DOMException && err.name === "AbortError")) {
