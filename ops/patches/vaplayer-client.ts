@@ -9,7 +9,12 @@
  * When the VPS is CF-banned from the title's CDN host, unlock returns
  * untokenized URLs + apiToken (needsClientStamp). We stamp generate.php in
  * the browser so the JWT binds the viewer IP — same pattern as VSEmbed.
+ *
+ * chillflix Origin is often missing from CDN ACAO, so CORS fetch fails even
+ * on residential IPs. Fall back to the Origin-null srcdoc bridge (same as VS).
  */
+
+import { fetchVaCdnViaNullBridge } from "@/lib/providers/vaplayer-null-bridge"
 
 export type VaplayerClientResolveResult = {
   streams: string[]
@@ -19,6 +24,36 @@ export type VaplayerClientResolveResult = {
   needsClientStamp?: boolean
   playbackMode?: "server-proxy" | "client-direct"
   referer?: string
+}
+
+async function fetchGenerateText(genUrl: string): Promise<{
+  ok: boolean
+  status: number
+  text: string
+  error?: string
+}> {
+  try {
+    const res = await fetch(genUrl, {
+      credentials: "omit",
+      cache: "no-store",
+      mode: "cors",
+      signal: AbortSignal.timeout(12_000),
+    })
+    const text = await res.text()
+    if (res.ok && text && !text.trim().startsWith("<")) {
+      return { ok: true, status: res.status, text }
+    }
+    // CORS opaque / blocked ACAO / CF HTML — try null-origin bridge.
+  } catch {
+    /* fall through to bridge */
+  }
+  const bridged = await fetchVaCdnViaNullBridge(genUrl, "text", 12_000)
+  return {
+    ok: Boolean(bridged.ok),
+    status: Number(bridged.status) || 0,
+    text: String(bridged.text || ""),
+    error: bridged.error,
+  }
 }
 
 async function stampHostToken(
@@ -33,22 +68,18 @@ async function stampHostToken(
     const genUrl = apiToken
       ? `${origin}/generate.php?api_token=${encodeURIComponent(apiToken)}`
       : `${origin}/generate.php`
-    // Browsers ignore custom Referer/Origin; keep this a CORS-simple GET.
-    const res = await fetch(genUrl, {
-      credentials: "omit",
-      cache: "no-store",
-      mode: "cors",
-      signal: AbortSignal.timeout(12_000),
-    })
-    if (res.status === 429) {
+    const hit = await fetchGenerateText(genUrl)
+    if (hit.status === 429) {
       lastError = "generate.php 429"
       continue
     }
-    if (!res.ok) {
-      lastError = `generate.php HTTP ${res.status}`
+    if (!hit.ok) {
+      lastError = hit.error
+        ? `generate.php bridge: ${hit.error}`
+        : `generate.php HTTP ${hit.status}`
       continue
     }
-    let token = (await res.text()).trim()
+    let token = hit.text.trim()
     try {
       const parsed = JSON.parse(token) as { token?: string; data?: string }
       token = parsed.token || parsed.data || token

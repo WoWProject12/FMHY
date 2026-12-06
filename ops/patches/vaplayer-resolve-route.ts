@@ -563,10 +563,10 @@ export async function GET(request: Request) {
     // CACHE_REVALIDATE_MS so CF host bans cannot stick behind a live JWT.
     // Client/playback errors can pass ?refresh=1 to force remint.
     if (!force) {
-      // Prefer shared VPS-stamped cache; else per-viewer client-stamp cache.
+      // Prefer per-viewer client-stamp cache, then shared VPS-stamped masters.
       const cached =
-        (await readUnlockCachePlayable(key)) ||
-        (viewerKey ? await readUnlockCachePlayable(viewerKey) : null)
+        (viewerKey ? await readUnlockCachePlayable(viewerKey) : null) ||
+        (await readUnlockCachePlayable(key))
       const cachedStreams = okStreams(cached)
       if (cached && cachedStreams.length) {
         const ttl = streamsTokenTtlSec(cachedStreams)
@@ -590,14 +590,15 @@ export async function GET(request: Request) {
           }).catch(() => undefined)
         }
         const clientStamp = Boolean(cached.needsClientStamp)
-        if (
-          clientStamp &&
-          viewerIp &&
-          cached.viewerIp &&
-          cached.viewerIp !== viewerIp
-        ) {
-          /* fall through — apiToken is bound to another viewer */
-        } else {
+        // needsClientStamp apiTokens must match the stamper. Shared/VPS rows
+        // (no viewerIp) must NOT be handed to phones — generate.php then mints
+        // a dead JWT and playback stays black.
+        const stampViewerOk =
+          !clientStamp ||
+          (Boolean(viewerIp) &&
+            Boolean(cached.viewerIp) &&
+            cached.viewerIp === viewerIp)
+        if (stampViewerOk) {
           return playbackJsonResponse({
             ok: true,
             streams: cachedStreams,

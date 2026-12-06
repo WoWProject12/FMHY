@@ -393,6 +393,14 @@ def load_player_config(op, src: str, cst: str) -> tuple[str, dict]:
     html = raw.decode("utf-8", "replace")
     m = re.search(r"CONFIG\s*=\s*(\{.*?\});", html, re.S)
     if not m:
+        # Some titles (e.g. Odyssey) no longer ship VA CONFIG — they iframe
+        # out to vidfast/other embeds. Treat as hard miss so Auto can skip.
+        iframe = re.search(
+            r'<iframe[^>]+src=["\'](https?://[^"\']+)', html, re.I
+        )
+        if iframe:
+            host = urllib.parse.urlparse(iframe.group(1)).netloc.lower()
+            raise RuntimeError(f"VA embed redirected to {host} (no CONFIG)")
         raise RuntimeError("player CONFIG missing (captcha again?)")
     cfg = json.loads(m.group(1))
     if not cfg.get("apiToken"):
