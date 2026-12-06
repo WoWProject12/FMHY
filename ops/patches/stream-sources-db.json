@@ -3,7 +3,7 @@
     {
       "id": "vaplayer",
       "name": "VAPlayer",
-      "enabled": true,
+      "enabled": false,
       "builtin": true
     },
     {
@@ -392,7 +392,6 @@
     "cno"
   ],
   "enabledIds": [
-    "vaplayer",
     "7movies",
     "rivestream",
     "videasy",
