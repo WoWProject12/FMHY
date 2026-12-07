@@ -201,7 +201,7 @@ function cachePut(key, value, ttlMs) {
 }
 
 const AD_HOST_RE =
-  /doubleclick|googlesyndication|googleadservices|googletagservices|googletagmanager|pagead2\.|exoclick|propellerads|popads\.net|adsterra|juicyads|clickadu|galaksion|hilltopads|monetag|pubfuture|tsyndicate|adnxs|imasdk\.googleapis|securepubads|pagead|adservice\.google|trafficjunky|adsco\.re|onclicka|richads|popcash|adskeeper|mgid|outbrain|taboola|umami\.vidfast|ad\.mail\.ru|yandex\.ru\/ads|adnxs|adform\.net|openx\.net|rubiconproject|pubmatic|criteo|smartadserver|moatads|scorecardresearch|quantserve|hotjar|fullstory|s\.ad[sx]|popunder|push-notification|pushads|ad-delivery|adserver|advertising|adsystem|adcolony|unityads|vungle|applovin|ironsource|chartboost/i
+  /doubleclick|googlesyndication|googleadservices|googletagservices|googletagmanager|pagead2\.|exoclick|propellerads|popads\.net|adsterra|juicyads|clickadu|galaksion|hilltopads|monetag|pubfuture|tsyndicate|adnxs|imasdk\.googleapis|securepubads|pagead|adservice\.google|trafficjunky|adsco\.re|onclicka|richads|popcash|adskeeper|mgid|outbrain|taboola|umami\.vidfast|ad\.mail\.ru|yandex\.ru\/ads|adform\.net|openx\.net|rubiconproject|pubmatic|criteo|smartadserver|moatads|scorecardresearch|quantserve|hotjar|fullstory|s\.ad[sx]|popunder|push-notification|pushads|ad-delivery|adserver|advertising|adsystem|adcolony|unityads|vungle|applovin|ironsource|chartboost|usrpubtrck|rapidadexchange|uevladuz|adexchangegate|adexchangescript|adexchangeclear|profitableratecpm|highperformancecpm|onclickgenius|popmyads|adcash|propeller|zeroredirect|redirecting|trafficfactory|adoperator|admaven|torpedoads|inpage-push|pushazam|sh.creativcdn|creativcdn|streamrail|spotx|spotxchange|springserve|teads|yieldmo|triplelift|sharethrough|media\.net|casalemedia|liadm|liveramp|bidswitch|smartclip|fwmrm\.net|stickyadstv|innovid|sizmek|flashtalking|adsafeprotected|doubleverify|integralads|iasds|moatpixel/i
 
 const ALLOW_SCRIPT_RE =
   /\/fast\/|\/vidfast-proxy\/|\/cdn\/|fonts\.googleapis|fonts\.gstatic|gstatic\.com\/cv\/js\/sender|cdn-cgi\/challenge-platform|acscdn\.com|adbpage\.com|_next\/static/i
@@ -303,6 +303,12 @@ function needsPrefix(p){try{p=String(p||"");if(!p||p.indexOf(PREFIX+"/")===0||p.
 function fixUrl(u){try{u=String(u||"");if(!u)return u;if(u.indexOf(PREFIX+"/")===0||u.indexOf("/cdn/")===0)return u;if(u.charAt(0)==="/"&&u.charAt(1)!=="/")return PREFIX+u;var x=new URL(u,location.href);if(x.pathname.indexOf(PREFIX+"/")===0||x.pathname.indexOf("/cdn/")===0)return x.pathname+x.search+x.hash;if(UPSTREAM_HOSTS.indexOf(x.hostname)>=0)return PREFIX+x.pathname+x.search+x.hash;if(x.origin===location.origin&&needsPrefix(x.pathname))return PREFIX+x.pathname+x.search+x.hash;if(MEDIA_HOST_RE.test(x.hostname)){return PREFIX+"/_media/"+x.hostname+x.pathname+x.search+x.hash}if(x.origin!==location.origin&&(/\\.m3u8(?:$|\\?)/i.test(x.pathname)||/\\.ts(?:$|\\?)/i.test(x.pathname)||/\\.mp4(?:$|\\?)/i.test(x.pathname))){return PREFIX+"/_media/"+x.hostname+x.pathname+x.search+x.hash}return u}catch(e){return u}}
 try{var _open=window.open?window.open.bind(window):null;window.open=function(u,t,f){try{if(bad(u))return null}catch(e){}try{return _open?_open(u,t,f):null}catch(e2){return null}}}catch(e){}
 try{document.addEventListener("click",function(ev){try{var a=ev.target&&ev.target.closest&&ev.target.closest("a[target=_blank],a[href]");if(!a)return;var href=a.getAttribute("href")||"";if(bad(href)||/pop|click|offer|redirect/i.test(href)){ev.preventDefault();ev.stopPropagation()}}catch(e){}},true)}catch(e){}
+try{if(navigator.sendBeacon){var _sb=navigator.sendBeacon.bind(navigator);navigator.sendBeacon=function(u,d){try{if(bad(u))return!1}catch(e){}return _sb(u,d)}}catch(e){}
+try{
+  var Img=window.Image;
+  window.Image=function(w,h){var im=new Img(w,h);try{var d=Object.getOwnPropertyDescriptor(HTMLImageElement.prototype,"src")||Object.getOwnPropertyDescriptor(Image.prototype,"src");if(d&&d.set){Object.defineProperty(im,"src",{configurable:!0,enumerable:!0,get:function(){return d.get.call(this)},set:function(v){if(bad(v))return;return d.set.call(this,fixUrl(v))}})}}catch(e){}return im};
+  window.Image.prototype=Img.prototype;
+}catch(e){}
 var F=window.fetch;window.fetch=function(i,n){try{if(typeof i==="string"){if(bad(i))return Promise.reject(new Error("ad-blocked"));arguments[0]=fixUrl(i)}else if(i&&typeof i.href==="string"&&typeof i.pathname==="string"&&!i.headers){if(bad(i.href))return Promise.reject(new Error("ad-blocked"));var hu=fixUrl(i.href);if(hu!==i.href)arguments[0]=hu}else if(i&&typeof i.url==="string"){if(bad(i.url))return Promise.reject(new Error("ad-blocked"));var u=fixUrl(i.url);if(u!==i.url)arguments[0]=new Request(u,i)}}catch(e){}return F.apply(this,arguments)};
 var X=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){try{if(bad(u)){this.__cfBlocked=1;arguments[1]="about:blank"}else{arguments[1]=fixUrl(u)}}catch(e){}return X.apply(this,arguments)};
 var A=Element.prototype.appendChild;Element.prototype.appendChild=function(n){if(n&&((n.tagName==="SCRIPT"&&bad(n.src))||(n.tagName==="IFRAME"&&bad(n.src))||(n.tagName==="IMG"&&bad(n.src))))return n;return A.apply(this,arguments)};
@@ -342,14 +348,9 @@ try{
 })();
 })();</script>`
 
-  let adcash = ""
-  if (ads.enabled && ads.lib && ads.boot) {
-    adcash =
-      `<script id="cf-xlib" type="text/javascript" data-cfasync="false" src="${ads.lib}"></script>` +
-      `<script id="cf-xboot" type="text/javascript" data-cfasync="false" src="${ads.boot}"></script>` +
-      `<script>window.__adcZone=${JSON.stringify(ads.zone)};</script>`
-  }
-  return guard + adcash
+  // Do not inject Chillflix Adcash into the player iframe — that looked like
+  // "their" popunders. Keep the page clean; only strip VidFast ad hosts.
+  return guard
 }
 
 function buildOverlayInject() {
