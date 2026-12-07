@@ -18,7 +18,7 @@ FILES = [
 PCV_CONF = pathlib.Path("/etc/nginx/snippets/chillflix-player-pcv.conf")
 CLEAN_BAK_SUFFIX = ".bak-pre-vfsrc20261207T062210Z"
 
-SEED_HELPER = r"""window.__cfSeedVidfastSources=function(url){try{var names=["alfa","bravo","charlie","delta","echo","fox","golf","hotel"];var active="alfa";try{active=String(new URL(String(url||""),location.origin).searchParams.get("server")||"alfa").toLowerCase()}catch(e){}window.__cfPlaySources=names.map(function(n,i){return{id:"cfplay-"+i,label:n.charAt(0).toUpperCase()+n.slice(1),quality:n.charAt(0).toUpperCase()+n.slice(1),provider:n,providerId:n,active:n===active}});window.__cfPlayProviders=names.slice();var hit=window.__cfPlaySources.find(function(x){return x.active});window.__cfPlaySourceId=hit?hit.id:window.__cfPlaySources[0].id;window.__cfPlayRev=(window.__cfPlayRev|0)+1}catch(e){}};window.__cfRetargetVidfastServer=function(srv){try{var f=document.querySelector('iframe[src*="vidfast"],iframe[src*="/fast/"]');if(!f||!f.src||f.src==="about:blank")return;var u=new URL(f.src,location.origin);u.searchParams.set("server",String(srv||"alfa").toLowerCase());f.src=u.toString();window.__cfSeedVidfastSources(f.src)}catch(e){}};window.__cfIsVidfastDirect=function(url){try{url=String(url||"");return /vidfast\.(pro|vc|ac)/i.test(url)&&!/\/fast\//i.test(url)}catch(e){return!1}};window.__cfSeekVidfastDirect=function(fr,fallbackUrl,t){try{var raw=(fr&&fr.src&&fr.src!=="about:blank")?fr.src:String(fallbackUrl||"");if(!raw)return!1;var u=new URL(raw,location.origin);u.searchParams.set("startAt",String(Math.max(0,Math.floor(Number(t)||0))));u.searchParams.set("autoplay","true");u.searchParams.set("autoPlay","true");if(fr)fr.src=u.toString();return!0}catch(e){return!1}};try{if(!document.getElementById("cf-movy-fs-css")){var _s=document.createElement("style");_s.id="cf-movy-fs-css";_s.textContent=".movy-embed-host:fullscreen,.movy-embed-host:-webkit-full-screen,:fullscreen .movy-embed-host,:-webkit-full-screen .movy-embed-host{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;height:100dvh!important;max-width:none!important;max-height:none!important;margin:0!important;border:0!important;border-radius:0!important;z-index:2147483000!important;background:#000!important}.movy-embed-host iframe{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;border:0!important;max-width:none!important;max-height:none!important}body:fullscreen,body:-webkit-full-screen,html:fullscreen,html:-webkit-full-screen{background:#000!important;margin:0!important;overflow:hidden!important}body:fullscreen #__next,body:-webkit-full-screen #__next,:fullscreen #__next{height:100%!important;min-height:100%!important}";(document.head||document.documentElement).appendChild(_s)}}catch(_fs){}"""
+SEED_HELPER = r"""window.__cfSeedVidfastSources=function(url){try{var names=["alfa","bravo","charlie","delta","echo","fox","golf","hotel"];var active="alfa";try{active=String(new URL(String(url||""),location.origin).searchParams.get("server")||"alfa").toLowerCase()}catch(e){}window.__cfPlaySources=names.map(function(n,i){return{id:"cfplay-"+i,label:n.charAt(0).toUpperCase()+n.slice(1),quality:n.charAt(0).toUpperCase()+n.slice(1),provider:n,providerId:n,active:n===active}});window.__cfPlayProviders=names.slice();var hit=window.__cfPlaySources.find(function(x){return x.active});window.__cfPlaySourceId=hit?hit.id:window.__cfPlaySources[0].id;window.__cfPlayRev=(window.__cfPlayRev|0)+1}catch(e){}};window.__cfRetargetVidfastServer=function(srv){try{var f=document.querySelector('iframe[src*="vidfast"],iframe[src*="/fast/"]');if(!f||!f.src||f.src==="about:blank")return;var u=new URL(f.src,location.origin);u.searchParams.set("server",String(srv||"alfa").toLowerCase());f.src=u.toString();window.__cfSeedVidfastSources(f.src)}catch(e){}};window.__cfIsVidfastDirect=function(url){try{url=String(url||"");return /vidfast\.(pro|vc|ac)/i.test(url)&&!/\/fast\//i.test(url)}catch(e){return!1}};window.__cfSeekVidfastDirect=function(fr,fallbackUrl,t){try{var raw=(fr&&fr.src&&fr.src!=="about:blank")?fr.src:String(fallbackUrl||"");if(!raw)return!1;var u=new URL(raw,location.origin);u.searchParams.set("startAt",String(Math.max(0,Math.floor(Number(t)||0))));u.searchParams.set("autoplay","true");u.searchParams.set("autoPlay","true");if(fr)fr.src=u.toString();return!0}catch(e){return!1}};try{if(!document.getElementById("cf-movy-fs-css")){var _s=document.createElement("style");_s.id="cf-movy-fs-css";_s.textContent=".movy-embed-host:fullscreen,.movy-embed-host:-webkit-full-screen,:fullscreen .movy-embed-host,:-webkit-full-screen .movy-embed-host{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;height:100dvh!important;max-width:none!important;max-height:none!important;margin:0!important;border:0!important;border-radius:0!important;z-index:2147483000!important;background:#000!important;overflow:hidden!important}.movy-embed-host iframe{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;border:0!important;max-width:none!important;max-height:none!important}.movy-embed-host iframe[src*=\"vidfast\"],.movy-embed-host iframe[src*=\"/fast/\"]{inset:auto!important;top:-7%!important;left:-1.5%!important;width:103%!important;height:120%!important;right:auto!important;bottom:auto!important}body:fullscreen,body:-webkit-full-screen,html:fullscreen,html:-webkit-full-screen{background:#000!important;margin:0!important;overflow:hidden!important}body:fullscreen #__next,body:-webkit-full-screen #__next,:fullscreen #__next{height:100%!important;min-height:100%!important}";(document.head||document.documentElement).appendChild(_s)}}catch(_fs){}"""
 
 
 def install_helpers(s: str, notes: list[str]) -> str:
@@ -311,23 +311,21 @@ def patch(s: str) -> tuple[str, list[str]]:
             )
             notes.append("direct playPause remount")
 
-    # Movy owns center transport — play/pause must be clickable (not iframe passthrough).
-    play_pass = (
-        '"aria-label":e.isPlaying?"Pause":"Play",className:"pointer-events-none grid h-16 w-16 place-items-center text-[#f6f1e8] active:scale-95"'
-    )
+    # Movy owns center transport — solid discs cover partner −10/pause/+10.
+    play_variants = [
+        '"aria-label":e.isPlaying?"Pause":"Play",className:"pointer-events-none grid h-16 w-16 place-items-center text-[#f6f1e8] active:scale-95"',
+        '"aria-label":e.isPlaying?"Pause":"Play",className:"pointer-events-auto grid h-16 w-16 place-items-center text-[#f6f1e8] active:scale-95"',
+        '"aria-label":e.isPlaying?"Pause":"Play",className:"grid h-16 w-16 place-items-center text-[#f6f1e8] active:scale-95"',
+        '"aria-label":e.isPlaying?"Pause":"Play",className:"pointer-events-auto grid h-20 w-20 place-items-center rounded-full bg-[#100c09]/92 text-[#f6f1e8] active:scale-95"',
+    ]
     play_own = (
-        '"aria-label":e.isPlaying?"Pause":"Play",className:"pointer-events-auto grid h-16 w-16 place-items-center text-[#f6f1e8] active:scale-95"'
+        '"aria-label":e.isPlaying?"Pause":"Play",className:"pointer-events-auto grid h-20 w-20 place-items-center rounded-full bg-[#100c09]/92 text-[#f6f1e8] active:scale-95"'
     )
-    if play_pass in s:
-        s = s.replace(play_pass, play_own, 1)
-        notes.append("play pe-auto")
-    else:
-        play_plain = (
-            '"aria-label":e.isPlaying?"Pause":"Play",className:"grid h-16 w-16 place-items-center text-[#f6f1e8] active:scale-95"'
-        )
-        if play_plain in s:
-            s = s.replace(play_plain, play_own, 1)
-            notes.append("play pe-auto")
+    for play_pass in play_variants:
+        if play_pass in s and play_pass != play_own:
+            s = s.replace(play_pass, play_own, 1)
+            notes.append("play solid disc")
+            break
 
     row_old = (
         'className:"".concat(e6?"pointer-events-none":"pointer-events-auto"," absolute left-1/2 top-1/2 z-[1] flex -translate-x-1/2 -translate-y-1/2 items-center gap-7")'
@@ -343,12 +341,22 @@ def patch(s: str) -> tuple[str, list[str]]:
         (
             "back10",
             'aria-label:"Back 10 seconds",className:"text-[15px]',
+            'aria-label:"Back 10 seconds",className:"pointer-events-auto grid h-14 w-14 place-items-center rounded-full bg-[#100c09]/90 text-[15px]',
+        ),
+        (
+            "back10b",
             'aria-label:"Back 10 seconds",className:"pointer-events-auto text-[15px]',
+            'aria-label:"Back 10 seconds",className:"pointer-events-auto grid h-14 w-14 place-items-center rounded-full bg-[#100c09]/90 text-[15px]',
         ),
         (
             "fwd10",
             'aria-label:"Forward 10 seconds",className:"text-[15px]',
+            'aria-label:"Forward 10 seconds",className:"pointer-events-auto grid h-14 w-14 place-items-center rounded-full bg-[#100c09]/90 text-[15px]',
+        ),
+        (
+            "fwd10b",
             'aria-label:"Forward 10 seconds",className:"pointer-events-auto text-[15px]',
+            'aria-label:"Forward 10 seconds",className:"pointer-events-auto grid h-14 w-14 place-items-center rounded-full bg-[#100c09]/90 text-[15px]',
         ),
     ]:
         if old_c in s and new_c not in s:
@@ -403,20 +411,22 @@ def patch(s: str) -> tuple[str, list[str]]:
                 s = s2
                 notes.append(f"stripped {nsub} partner masks")
 
-    # Soft Movy bottom fade (not an opaque black cover)
+    # Stronger bottom fade so partner purple bar stays under Movy chrome
     for old_grad in [
         'px-5 pb-[max(6px,env(safe-area-inset-bottom))] pt-2 md:px-8".concat(" bg-[#100c09]")',
         'px-5 pb-[max(6px,env(safe-area-inset-bottom))] pt-2 md:px-8".concat('
         '" bg-gradient-to-t from-[#100c09] from-35% via-[#100c09]/95 to-transparent")',
+        'px-5 pb-[max(6px,env(safe-area-inset-bottom))] pt-2 md:px-8".concat('
+        '" bg-gradient-to-t from-[#100c09]/90 via-[#100c09]/40 to-transparent")',
     ]:
         if old_grad in s:
             s = s.replace(
                 old_grad,
                 'px-5 pb-[max(6px,env(safe-area-inset-bottom))] pt-2 md:px-8".concat('
-                '" bg-gradient-to-t from-[#100c09]/90 via-[#100c09]/40 to-transparent")',
+                '" bg-gradient-to-t from-[#100c09] from-40% via-[#100c09]/88 to-transparent")',
                 1,
             )
-            notes.append("movy bottom soft fade")
+            notes.append("movy bottom covers partner bar")
             break
 
     return s, notes

@@ -1215,6 +1215,12 @@ export function MovyPlayerSkin(props: {
           position:absolute!important;inset:0!important;width:100%!important;height:100%!important;border:0!important;
           max-width:none!important;max-height:none!important;object-fit:contain;
         }
+        /* Direct VidFast: crop partner title + purple bottom bar out of frame (no black masks). */
+        .movy-embed-host iframe[src*="vidfast"],
+        .movy-embed-host iframe[src*="/fast/"]{
+          inset:auto!important;top:-7%!important;left:-1.5%!important;width:103%!important;height:120%!important;
+          right:auto!important;bottom:auto!important;
+        }
         .movy-embed-host video{object-fit:contain!important;background:#000;position:absolute!important;inset:0!important;width:100%!important;height:100%!important}
         .movy-embed-host video::-webkit-media-controls,
         .movy-embed-host video::-webkit-media-controls-enclosure,
@@ -1324,7 +1330,7 @@ export function MovyPlayerSkin(props: {
           <button
             type="button"
             aria-label="Back 10 seconds"
-            className="pointer-events-auto text-[15px] tracking-[0.12em] text-[#f6f1e8]/75 active:scale-95"
+            className="pointer-events-auto grid h-14 w-14 place-items-center rounded-full bg-[#100c09]/90 text-[15px] tracking-[0.12em] text-[#f6f1e8]/90 active:scale-95"
             onClick={(e) => {
               e.stopPropagation()
               if (sheet) return
@@ -1336,8 +1342,8 @@ export function MovyPlayerSkin(props: {
           <button
             type="button"
             aria-label={props.isPlaying ? "Pause" : "Play"}
-            // Movy owns play/pause — never click through to partner chrome.
-            className="pointer-events-auto grid h-16 w-16 place-items-center text-[#f6f1e8] active:scale-95"
+            // Solid disc covers partner center chrome without a full-frame black mask.
+            className="pointer-events-auto grid h-20 w-20 place-items-center rounded-full bg-[#100c09]/92 text-[#f6f1e8] active:scale-95"
             onClick={(e) => {
               e.stopPropagation()
               if (sheet) return
@@ -1358,7 +1364,7 @@ export function MovyPlayerSkin(props: {
           <button
             type="button"
             aria-label="Forward 10 seconds"
-            className="pointer-events-auto text-[15px] tracking-[0.12em] text-[#f6f1e8]/75 active:scale-95"
+            className="pointer-events-auto grid h-14 w-14 place-items-center rounded-full bg-[#100c09]/90 text-[15px] tracking-[0.12em] text-[#f6f1e8]/90 active:scale-95"
             onClick={(e) => {
               e.stopPropagation()
               if (sheet) return
@@ -1383,7 +1389,7 @@ export function MovyPlayerSkin(props: {
           <div
             className={`px-5 pb-[max(6px,env(safe-area-inset-bottom))] pt-2 md:px-8${
               iframeEmbed || props.parentHostedEmbed
-                ? " bg-gradient-to-t from-[#100c09]/90 via-[#100c09]/40 to-transparent"
+                ? " bg-gradient-to-t from-[#100c09] from-40% via-[#100c09]/88 to-transparent"
                 : ""
             }`}
           >
