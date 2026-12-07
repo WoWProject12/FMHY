@@ -54,6 +54,62 @@ let chromiumChain = Promise.resolve()
 const responseCache = new Map()
 const EMBED_CACHE_TTL_MS = Number(process.env.VIDRIFT_EMBED_CACHE_MS || 10 * 60 * 1000)
 const API_CACHE_TTL_MS = Number(process.env.VIDRIFT_API_CACHE_MS || 2 * 60 * 1000)
+/** Survive proxy restarts + upstream 429s with a short disk fallback for embed HTML. */
+const DISK_CACHE_DIR =
+  process.env.VIDRIFT_DISK_CACHE || "/var/cache/chillflix-play"
+const DISK_CACHE_TTL_MS = Number(
+  process.env.VIDRIFT_DISK_CACHE_MS || 6 * 60 * 60 * 1000,
+)
+const EMBED_429_RETRIES = Math.max(
+  0,
+  Number(process.env.VIDRIFT_EMBED_429_RETRIES || 2),
+)
+
+try {
+  fs.mkdirSync(DISK_CACHE_DIR, { recursive: true })
+} catch {
+  /* optional */
+}
+
+function diskKey(key) {
+  return path.join(
+    DISK_CACHE_DIR,
+    Buffer.from(key).toString("base64url").slice(0, 180) + ".json",
+  )
+}
+
+function diskCacheGet(key) {
+  try {
+    const raw = fs.readFileSync(diskKey(key), "utf8")
+    const parsed = JSON.parse(raw)
+    if (!parsed || Date.now() > Number(parsed.expires || 0)) return null
+    if (Number(parsed.status) >= 400) return null
+    return {
+      status: Number(parsed.status) || 200,
+      headers: { ...(parsed.headers || {}) },
+      body: Buffer.from(String(parsed.bodyB64 || ""), "base64"),
+    }
+  } catch {
+    return null
+  }
+}
+
+function diskCachePut(key, value, ttlMs) {
+  if (!value || value.status >= 400) return
+  try {
+    fs.writeFileSync(
+      diskKey(key),
+      JSON.stringify({
+        status: value.status,
+        headers: { ...(value.headers || {}) },
+        bodyB64: Buffer.from(value.body || []).toString("base64"),
+        expires: Date.now() + ttlMs,
+      }),
+    )
+  } catch {
+    /* optional */
+  }
+}
 
 function cacheGet(key) {
   const hit = responseCache.get(key)
@@ -81,6 +137,9 @@ function cachePut(key, value, ttlMs) {
     body: Buffer.from(value.body || []),
     expires: Date.now() + ttlMs,
   })
+  if (ttlMs >= EMBED_CACHE_TTL_MS) {
+    diskCachePut(key, value, Math.max(ttlMs, DISK_CACHE_TTL_MS))
+  }
 }
 /** @type {import('playwright-core').Page | null} */
 let apiPage = null
@@ -638,6 +697,10 @@ const server = http.createServer(async (req, res) => {
     const canCache =
       method === "GET" && (pathOnly.includes("/embed/") || pathOnly.startsWith("/api/"))
     let up = canCache ? cacheGet(cacheKey) : null
+    if (!up && canCache && pathOnly.includes("/embed/")) {
+      up = diskCacheGet(cacheKey)
+      if (up) cachePut(cacheKey, up, EMBED_CACHE_TTL_MS)
+    }
     if (!up) {
       const preferChromium =
         !!chromiumMod &&
@@ -647,6 +710,29 @@ const server = http.createServer(async (req, res) => {
       if (preferChromium) {
         try {
           up = await chromiumFetch(path, method, req.headers, body)
+          // Soft-retry embed 429s before falling back — upstream cools off fast.
+          if (
+            up.status === 429 &&
+            pathOnly.includes("/embed/") &&
+            EMBED_429_RETRIES > 0
+          ) {
+            for (let i = 0; i < EMBED_429_RETRIES; i++) {
+              await new Promise((r) => setTimeout(r, 900 + i * 700))
+              try {
+                const again = await chromiumFetch(path, method, req.headers, body)
+                if (again.status < 400) {
+                  up = again
+                  break
+                }
+                if (again.status !== 429) {
+                  up = again
+                  break
+                }
+              } catch {
+                break
+              }
+            }
+          }
           // CF often 403s SOCKS curl; Chromium should win. If Chromium also
           // fails soft, fall through once.
           if (up.status >= 400 && (pathOnly.includes("/embed/") || pathOnly.startsWith("/api/"))) {
@@ -680,6 +766,10 @@ const server = http.createServer(async (req, res) => {
               break
             }
           }
+        }
+        if (up.status === 429) {
+          const disk = diskCacheGet(cacheKey)
+          if (disk) up = disk
         }
       }
       if (canCache && up.status < 400) {

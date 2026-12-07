@@ -37,6 +37,11 @@ export function buildVidriftEmbedSrc(props: BareVidyForcePlayerProps): string {
 /**
  * Vidrift video via /play iframe + OUR real MediaPlayer/PlayerControls chrome.
  * No handmade overlay — only Chillflix player UI components.
+ *
+ * Do NOT hotpatch embed page chunks (or other dialogs) with
+ * `location.replace('/play/embed/...')`. That replaces the whole Chillflix
+ * document with raw Vidrift and triggers the generic error boundary. Only this
+ * component (CineProWatchPlayer FORCE → MediaPlayer iframe) should load /play.
  */
 export function BareVidyForcePlayer(props: BareVidyForcePlayerProps) {
   const src = buildVidriftEmbedSrc(props)
