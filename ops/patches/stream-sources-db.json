@@ -3,46 +3,59 @@
     {
       "id": "vaplayer",
       "name": "VAPlayer",
-      "enabled": true,
+      "enabled": false,
       "builtin": true
     },
     {
       "id": "7movies",
       "name": "7Movies",
-      "enabled": true,
+      "enabled": false,
       "builtin": true
     },
     {
       "id": "rivestream",
       "name": "Rive",
-      "enabled": true,
+      "enabled": false,
       "builtin": true,
       "timeoutSeconds": 55
     },
     {
       "id": "videasy",
       "name": "Videasy",
-      "enabled": true,
+      "enabled": false,
       "builtin": true
+    },
+    {
+      "id": "filesun",
+      "name": "FileSuN",
+      "enabled": false,
+      "builtin": true
+    },
+    {
+      "id": "cno",
+      "name": "CNO",
+      "enabled": false,
+      "builtin": true,
+      "timeoutSeconds": 35
     },
     {
       "id": "vidmoly",
       "name": "Vidmoly",
-      "enabled": true,
+      "enabled": false,
       "builtin": true,
       "timeoutSeconds": 25
     },
     {
       "id": "novahd",
       "name": "NovaHD",
-      "enabled": true,
+      "enabled": false,
       "builtin": true,
       "timeoutSeconds": 25
     },
     {
       "id": "cine4k",
       "name": "Cine4K",
-      "enabled": true,
+      "enabled": false,
       "builtin": true,
       "timeoutSeconds": 45
     },
@@ -56,16 +69,9 @@
     {
       "id": "cineverse",
       "name": "Cineverse",
-      "enabled": true,
+      "enabled": false,
       "builtin": true,
       "timeoutSeconds": 45
-    },
-    {
-      "id": "cno",
-      "name": "CNO",
-      "enabled": true,
-      "builtin": true,
-      "timeoutSeconds": 35
     },
     {
       "id": "cinecat",
@@ -73,12 +79,6 @@
       "enabled": false,
       "builtin": true,
       "timeoutSeconds": 45
-    },
-    {
-      "id": "filesun",
-      "name": "FileSuN",
-      "enabled": false,
-      "builtin": true
     },
     {
       "id": "athena",
@@ -379,27 +379,6 @@
     "rotation": "priority"
   },
   "rotationOffset": 0,
-  "order": [
-    "vaplayer",
-    "7movies",
-    "rivestream",
-    "videasy",
-    "vidmoly",
-    "novahd",
-    "cine4k",
-    "meowtv",
-    "cineverse",
-    "cno"
-  ],
-  "enabledIds": [
-    "vaplayer",
-    "7movies",
-    "rivestream",
-    "videasy",
-    "vidmoly",
-    "novahd",
-    "cine4k",
-    "cineverse",
-    "cno"
-  ]
+  "order": [],
+  "enabledIds": []
 }
