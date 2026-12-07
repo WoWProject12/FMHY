@@ -24,16 +24,16 @@ const VIDFAST_SERVERS = [
 ] as const
 
 /**
- * Default: /fast proxy (adblock). APA91 keys go through Chromium+WARP TLS
- * (Node SOCKS alone gets 409/429). Opt out: NEXT_PUBLIC_VIDFAST_DIRECT=1.
+ * Default: direct www.vidfast.pro (reliable play). /fast Chromium-unlock is
+ * opt-in (NEXT_PUBLIC_VIDFAST_PROXY=1) until unlock hit-rate is solid.
  */
 export function buildVidfastEmbedSrc(
   props: BareVidyForcePlayerProps & { server?: string },
 ): string {
   const id = encodeURIComponent(String(props.mediaId))
-  const useDirect =
+  const useProxy =
     typeof process !== "undefined" &&
-    process.env.NEXT_PUBLIC_VIDFAST_DIRECT === "1"
+    process.env.NEXT_PUBLIC_VIDFAST_PROXY === "1"
   const server = (props.server || "alfa").toLowerCase()
 
   const params = new URLSearchParams()
@@ -62,11 +62,11 @@ export function buildVidfastEmbedSrc(
   if (props.mediaType === "tv") {
     const s = Math.max(1, Number(props.season) || 1)
     const e = Math.max(1, Number(props.episode) || 1)
-    if (useDirect) return `https://www.vidfast.pro/tv/${id}/${s}/${e}${q}`
-    return `/fast/tv/${id}/${s}/${e}${q}`
+    if (useProxy) return `/fast/tv/${id}/${s}/${e}${q}`
+    return `https://www.vidfast.pro/tv/${id}/${s}/${e}${q}`
   }
-  if (useDirect) return `https://www.vidfast.pro/movie/${id}${q}`
-  return `/fast/movie/${id}${q}`
+  if (useProxy) return `/fast/movie/${id}${q}`
+  return `https://www.vidfast.pro/movie/${id}${q}`
 }
 
 export function vidfastServerList() {

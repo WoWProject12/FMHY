@@ -1207,6 +1207,16 @@ const server = http.createServer(async (req, res) => {
             body: Buffer.from(html, "utf8"),
           }
           cachePut(cacheKey, up, Math.min(EMBED_CACHE_TTL_MS, UNLOCK_TTL_MS))
+        } else {
+          // Unlock miss — send viewer to direct partner (their IP) so play isn't blank.
+          up = {
+            status: 302,
+            headers: {
+              location: `https://www.vidfast.pro${pathOnly}${qs || ""}`,
+              "cache-control": "no-store",
+            },
+            body: Buffer.alloc(0),
+          }
         }
       } catch (err) {
         console.warn(
