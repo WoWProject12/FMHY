@@ -1215,11 +1215,17 @@ export function MovyPlayerSkin(props: {
           position:absolute!important;inset:0!important;width:100%!important;height:100%!important;border:0!important;
           max-width:none!important;max-height:none!important;object-fit:contain;
         }
-        /* Direct VidFast: crop partner chrome; bias picture upward. */
+        /* Direct VidFast: push picture up; clip partner chrome. */
         .movy-embed-host iframe[src*="vidfast"],
         .movy-embed-host iframe[src*="/fast/"]{
-          inset:auto!important;top:-14%!important;left:-1.5%!important;width:103%!important;height:128%!important;
+          inset:auto!important;top:-20%!important;left:-1.5%!important;width:103%!important;height:138%!important;
           right:auto!important;bottom:auto!important;
+        }
+        /* Opaque pad kills partner purple bottom bar only — center ±10/pause stay Movy. */
+        .movy-embed-host:has(iframe[src*="vidfast"])::after,
+        .movy-embed-host:has(iframe[src*="/fast/"])::after{
+          content:"";position:absolute;left:0;right:0;bottom:0;height:7.5rem;z-index:70;
+          background:#100c09;pointer-events:none;
         }
         .movy-embed-host video{object-fit:contain!important;background:#000;position:absolute!important;inset:0!important;width:100%!important;height:100%!important}
         .movy-embed-host video::-webkit-media-controls,
@@ -1389,7 +1395,7 @@ export function MovyPlayerSkin(props: {
           <div
             className={`px-5 pb-[max(6px,env(safe-area-inset-bottom))] pt-2 md:px-8${
               iframeEmbed || props.parentHostedEmbed
-                ? " bg-gradient-to-t from-[#100c09] from-40% via-[#100c09]/88 to-transparent"
+                ? " bg-[#100c09]"
                 : ""
             }`}
           >
