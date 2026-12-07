@@ -13,20 +13,15 @@ type BareVidyForcePlayerProps = {
 }
 
 /**
- * Same-origin VidFast via /fast — so we can CSS-mask partner controls.
- *
- * Lightflix leaves VidFast chrome visible in a cross-origin iframe. Chillflix
- * wants Movy only: /fast proxies vidfast.vc, injects hide-chrome CSS, and
- * Movy drives play/seek over postMessage (videasyPlayerSurface).
- *
- * Escape hatch: NEXT_PUBLIC_VIDFAST_DIRECT=1 → bare www.vidfast.pro iframe
- * (Lightflix-style; their controls show).
+ * Lightflix-style default: browser → www.vidfast.pro directly.
+ * Movy overlays as parent skin (videasyPlayerSurface); no SOCKS proxy, so no
+ * WARP/CF 401 on vm-key. Optional same-origin strip: NEXT_PUBLIC_VIDFAST_PROXY=1 → /fast.
  */
 export function buildVidfastEmbedSrc(props: BareVidyForcePlayerProps): string {
   const id = encodeURIComponent(String(props.mediaId))
-  const direct =
+  const useProxy =
     typeof process !== "undefined" &&
-    process.env.NEXT_PUBLIC_VIDFAST_DIRECT === "1"
+    process.env.NEXT_PUBLIC_VIDFAST_PROXY === "1"
 
   const params = new URLSearchParams()
   params.set("autoplay", "true")
@@ -36,7 +31,7 @@ export function buildVidfastEmbedSrc(props: BareVidyForcePlayerProps): string {
   params.set("server", "alfa")
   params.set("title", "false")
   params.set("poster", "false")
-  // Extra hide hints (VidFast still draws a bar — /fast CSS finishes the job).
+  // Ask VidFast to drop chrome; Movy covers the rest on the parent.
   params.set("hideServer", "true")
   params.set("fullscreenButton", "false")
   params.set("chromecast", "false")
@@ -52,11 +47,11 @@ export function buildVidfastEmbedSrc(props: BareVidyForcePlayerProps): string {
   if (props.mediaType === "tv") {
     const s = Math.max(1, Number(props.season) || 1)
     const e = Math.max(1, Number(props.episode) || 1)
-    if (direct) return `https://www.vidfast.pro/tv/${id}/${s}/${e}${q}`
-    return `/fast/tv/${id}/${s}/${e}${q}`
+    if (useProxy) return `/fast/tv/${id}/${s}/${e}${q}`
+    return `https://www.vidfast.pro/tv/${id}/${s}/${e}${q}`
   }
-  if (direct) return `https://www.vidfast.pro/movie/${id}${q}`
-  return `/fast/movie/${id}${q}`
+  if (useProxy) return `/fast/movie/${id}${q}`
+  return `https://www.vidfast.pro/movie/${id}${q}`
 }
 
 /** @deprecated Use buildVidfastEmbedSrc — kept as alias for older imports. */
@@ -65,14 +60,11 @@ export function buildVidriftEmbedSrc(props: BareVidyForcePlayerProps): string {
 }
 
 /**
- * VidFast video via /fast iframe + Chillflix Movy chrome only.
- * Partner control bar is CSS-masked in-frame; iframe is pointer-events-none.
+ * VidFast embed + Chillflix Movy chrome on top (pointer-events-none iframe).
+ * Default is cross-origin vidfast.pro (Lightflix reliability).
  */
 export function BareVidyForcePlayer(props: BareVidyForcePlayerProps) {
   const src = buildVidfastEmbedSrc(props)
-  const direct =
-    typeof process !== "undefined" &&
-    process.env.NEXT_PUBLIC_VIDFAST_DIRECT === "1"
   const start =
     typeof props.startAt === "number" && Number.isFinite(props.startAt) && props.startAt > 0.5
       ? props.startAt
@@ -86,8 +78,8 @@ export function BareVidyForcePlayer(props: BareVidyForcePlayerProps) {
           url: src,
           type: "embed",
           iframeEmbed: true,
-          // Same-origin /fast: Movy owns transport; partner chrome hidden.
-          videasyPlayerSurface: !direct,
+          // Movy owns chrome; iframe is video surface only.
+          videasyPlayerSurface: true,
         }}
         parentHostedEmbed
         resumeTime={start}

@@ -196,10 +196,11 @@ var PREFIX=${JSON.stringify(PREFIX)};
 var UPSTREAM_HOSTS=["vidfast.vc","www.vidfast.vc","vidfast.pro","vidfast.io","vidfast.ac","www.vidfast.ac"];
 function bad(u){try{u=String(u||"");if(!u||u==="about:blank")return!1;if(u.indexOf(PREFIX+"/")===0||u.indexOf("/cdn/")===0||u.indexOf("acscdn.com")!==-1||u.indexOf("adbpage.com")!==-1)return!1;return re.test(u)}catch(e){return!1}}
 var MEDIA_HOST_RE=/goldenkite\.top|warmsquare\.top|coolpine\.top|brightcdn|shadowwave|vidgod\.|bunnycdn|b-cdn\.net|cloudfront\.net|fastly|akamaized|hls\./i;
-function fixUrl(u){try{u=String(u||"");if(!u)return u;if(u.indexOf(PREFIX+"/")===0||u.indexOf("/cdn/")===0)return u;if(u.charAt(0)==="/"&&u.charAt(1)!=="/")return PREFIX+u;var x=new URL(u,location.href);if(UPSTREAM_HOSTS.indexOf(x.hostname)>=0)return PREFIX+x.pathname+x.search+x.hash;if(MEDIA_HOST_RE.test(x.hostname)||/\\.m3u8(?:$|\\?)/i.test(x.pathname)||/\\.ts(?:$|\\?)/i.test(x.pathname)||/\\.mp4(?:$|\\?)/i.test(x.pathname)){return PREFIX+"/_media/"+x.hostname+x.pathname+x.search+x.hash}return u}catch(e){return u}}
+function needsPrefix(p){try{p=String(p||"");if(!p||p.indexOf(PREFIX+"/")===0||p.indexOf("/cdn/")===0)return!1;return /^\\/(APA91|_protection|_next|_media)(\\/|$)/i.test(p)||/\\/vm-key/i.test(p)}catch(e){return!1}}
+function fixUrl(u){try{u=String(u||"");if(!u)return u;if(u.indexOf(PREFIX+"/")===0||u.indexOf("/cdn/")===0)return u;if(u.charAt(0)==="/"&&u.charAt(1)!=="/")return PREFIX+u;var x=new URL(u,location.href);if(x.pathname.indexOf(PREFIX+"/")===0||x.pathname.indexOf("/cdn/")===0)return x.pathname+x.search+x.hash;if(UPSTREAM_HOSTS.indexOf(x.hostname)>=0)return PREFIX+x.pathname+x.search+x.hash;if(x.origin===location.origin&&needsPrefix(x.pathname))return PREFIX+x.pathname+x.search+x.hash;if(MEDIA_HOST_RE.test(x.hostname)){return PREFIX+"/_media/"+x.hostname+x.pathname+x.search+x.hash}if(x.origin!==location.origin&&(/\\.m3u8(?:$|\\?)/i.test(x.pathname)||/\\.ts(?:$|\\?)/i.test(x.pathname)||/\\.mp4(?:$|\\?)/i.test(x.pathname))){return PREFIX+"/_media/"+x.hostname+x.pathname+x.search+x.hash}return u}catch(e){return u}}
 try{var _open=window.open?window.open.bind(window):null;window.open=function(u,t,f){try{if(bad(u))return null}catch(e){}try{return _open?_open(u,t,f):null}catch(e2){return null}}}catch(e){}
-var F=window.fetch;window.fetch=function(i,n){try{if(typeof i==="string"){if(bad(i))return Promise.reject(new Error("ad-blocked"));i=fixUrl(i)}else if(i&&typeof i.url==="string"){if(bad(i.url))return Promise.reject(new Error("ad-blocked"));var u=fixUrl(i.url);if(u!==i.url)i=new Request(u,i)}}catch(e){}return F.apply(this,arguments)};
-var X=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){try{if(bad(u)){this.__cfBlocked=1;u="about:blank"}else{arguments[1]=fixUrl(u)}}catch(e){}return X.apply(this,arguments)};
+var F=window.fetch;window.fetch=function(i,n){try{if(typeof i==="string"){if(bad(i))return Promise.reject(new Error("ad-blocked"));arguments[0]=fixUrl(i)}else if(i&&typeof i.href==="string"&&typeof i.pathname==="string"&&!i.headers){if(bad(i.href))return Promise.reject(new Error("ad-blocked"));var hu=fixUrl(i.href);if(hu!==i.href)arguments[0]=hu}else if(i&&typeof i.url==="string"){if(bad(i.url))return Promise.reject(new Error("ad-blocked"));var u=fixUrl(i.url);if(u!==i.url)arguments[0]=new Request(u,i)}}catch(e){}return F.apply(this,arguments)};
+var X=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){try{if(bad(u)){this.__cfBlocked=1;arguments[1]="about:blank"}else{arguments[1]=fixUrl(u)}}catch(e){}return X.apply(this,arguments)};
 var A=Element.prototype.appendChild;Element.prototype.appendChild=function(n){if(n&&n.tagName==="SCRIPT"&&bad(n.src))return n;return A.apply(this,arguments)};
 var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if(n==="src"&&this.tagName==="SCRIPT"&&typeof v==="string"&&bad(v))return;if((n==="src"||n==="href")&&typeof v==="string")v=fixUrl(v);return sa.call(this,n,v)};
 try{
@@ -444,8 +445,11 @@ function rewriteHtml(html) {
 function rewriteJs(js) {
   let s = js
   s = s.replace(/https:\/\/(?:www\.)?vidfast\.(?:vc|pro|io|ac)/gi, "")
-  // Keep root-relative Next/asset fetches on the proxy
+  // Keep root-relative Next/API/asset fetches on the proxy (APA91 key + protection too)
   s = s.replace(/(["'`])\/(_next\/)/g, `$1${PREFIX}/$2`)
+  s = s.replace(/(["'`])\/(APA91)/g, `$1${PREFIX}/$2`)
+  s = s.replace(/(["'`])\/(_protection\/)/g, `$1${PREFIX}/$2`)
+  s = s.replace(/(["'`])\/(_media\/)/g, `$1${PREFIX}/$2`)
   return s
 }
 
@@ -537,7 +541,12 @@ const server = http.createServer(async (req, res) => {
     const mediaMatch = pathOnly.match(/^\/_media\/([^/]+)(\/.*)?$/)
     if (mediaMatch) {
       const host = mediaMatch[1]
-      const rest = mediaMatch[2] || "/"
+      let rest = mediaMatch[2] || "/"
+      // Unwrap accidental nested /fast/_media/<host>/... (client double-wrap)
+      const nested = rest.match(
+        new RegExp(`^(?:${PREFIX})?/_media/${host.replace(/\./g, "\\.")}(/.*)$`, "i"),
+      )
+      if (nested) rest = nested[1]
       absoluteMedia = `https://${host}${rest}${qs}`
       pathOnly = rest
     }

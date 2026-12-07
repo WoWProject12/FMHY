@@ -39,6 +39,14 @@ Schema.org `embedUrl` for **embedding Lightflix itself** (sandbox detection: “
 **Ship Lightflix-style direct embed for playback first**; keep `/fast` proxy as optional same-origin path.
 
 
-## Chillflix default (post-feedback)
+## Chillflix default (post-401 feedback)
 
-User asked to **mask** VidFast controls under Movy. Cross-origin cannot inject CSS, so FORCE defaults to same-origin `/fast` with hide-chrome inject + `videasyPlayerSurface`. `NEXT_PUBLIC_VIDFAST_DIRECT=1` restores Lightflix-visible partner chrome.
+`/fast` same-origin proxy was masking chrome correctly when healthy, but VidFast `vm-key` through WARP SOCKS returned **401/429/555/556** under load — Lightflix never hits that path.
+
+**Default now matches Lightflix reliability:**
+- Browser → `https://www.vidfast.pro/...` directly (no Chillflix SOCKS hop)
+- Movy parent skin via `videasyPlayerSurface` (`pointer-events-none` iframe + Movy controls)
+- VidFast query hide hints: `title=false&poster=false&hideServer=true&…`
+- Optional strip proxy: `NEXT_PUBLIC_VIDFAST_PROXY=1` → `/fast` (APA91 + `_media` fixes kept for that mode)
+
+Cross-origin cannot CSS-inject into VidFast; the “own skin” is the **parent overlay**, same idea as Lightflix wrapping their page chrome around the iframe (their primary “full skin” path is still native HLS, not VidFast).
