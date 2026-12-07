@@ -48,6 +48,40 @@ let browser = null
 let context = null
 /** @type {Promise<void> | null} */
 let bootPromise = null
+/** Serialize Chromium navigations — parallel gotos trip upstream 429. */
+let chromiumChain = Promise.resolve()
+/** @type {Map<string, { status: number, headers: Record<string, string>, body: Buffer, expires: number }>} */
+const responseCache = new Map()
+const EMBED_CACHE_TTL_MS = Number(process.env.VIDRIFT_EMBED_CACHE_MS || 10 * 60 * 1000)
+const API_CACHE_TTL_MS = Number(process.env.VIDRIFT_API_CACHE_MS || 2 * 60 * 1000)
+
+function cacheGet(key) {
+  const hit = responseCache.get(key)
+  if (!hit) return null
+  if (Date.now() > hit.expires) {
+    responseCache.delete(key)
+    return null
+  }
+  return {
+    status: hit.status,
+    headers: { ...hit.headers },
+    body: Buffer.from(hit.body),
+  }
+}
+
+function cachePut(key, value, ttlMs) {
+  if (!value || value.status >= 400) return
+  if (responseCache.size > 200) {
+    const first = responseCache.keys().next().value
+    if (first) responseCache.delete(first)
+  }
+  responseCache.set(key, {
+    status: value.status,
+    headers: { ...(value.headers || {}) },
+    body: Buffer.from(value.body || []),
+    expires: Date.now() + ttlMs,
+  })
+}
 /** @type {import('playwright-core').Page | null} */
 let apiPage = null
 
@@ -287,126 +321,67 @@ function pickSource(idx){`,
 }
 
 function buildOverlayInject() {
+  // Hide partner chrome only. Chillflix MediaPlayer/PlayerControls owns the UI.
   return `<style data-cf-shell="1">
-html.cf-shell-on #labeledBar,html.cf-shell-on .top-bar,html.cf-shell-on #lbFoot,
-html.cf-shell-on .bottom-bar,html.cf-shell-on .controls-row,html.cf-shell-on .controls-left,
-html.cf-shell-on .controls-right,html.cf-shell-on .progress-wrap,html.cf-shell-on .progress-track,
-html.cf-shell-on #serverBtn,html.cf-shell-on #settingsBtn,html.cf-shell-on #subtitlesBtn,
-html.cf-shell-on #playBtn,html.cf-shell-on #rewindBtn,html.cf-shell-on #forwardBtn,
-html.cf-shell-on #muteBtn,html.cf-shell-on #volumeTrack,html.cf-shell-on .volume-wrap,
-html.cf-shell-on #progressTrack,html.cf-shell-on #timeLabel,html.cf-shell-on #centerToggle,
-html.cf-shell-on #centerBack,html.cf-shell-on #centerFwd,html.cf-shell-on #nextEpBtn,
-html.cf-shell-on #lbEpisodes,html.cf-shell-on #lbFs,html.cf-shell-on #castBtn,
-html.cf-shell-on #pipBtn,html.cf-shell-on #lockBtn,html.cf-shell-on #episodesBtn,
-html.cf-shell-on #exitBtn,html.cf-shell-on #fullscreenBtn,html.cf-shell-on #pauseCard,
-html.cf-shell-on #nextUpCard,html.cf-shell-on #introSkip,html.cf-shell-on #downloadPanel,
-html.cf-shell-on .title-eyebrow,html.cf-shell-on .title-main,html.cf-shell-on .title-sub,
-html.cf-shell-on #lbQuality,html.cf-shell-on #lbServer,html.cf-shell-on #lbSubs,
-html.cf-shell-on #lbDownload,html.cf-shell-on #lbNext,html.cf-shell-on #lbQualityMenu,
-html.cf-shell-on #lbSubsMenu,html.cf-shell-on #serverPanel,html.cf-shell-on #settingsPanel,
-html.cf-shell-on #subtitlesPanel,html.cf-shell-on #episodesPanel,html.cf-shell-on #flash,
-html.cf-shell-on #captionOverlay,html.cf-shell-on .preroll-brand,html.cf-shell-on .preroll-mark,
-html.cf-shell-on .preroll-title,html.cf-shell-on .preroll-meta,html.cf-shell-on .preroll-synopsis,
-html.cf-shell-on .preroll-card h1,html.cf-shell-on .preroll-card h2,
-html.cf-shell-on .status-text,html.cf-shell-on #statusText,html.cf-shell-on .loading-text{display:none!important}
-#cf-shell{position:fixed;inset:0;z-index:2147483000;pointer-events:none;color:#f6f1e8;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
-#cf-shell *{box-sizing:border-box}
-#cf-shell .cf-pe{pointer-events:auto}
-#cf-shell.cf-idle #cf-top,#cf-shell.cf-idle #cf-bottom,#cf-shell.cf-idle #cf-center{opacity:0;pointer-events:none}
-#cf-top,#cf-bottom,#cf-center{opacity:1;transition:opacity .3s}
-#cf-top{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:8px;padding:12px 14px;background:linear-gradient(180deg,rgba(16,12,9,.92),rgba(16,12,9,.2) 80%,transparent)}
-#cf-back,#cf-src-btn,#cf-fs,#cf-rw,#cf-ff,#cf-pp{appearance:none;border:0;background:transparent;color:#f6f1e8;cursor:pointer;border-radius:10px;display:inline-flex;align-items:center;justify-content:center}
-#cf-back:hover,#cf-src-btn:hover,#cf-fs:hover,#cf-rw:hover,#cf-ff:hover,#cf-pp:hover{background:rgba(230,201,138,.12);color:#e6c98a}
-#cf-back{width:42px;height:42px}
-#cf-brand{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#e6c98a;font-weight:700;margin-right:auto}
-#cf-src-btn{min-height:40px;padding:0 12px;gap:8px;font-size:13px;font-weight:650;border:1px solid rgba(230,201,138,.45);color:#e6c98a}
-#cf-center{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:10px}
-#cf-rw,#cf-ff,#cf-pp{width:44px;height:44px}
-#cf-pp{width:48px;height:48px;color:#f6f1e8}
-#cf-bottom{position:absolute;left:0;right:0;bottom:0;padding:8px 14px 16px;background:linear-gradient(0deg,rgba(16,12,9,.95),rgba(16,12,9,.25) 75%,transparent);display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px}
-#cf-time{font-size:12px;font-weight:500;opacity:.9;font-variant-numeric:tabular-nums;min-width:92px}
-#cf-seek{width:100%;accent-color:#e6c98a;height:18px}
-#cf-drawer{display:none;position:absolute;right:12px;top:58px;width:min(340px,calc(100vw - 24px));max-height:min(68vh,520px);overflow:auto;border-radius:12px;border:1px solid rgba(255,255,255,.1);background:rgba(16,12,9,.97);padding:12px;box-shadow:0 18px 50px rgba(0,0,0,.55)}
-#cf-drawer.open{display:block}
-#cf-drawer h3{margin:0 0 8px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:rgba(246,241,232,.55);font-weight:700}
-#cf-drawer .cf-row{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
-#cf-drawer button{appearance:none;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.04);color:#f6f1e8;border-radius:10px;min-height:40px;padding:8px 12px;text-align:left;cursor:pointer;font-size:13px}
-#cf-drawer button.active{border-color:rgba(230,201,138,.75);background:rgba(230,201,138,.14);color:#e6c98a}
-#cf-drawer button:disabled{opacity:.45;cursor:default}
-@media(min-width:768px){#cf-center{display:none}}
+html.cf-framed #labeledBar,html.cf-framed .top-bar,html.cf-framed #lbFoot,
+html.cf-framed .bottom-bar,html.cf-framed .controls-row,html.cf-framed .controls-left,
+html.cf-framed .controls-right,html.cf-framed .progress-wrap,html.cf-framed .progress-track,
+html.cf-framed #serverBtn,html.cf-framed #settingsBtn,html.cf-framed #subtitlesBtn,
+html.cf-framed #playBtn,html.cf-framed #rewindBtn,html.cf-framed #forwardBtn,
+html.cf-framed #muteBtn,html.cf-framed #volumeTrack,html.cf-framed .volume-wrap,
+html.cf-framed #progressTrack,html.cf-framed #timeLabel,html.cf-framed #centerToggle,
+html.cf-framed #centerBack,html.cf-framed #centerFwd,html.cf-framed #nextEpBtn,
+html.cf-framed #lbEpisodes,html.cf-framed #lbFs,html.cf-framed #castBtn,
+html.cf-framed #pipBtn,html.cf-framed #lockBtn,html.cf-framed #episodesBtn,
+html.cf-framed #exitBtn,html.cf-framed #fullscreenBtn,html.cf-framed #pauseCard,
+html.cf-framed #nextUpCard,html.cf-framed #introSkip,html.cf-framed #downloadPanel,
+html.cf-framed .title-eyebrow,html.cf-framed .title-main,html.cf-framed .title-sub,
+html.cf-framed #lbQuality,html.cf-framed #lbServer,html.cf-framed #lbSubs,
+html.cf-framed #lbDownload,html.cf-framed #lbNext,html.cf-framed #lbQualityMenu,
+html.cf-framed #lbSubsMenu,html.cf-framed #serverPanel,html.cf-framed #settingsPanel,
+html.cf-framed #subtitlesPanel,html.cf-framed #episodesPanel,html.cf-framed #flash,
+html.cf-framed #captionOverlay,html.cf-framed .preroll-brand,html.cf-framed .preroll-mark,
+html.cf-framed .preroll-title,html.cf-framed .preroll-meta,html.cf-framed .preroll-synopsis,
+html.cf-framed .preroll-card h1,html.cf-framed .preroll-card h2,
+html.cf-framed .status-text,html.cf-framed #statusText,html.cf-framed .loading-text{display:none!important}
 </style>
-<div id="cf-shell" class="cf-pe">
-  <div id="cf-top" class="cf-pe">
-    <button type="button" id="cf-back" class="cf-pe" aria-label="Back"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg></button>
-    <div id="cf-brand">Chillflix</div>
-    <button type="button" id="cf-src-btn" class="cf-pe" aria-label="Sources"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h10M7 13h6"/></svg><span>Sources</span></button>
-  </div>
-  <div id="cf-drawer" class="cf-pe" aria-label="Sources">
-    <h3>Provider</h3><div class="cf-row" id="cf-providers"></div>
-    <h3>Server</h3><div class="cf-row" id="cf-servers"></div>
-  </div>
-  <div id="cf-center" class="cf-pe">
-    <button type="button" id="cf-rw" class="cf-pe" aria-label="Back 10s"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 4v6h6"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg></button>
-    <button type="button" id="cf-pp" class="cf-pe" aria-label="Play/Pause"><svg id="cf-pp-icon" width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></button>
-    <button type="button" id="cf-ff" class="cf-pe" aria-label="Forward 10s"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.13-9.36L23 10"/></svg></button>
-  </div>
-  <div id="cf-bottom" class="cf-pe">
-    <div id="cf-time">0:00 / 0:00</div>
-    <input id="cf-seek" class="cf-pe" type="range" min="0" max="0" step="0.1" value="0"/>
-    <button type="button" id="cf-fs" class="cf-pe" aria-label="Fullscreen"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg></button>
-  </div>
-</div>
-<script data-cf-shell-ui="1">(function(){
-try{document.documentElement.classList.add("cf-shell-on")}catch(e){}
-var shell=document.getElementById("cf-shell"),drawer=document.getElementById("cf-drawer");
-var providersEl=document.getElementById("cf-providers"),serversEl=document.getElementById("cf-servers");
-var seek=document.getElementById("cf-seek"),timeEl=document.getElementById("cf-time"),ppIcon=document.getElementById("cf-pp-icon");
-var idleTimer=null,seeking=false;
-var PLAY='<path d="M8 5v14l11-7z"/>', PAUSE='<path d="M6 5h4v14H6zm8 0h4v14h-4z"/>';
-function fmt(s){s=Math.max(0,Math.floor(s||0));var m=Math.floor(s/60),h=Math.floor(m/60);m=m%60;s=s%60;return (h?h+":":"")+String(m).padStart(h?2:1,"0")+":"+String(s).padStart(2,"0")}
-function video(){return document.getElementById("video")||document.querySelector("video")}
-function api(){return window.__cfPlay||null}
-function wake(){try{shell.classList.remove("cf-idle")}catch(e){}clearTimeout(idleTimer);idleTimer=setTimeout(function(){try{if(!drawer.classList.contains("open"))shell.classList.add("cf-idle")}catch(e){}},3200)}
-function render(state){
-  if(!state)return;
-  providersEl.innerHTML="";serversEl.innerHTML="";
-  (state.providers||[]).forEach(function(p){
-    var b=document.createElement("button");b.type="button";b.textContent=p;b.className=p===state.currentProvider?"active":"";
-    b.addEventListener("click",function(){var a=api();if(a&&a.switchProvider)a.switchProvider(p);wake()});
-    providersEl.appendChild(b);
-  });
-  (state.sources||[]).forEach(function(s){
-    var b=document.createElement("button");b.type="button";
-    b.textContent=(s.label||("Server "+(s.index+1)))+(s.provider?" · "+s.provider:"");
-    if(s.active)b.className="active";
-    b.addEventListener("click",function(){var a=api();if(a&&a.pickSource)a.pickSource(s.index);drawer.classList.remove("open");wake()});
-    serversEl.appendChild(b);
-  });
-  if(!(state.sources||[]).length){var e=document.createElement("button");e.type="button";e.disabled=true;e.textContent="Loading servers…";serversEl.appendChild(e)}
+<script data-cf-shell-bridge="1">(function(){
+try{if(window.top!==window.self)document.documentElement.classList.add("cf-framed")}catch(e){try{document.documentElement.classList.add("cf-framed")}catch(e2){}}
+function vid(){return document.getElementById("video")||document.querySelector("video")}
+function postState(){
+  try{
+    if(window.top===window.self)return;
+    var v=vid(), a=window.__cfPlay, st=a&&a.getState?a.getState():null;
+    parent.postMessage({
+      type:"PLAYER_EVENT",
+      data:{
+        event:"timeupdate",
+        currentTime:v?Number(v.currentTime)||0:0,
+        duration:v?Number(v.duration)||0:0,
+        paused:v?!!v.paused:true,
+        sources:st&&st.sources||[],
+        providers:st&&st.providers||[],
+        currentProvider:st&&st.currentProvider||"",
+        ready:!!(st&&st.ready)
+      }
+    },"*");
+  }catch(e){}
 }
-function refresh(){var a=api();if(a&&a.getState)render(a.getState())}
-function skip(d){var v=video();if(!v)return;try{v.currentTime=Math.max(0,(v.currentTime||0)+d)}catch(e){}wake()}
-document.getElementById("cf-back").addEventListener("click",function(){var a=api();if(a&&a.exit)a.exit();else history.back()});
-document.getElementById("cf-src-btn").addEventListener("click",function(){refresh();drawer.classList.toggle("open");wake()});
-document.getElementById("cf-rw").addEventListener("click",function(){skip(-10)});
-document.getElementById("cf-ff").addEventListener("click",function(){skip(10)});
-document.getElementById("cf-pp").addEventListener("click",function(){var a=api();if(a&&a.playPause)a.playPause();else{var v=video();if(v){if(v.paused)v.play();else v.pause()}}wake()});
-document.getElementById("cf-fs").addEventListener("click",function(){try{if(!document.fullscreenElement)(shell.parentElement||document.documentElement).requestFullscreen();else document.exitFullscreen()}catch(e){}wake()});
-seek.addEventListener("input",function(){seeking=true;wake()});
-seek.addEventListener("change",function(){var v=video();if(v){try{v.currentTime=Number(seek.value)||0}catch(e){}}seeking=false;wake()});
-window.addEventListener("cfplay:sources",function(ev){render(ev.detail||(api()&&api().getState&&api().getState()))});
-document.addEventListener("click",function(){wake()},true);
-document.addEventListener("touchstart",function(){wake()},{passive:true,capture:true});
-document.addEventListener("mousemove",function(){wake()});
-setInterval(function(){
-  refresh();
-  var v=video();if(!v)return;
-  if(!seeking){seek.max=String(v.duration||0);seek.value=String(v.currentTime||0)}
-  timeEl.textContent=fmt(v.currentTime)+" / "+fmt(v.duration);
-  ppIcon.innerHTML=v.paused?PLAY:PAUSE;
-},500);
-wake();
-var n=0,t=setInterval(function(){n++;refresh();if((api()&&api().getState)||n>80)clearInterval(t)},250);
+window.addEventListener("message",function(ev){
+  try{
+    var d=ev&&ev.data; if(!d||d.type!=="cfplay")return;
+    var a=window.__cfPlay||{};
+    if(d.action==="playPause"&&a.playPause)a.playPause();
+    else if(d.action==="play"){var v=vid();if(v)v.play()}
+    else if(d.action==="pause"){var v2=vid();if(v2)v2.pause()}
+    else if(d.action==="seek"&&typeof d.time==="number"){var v3=vid();if(v3)v3.currentTime=d.time}
+    else if(d.action==="pickSource"&&a.pickSource)a.pickSource(d.index);
+    else if(d.action==="switchProvider"&&a.switchProvider)a.switchProvider(d.provider);
+    else if(d.action==="getState")postState();
+  }catch(e){}
+});
+setInterval(postState,500);
+var n=0,t=setInterval(function(){n++;postState();if(n>120)clearInterval(t)},250);
 })();</script>`
 }
 
@@ -545,62 +520,101 @@ async function ensureChromium() {
 }
 
 async function chromiumFetch(reqPath, method, headers, body) {
-  await ensureChromium()
-  const url = UPSTREAM + reqPath
-  const pathOnly = reqPath.split("?")[0] || reqPath
-  // Full document navigations beat CF better than page.fetch for /embed HTML.
-  if ((method === "GET" || method === "HEAD") && pathOnly.includes("/embed/")) {
-    const resp = await apiPage.goto(url, { waitUntil: "domcontentloaded", timeout: 60000 })
-    const status = resp ? resp.status() : 502
-    const html = await apiPage.content()
-    return {
-      status,
-      headers: { "content-type": "text/html; charset=utf-8" },
-      body: Buffer.from(html, "utf8"),
-    }
-  }
-  const result = await apiPage.evaluate(
-    async ({ url, method, headers, bodyB64 }) => {
-      const init = {
-        method,
-        credentials: "include",
-        headers: headers || {},
+  const run = async () => {
+    await ensureChromium()
+    const url = UPSTREAM + reqPath
+    const pathOnly = reqPath.split("?")[0] || reqPath
+    // Prefer in-page fetch (reuses CF cookies). Only goto when fetch is blocked —
+    // repeated gotos are what trip "Too many requests".
+    if ((method === "GET" || method === "HEAD") && pathOnly.includes("/embed/")) {
+      const fetched = await apiPage.evaluate(async (target) => {
+        try {
+          const r = await fetch(target, { credentials: "include", redirect: "follow" })
+          const html = await r.text()
+          return { status: r.status, html }
+        } catch (e) {
+          return { status: 0, html: "", err: String(e && e.message ? e.message : e) }
+        }
+      }, url)
+      const looksHtml =
+        fetched &&
+        typeof fetched.html === "string" &&
+        (fetched.html.includes("<!DOCTYPE") || fetched.html.includes("<html"))
+      if (fetched.status > 0 && fetched.status < 400 && looksHtml) {
+        return {
+          status: fetched.status,
+          headers: { "content-type": "text/html; charset=utf-8" },
+          body: Buffer.from(fetched.html, "utf8"),
+        }
       }
-      if (bodyB64) {
-        const bin = atob(bodyB64)
-        const bytes = new Uint8Array(bin.length)
-        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
-        init.body = bytes
-      }
-      const r = await fetch(url, init)
-      const buf = new Uint8Array(await r.arrayBuffer())
-      let b64 = ""
-      const chunk = 0x8000
-      for (let i = 0; i < buf.length; i += chunk) {
-        b64 += String.fromCharCode.apply(null, buf.subarray(i, i + chunk))
+      if (fetched.status === 429 || fetched.status === 403 || fetched.status === 0) {
+        // Soft backoff before a rare goto.
+        await apiPage.waitForTimeout(800).catch(() => {})
+        const resp = await apiPage.goto(url, { waitUntil: "domcontentloaded", timeout: 60000 })
+        const status = resp ? resp.status() : 502
+        const html = await apiPage.content()
+        return {
+          status,
+          headers: { "content-type": "text/html; charset=utf-8" },
+          body: Buffer.from(html, "utf8"),
+        }
       }
       return {
-        status: r.status,
-        contentType: r.headers.get("content-type") || "application/octet-stream",
-        bodyB64: btoa(b64),
+        status: fetched.status || 502,
+        headers: { "content-type": "text/html; charset=utf-8" },
+        body: Buffer.from(fetched.html || "upstream_error", "utf8"),
       }
-    },
-    {
-      url,
-      method,
-      headers: {
-        accept: headers.accept || "*/*",
-        ...(headers["content-type"] ? { "content-type": headers["content-type"] } : {}),
-        "x-embed-parent": headers["x-embed-parent"] || "",
+    }
+    const result = await apiPage.evaluate(
+      async ({ url, method, headers, bodyB64 }) => {
+        const init = {
+          method,
+          credentials: "include",
+          headers: headers || {},
+        }
+        if (bodyB64) {
+          const bin = atob(bodyB64)
+          const bytes = new Uint8Array(bin.length)
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+          init.body = bytes
+        }
+        const r = await fetch(url, init)
+        const buf = new Uint8Array(await r.arrayBuffer())
+        let b64 = ""
+        const chunk = 0x8000
+        for (let i = 0; i < buf.length; i += chunk) {
+          b64 += String.fromCharCode.apply(null, buf.subarray(i, i + chunk))
+        }
+        return {
+          status: r.status,
+          contentType: r.headers.get("content-type") || "application/octet-stream",
+          bodyB64: btoa(b64),
+        }
       },
-      bodyB64: body && body.length ? body.toString("base64") : null,
-    },
-  )
-  return {
-    status: result.status,
-    headers: { "content-type": result.contentType },
-    body: Buffer.from(result.bodyB64, "base64"),
+      {
+        url,
+        method,
+        headers: {
+          accept: headers.accept || "*/*",
+          ...(headers["content-type"] ? { "content-type": headers["content-type"] } : {}),
+          "x-embed-parent": headers["x-embed-parent"] || "",
+        },
+        bodyB64: body && body.length ? body.toString("base64") : null,
+      },
+    )
+    return {
+      status: result.status,
+      headers: { "content-type": result.contentType },
+      body: Buffer.from(result.bodyB64, "base64"),
+    }
   }
+
+  const queued = chromiumChain.then(run, run)
+  chromiumChain = queued.then(
+    () => undefined,
+    () => undefined,
+  )
+  return queued
 }
 
 const server = http.createServer(async (req, res) => {
@@ -620,32 +634,60 @@ const server = http.createServer(async (req, res) => {
     }
     const body = chunks.length ? Buffer.concat(chunks) : undefined
 
-    let up
-    const preferChromium =
-      !!chromiumMod &&
-      (pathOnly.startsWith("/api/") ||
-        pathOnly.includes("/embed/") ||
-        /\/p-[a-f0-9]+\.js$/i.test(pathOnly))
-    if (preferChromium) {
-      try {
-        up = await chromiumFetch(path, method, req.headers, body)
-        // CF often 403s SOCKS curl; Chromium should win. If Chromium also
-        // fails soft, fall through once.
-        if (up.status >= 400 && (pathOnly.includes("/embed/") || pathOnly.startsWith("/api/"))) {
-          const fallback = await upstreamRequest(path, method, req.headers, body)
-          if (fallback.status < up.status) up = fallback
-        }
-      } catch {
-        up = await upstreamRequest(path, method, req.headers, body)
-      }
-    } else {
-      up = await upstreamRequest(path, method, req.headers, body)
-      if (up.status === 403 && chromiumMod && pathOnly.includes("/embed/")) {
+    const cacheKey = `${method}:${path}`
+    const canCache =
+      method === "GET" && (pathOnly.includes("/embed/") || pathOnly.startsWith("/api/"))
+    let up = canCache ? cacheGet(cacheKey) : null
+    if (!up) {
+      const preferChromium =
+        !!chromiumMod &&
+        (pathOnly.startsWith("/api/") ||
+          pathOnly.includes("/embed/") ||
+          /\/p-[a-f0-9]+\.js$/i.test(pathOnly))
+      if (preferChromium) {
         try {
           up = await chromiumFetch(path, method, req.headers, body)
+          // CF often 403s SOCKS curl; Chromium should win. If Chromium also
+          // fails soft, fall through once.
+          if (up.status >= 400 && (pathOnly.includes("/embed/") || pathOnly.startsWith("/api/"))) {
+            const fallback = await upstreamRequest(path, method, req.headers, body)
+            if (fallback.status < up.status) up = fallback
+          }
         } catch {
-          /* keep socks 403 */
+          up = await upstreamRequest(path, method, req.headers, body)
         }
+      } else {
+        up = await upstreamRequest(path, method, req.headers, body)
+        if (up.status === 403 && chromiumMod && pathOnly.includes("/embed/")) {
+          try {
+            up = await chromiumFetch(path, method, req.headers, body)
+          } catch {
+            /* keep socks 403 */
+          }
+        }
+      }
+      // On 429, prefer any still-fresh cached success for this path.
+      if (up.status === 429 && canCache) {
+        const staleKey = cacheKey
+        for (const [k, v] of responseCache.entries()) {
+          if (k === staleKey || k.startsWith(`${method}:${pathOnly}`)) {
+            if (v.status < 400) {
+              up = {
+                status: v.status,
+                headers: { ...v.headers },
+                body: Buffer.from(v.body),
+              }
+              break
+            }
+          }
+        }
+      }
+      if (canCache && up.status < 400) {
+        cachePut(
+          cacheKey,
+          up,
+          pathOnly.includes("/embed/") ? EMBED_CACHE_TTL_MS : API_CACHE_TTL_MS,
+        )
       }
     }
 
