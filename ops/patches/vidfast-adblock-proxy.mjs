@@ -23,7 +23,38 @@ const UPSTREAM = (process.env.VIDFAST_UPSTREAM || "https://vidfast.vc").replace(
 const SOCKS = process.env.VIDFAST_SOCKS || "socks5h://127.0.0.1:40000"
 const PREFIX = process.env.VIDFAST_PUBLIC_PREFIX || "/fast"
 const LEGACY_PREFIXES = ["/fast", "/vidfast-proxy"]
+const CHROME =
+  process.env.CHROMIUM_PATH ||
+  process.env.PUPPETEER_EXECUTABLE_PATH ||
+  "/usr/bin/chromium-browser"
 const agent = new SocksProxyAgent(SOCKS)
+
+/** Playwright Chromium — Node SOCKS gets APA91 409/429; real Chrome TLS beats it. */
+let chromiumMod = null
+try {
+  chromiumMod = require("/var/www/chillflix.pw/scripts/vidrift-grant-app/node_modules/playwright-core")
+} catch {
+  try {
+    chromiumMod = require("playwright-core")
+  } catch {
+    chromiumMod = null
+  }
+}
+/** @type {import('playwright-core').Browser | null} */
+let browser = null
+/** @type {import('playwright-core').BrowserContext | null} */
+let context = null
+/** @type {import('playwright-core').Page | null} */
+let apiPage = null
+/** @type {Promise<void> | null} */
+let bootPromise = null
+let chromiumChain = Promise.resolve()
+const CHROMIUM_FETCH_TIMEOUT_MS = Number(process.env.VIDFAST_CHROMIUM_FETCH_MS || 25_000)
+/** Last movie/tv path — warm Chromium on the same title before key POSTs. */
+let lastWarmPath = "/movie/550"
+/** @type {Map<string, { m3u8: string, expires: number }>} */
+const unlockCache = new Map()
+const UNLOCK_TTL_MS = Number(process.env.VIDFAST_UNLOCK_TTL_MS || 8 * 60 * 1000)
 
 /** Upstream Set-Cookie jar — VidFast 401s often mean missing session after HTML load. */
 const upstreamCookies = new Map()
@@ -731,27 +762,307 @@ function rewriteJs(js) {
   return s
 }
 
+function isKeyPath(pathname) {
+  return (
+    /\/APA91/i.test(pathname) ||
+    /\/vm-key/i.test(pathname) ||
+    /\/_protection\//i.test(pathname)
+  )
+}
+
+async function ensureChromium(warmPath = "/movie/550") {
+  if (!chromiumMod) throw new Error("playwright-core unavailable")
+  if (browser && context && apiPage && !apiPage.isClosed()) return
+  if (bootPromise) return bootPromise
+  bootPromise = (async () => {
+    if (!browser) {
+      browser = await chromiumMod.chromium.launch({
+        executablePath: CHROME,
+        headless: true,
+        args: [
+          `--proxy-server=${SOCKS.replace("socks5h://", "socks5://")}`,
+          "--no-sandbox",
+          "--disable-dev-shm-usage",
+          "--disable-gpu",
+          "--disable-extensions",
+        ],
+      })
+    }
+    if (!context) {
+      context = await browser.newContext({
+        userAgent:
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        viewport: { width: 1280, height: 720 },
+      })
+    }
+    if (!apiPage || apiPage.isClosed()) {
+      apiPage = await context.newPage()
+      const warm = /^\/(movie|tv)\//.test(warmPath) ? warmPath : "/movie/550"
+      await apiPage
+        .goto(`${UPSTREAM}${warm}`, { waitUntil: "domcontentloaded", timeout: 60000 })
+        .catch(() => {})
+      await apiPage.waitForTimeout(1500).catch(() => {})
+    }
+  })().finally(() => {
+    bootPromise = null
+  })
+  return bootPromise
+}
+
+async function syncClientCookiesToChromium(cookieHeaderValue) {
+  if (!context || !cookieHeaderValue) return
+  const cookies = []
+  for (const part of String(cookieHeaderValue).split(";")) {
+    const eq = part.indexOf("=")
+    if (eq <= 0) continue
+    const name = part.slice(0, eq).trim()
+    const value = part.slice(eq + 1).trim()
+    if (!name || !/^(GL_|cf_|__cf)/i.test(name)) continue
+    cookies.push({
+      name,
+      value,
+      domain: "vidfast.vc",
+      path: "/",
+      secure: true,
+      httpOnly: false,
+    })
+  }
+  if (cookies.length) {
+    try {
+      await context.addCookies(cookies)
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
+/** CDN hosts (goldenkite etc.) 403 without WARP+VidFast Referer — keep under /fast/_media. */
+function toFastMediaUrl(raw) {
+  try {
+    const u = new URL(String(raw || ""))
+    if (!u.hostname) return String(raw || "")
+    return `${PREFIX}/_media/${u.hostname}${u.pathname}${u.search}`
+  } catch {
+    return String(raw || "")
+  }
+}
+
+function buildCleanPlayerHtml(m3u8Url) {
+  const src = JSON.stringify(toFastMediaUrl(m3u8Url))
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+<title>Playback</title>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden}
+video{width:100%;height:100%;object-fit:contain;background:#000}
+</style>
+</head>
+<body>
+<video id="v" playsinline webkit-playsinline autoplay></video>
+<script src="/cdn/hls.min.js"></script>
+<script>
+(function(){
+  var src=${src};
+  var v=document.getElementById("v");
+  function play(){
+    try{
+      if(window.Hls&&Hls.isSupported()){
+        var h=new Hls({enableWorker:true,maxBufferLength:30});
+        h.loadSource(src);h.attachMedia(v);
+        h.on(Hls.Events.MANIFEST_PARSED,function(){v.play().catch(function(){})});
+        window.__cfHls=h;
+      }else if(v.canPlayType("application/vnd.apple.mpegurl")){
+        v.src=src;v.play().catch(function(){});
+      }
+    }catch(e){}
+  }
+  play();
+  window.addEventListener("message",function(ev){
+    try{
+      var d=ev.data||{};
+      if(d&&d.type==="cfplay"&&d.action==="getState"){
+        parent.postMessage({type:"cfplay",action:"state",playing:!v.paused,currentTime:v.currentTime||0,duration:v.duration||0},"*");
+      }
+      if(d&&(d.command==="play"||d.action==="play"))v.play().catch(function(){});
+      if(d&&(d.command==="pause"||d.action==="pause"))v.pause();
+      if(d&&(d.command==="seek"||d.action==="seek")&&typeof d.time==="number"){v.currentTime=d.time}
+      if(d&&d.action==="setQuality"&&window.__cfHls&&typeof d.level==="number"){
+        try{window.__cfHls.currentLevel=d.level}catch(e){}
+      }
+    }catch(e){}
+  });
+  setTimeout(function(){
+    try{parent.postMessage({type:"cfplay",action:"ready"},"*")}catch(e){}
+  },400);
+})();
+</script>
+</body>
+</html>`
+}
+
+async function chromiumUnlock(embedPath) {
+  const key = String(embedPath || "")
+  const hit = unlockCache.get(key)
+  if (hit && hit.expires > Date.now() && hit.m3u8) return hit.m3u8
+
+  const run = async () => {
+    await ensureChromium(embedPath)
+    // Fresh page per unlock so title matches and CF session is page-local.
+    const page = await context.newPage()
+    let m3u8 = ""
+    const onResp = async (res) => {
+      try {
+        const u = res.url()
+        if (res.status() >= 400) return
+        if (!/\.m3u8(?:$|\?)/i.test(u)) return
+        // Prefer master playlist over quality variants.
+        if (/master\.m3u8/i.test(u)) m3u8 = u
+        else if (!m3u8 && /\/vd\//i.test(u)) m3u8 = u
+        else if (!m3u8) m3u8 = u
+      } catch {
+        /* ignore */
+      }
+    }
+    page.on("response", onResp)
+    try {
+      const warmQs = embedPath.includes("?") ? "" : "?autoPlay=true"
+      await page.goto(`${UPSTREAM}${embedPath}${warmQs}`, {
+        waitUntil: "domcontentloaded",
+        timeout: 60000,
+      })
+      const deadline = Date.now() + 20000
+      while (!m3u8 && Date.now() < deadline) {
+        await page.waitForTimeout(400).catch(() => {})
+        if (!m3u8) {
+          const fromVid = await page
+            .evaluate(() => {
+              const v = document.querySelector("video")
+              const s = (v && (v.currentSrc || v.src)) || ""
+              return s
+            })
+            .catch(() => "")
+          // blob: not useful; keep waiting for network m3u8
+          void fromVid
+        }
+      }
+    } finally {
+      page.off("response", onResp)
+      await page.close().catch(() => {})
+    }
+    if (m3u8) {
+      unlockCache.set(key, { m3u8, expires: Date.now() + UNLOCK_TTL_MS })
+      console.log(`[fast-proxy] unlock ok ${embedPath} -> ${m3u8.slice(0, 96)}`)
+    } else {
+      console.warn(`[fast-proxy] unlock miss ${embedPath}`)
+    }
+    return m3u8
+  }
+
+  const queued = chromiumChain.then(run, run)
+  chromiumChain = queued.then(
+    () => undefined,
+    () => undefined,
+  )
+  return queued
+}
+
+async function chromiumFetch(reqPath, method, headers, body, warmPath) {
+  const run = async () => {
+    await ensureChromium(warmPath || "/movie/550")
+    await syncClientCookiesToChromium(headers.cookie || headers.Cookie || "")
+    const url = UPSTREAM + reqPath
+    const fetchArgs = {
+      url,
+      method,
+      headers: {
+        accept: headers.accept || "*/*",
+        ...(headers["content-type"] ? { "content-type": headers["content-type"] } : {}),
+      },
+      bodyB64: body && body.length ? body.toString("base64") : null,
+    }
+    const result = await apiPage.evaluate(async ({ url, method, headers, bodyB64 }) => {
+      const init = {
+        method,
+        credentials: "include",
+        headers: headers || {},
+      }
+      if (bodyB64) {
+        const bin = atob(bodyB64)
+        const bytes = new Uint8Array(bin.length)
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+        init.body = bytes
+      }
+      const r = await fetch(url, init)
+      const buf = new Uint8Array(await r.arrayBuffer())
+      let b64 = ""
+      const chunk = 0x8000
+      for (let i = 0; i < buf.length; i += chunk) {
+        b64 += String.fromCharCode.apply(null, buf.subarray(i, i + chunk))
+      }
+      return {
+        status: r.status,
+        contentType: r.headers.get("content-type") || "application/octet-stream",
+        bodyB64: btoa(b64),
+      }
+    }, fetchArgs)
+    if (result.status === 401 || result.status === 409 || result.status === 429) {
+      console.warn(
+        `[fast-proxy] chromium ${result.status} ${method} ${reqPath.split("?")[0]}`,
+      )
+    }
+    return {
+      status: result.status,
+      headers: { "content-type": result.contentType },
+      body: Buffer.from(result.bodyB64, "base64"),
+    }
+  }
+
+  const runGuarded = () =>
+    Promise.race([
+      run(),
+      new Promise((resolve) => {
+        setTimeout(() => {
+          try {
+            if (apiPage && !apiPage.isClosed()) apiPage.close().catch(() => {})
+          } catch {
+            /* ignore */
+          }
+          apiPage = null
+          resolve({
+            status: 504,
+            headers: { "content-type": "text/plain" },
+            body: Buffer.from("chromium_timeout"),
+          })
+        }, CHROMIUM_FETCH_TIMEOUT_MS)
+      }),
+    ])
+
+  const queued = chromiumChain.then(runGuarded, runGuarded)
+  chromiumChain = queued.then(
+    () => undefined,
+    () => undefined,
+  )
+  return queued
+}
+
 function upstreamRequest(reqPath, method, headers, body, timeoutMs = 30_000, absoluteUrl = null) {
   const endpoint = absoluteUrl ? new URL(absoluteUrl) : new URL(reqPath, `${UPSTREAM}/`)
   const isDoc =
     !absoluteUrl &&
     (/^\/movie\//.test(endpoint.pathname) || /^\/tv\//.test(endpoint.pathname))
   const isMedia = !!absoluteUrl || /\.(?:m3u8|ts|m4s|mp4|vtt|srt)(?:$|\?)/i.test(endpoint.pathname)
-  const isKey =
-    /\/APA91/i.test(endpoint.pathname) ||
-    /\/vm-key/i.test(endpoint.pathname) ||
-    /\/_protection\//i.test(endpoint.pathname)
+  const isKey = isKeyPath(endpoint.pathname)
   // Browser sets GL_UI4 via document.cookie on the /fast origin; forward it upstream.
   const jar = mergedCookieHeader(headers.cookie || headers.Cookie || "")
-  // Key/protection: WARP SOCKS is rate-limited (429) / session-conflict (409).
-  // Hit upstream from the VPS egress for those only; HTML/assets stay on SOCKS.
-  const useSocks = !isKey
   return new Promise((resolve) => {
     const req = httpsRequest(
       endpoint,
       {
         method,
-        ...(useSocks ? { agent } : {}),
+        agent,
         headers: {
           "User-Agent":
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
@@ -864,26 +1175,68 @@ const server = http.createServer(async (req, res) => {
       !absoluteMedia &&
       (/^\/movie\/[^/]+\/?$/.test(pathOnly) ||
         /^\/tv\/[^/]+\/[^/]+\/[^/]+\/?$/.test(pathOnly))
+    if (isMovieTv) lastWarmPath = pathOnly.replace(/\/$/, "") || pathOnly
+    const wantsChromiumKey = !absoluteMedia && chromiumMod && isKeyPath(pathOnly)
     const canCache =
       method === "GET" &&
       !absoluteMedia &&
       (isMovieTv || pathOnly.startsWith("/_next/static/"))
     let up = canCache ? cacheGet(cacheKey) : null
-    if (!up && canCache && isMovieTv) {
+    // Never reuse disk-cached partner HTML when Chromium unlock is available —
+    // stale VidFast pages skip the clean player and bring ads/keys back.
+    if (!up && canCache && isMovieTv && !chromiumMod) {
       up = diskCacheGet(cacheKey)
       if (up) cachePut(cacheKey, up, EMBED_CACHE_TTL_MS)
     }
+    if (up && isMovieTv && chromiumMod && method === "GET") {
+      const raw = up.body || Buffer.alloc(0)
+      if (!raw.includes(Buffer.from("__cfHls")) && !raw.includes(Buffer.from("/cdn/hls.min.js"))) {
+        up = null // force unlock path
+      }
+    }
+    // Beat detection: Chromium unlocks HLS on WARP, we serve a clean player
+    // (no VidFast JS → no ads, no APA91 session bind).
+    if (!up && isMovieTv && method === "GET" && chromiumMod) {
+      try {
+        const m3u8 = await chromiumUnlock(pathOnly)
+        if (m3u8) {
+          const html = buildCleanPlayerHtml(m3u8)
+          up = {
+            status: 200,
+            headers: { "content-type": "text/html; charset=utf-8" },
+            body: Buffer.from(html, "utf8"),
+          }
+          cachePut(cacheKey, up, Math.min(EMBED_CACHE_TTL_MS, UNLOCK_TTL_MS))
+        }
+      } catch (err) {
+        console.warn(
+          `[fast-proxy] unlock error ${pathOnly}: ${err instanceof Error ? err.message : err}`,
+        )
+      }
+    }
     if (!up) {
-      up = await upstreamRequest(
-        // Must use stripped `path` — previously forwarded raw pathOnly+qs so
-        // APA91/vm-key kept ?autoplay&server… and upstream answered 409.
-        absoluteMedia ? absoluteMedia : path,
-        method,
-        req.headers,
-        body,
-        absoluteMedia ? 45_000 : 30_000,
-        absoluteMedia,
-      )
+      if (wantsChromiumKey) {
+        // Real Chrome TLS + WARP — used by leftover VidFast client key calls.
+        up = await chromiumFetch(path, method, req.headers, body, lastWarmPath)
+        if (up.status >= 400) {
+          try {
+            if (apiPage && !apiPage.isClosed()) await apiPage.close().catch(() => {})
+          } catch {
+            /* ignore */
+          }
+          apiPage = null
+          up = await chromiumFetch(path, method, req.headers, body, lastWarmPath)
+        }
+      } else {
+        up = await upstreamRequest(
+          absoluteMedia ? absoluteMedia : path,
+          method,
+          req.headers,
+          body,
+          absoluteMedia ? 45_000 : 30_000,
+          absoluteMedia,
+        )
+      }
       if (canCache && up.status < 400) {
         cachePut(
           cacheKey,
@@ -928,11 +1281,18 @@ const server = http.createServer(async (req, res) => {
 
     let out = up.body
     const head = out.slice(0, 64).toString("utf8")
+    const isCleanPlayer =
+      out.includes(Buffer.from("/cdn/hls.min.js")) ||
+      out.includes(Buffer.from("__cfHls"))
     if (
-      ct.includes("text/html") ||
-      (isMovieTv && (head.includes("<!DOCTYPE") || head.includes("<html")))
+      !isCleanPlayer &&
+      (ct.includes("text/html") ||
+        (isMovieTv && (head.includes("<!DOCTYPE") || head.includes("<html"))))
     ) {
       out = Buffer.from(rewriteHtml(out.toString("utf8")), "utf8")
+      outHeaders["content-type"] = "text/html; charset=utf-8"
+      delete outHeaders["content-length"]
+    } else if (isCleanPlayer) {
       outHeaders["content-type"] = "text/html; charset=utf-8"
       delete outHeaders["content-length"]
     } else if (ct.includes("javascript") || pathOnly.endsWith(".js")) {
@@ -963,8 +1323,8 @@ const server = http.createServer(async (req, res) => {
             let p = u.pathname
             const dup = p.match(new RegExp(`^(?:${PREFIX})?/_media/[^/]+(/.*)$`))
             if (dup) p = dup[1]
-            // Absolute CDN URL — browser fetches with viewer IP (avoids WARP 401).
-            return `${u.protocol}//${u.hostname}${p}${u.search}`
+            // Stay on /fast/_media — goldenkite etc. 403 without SOCKS+VidFast Referer.
+            return `${PREFIX}/_media/${u.hostname}${p}${u.search}`
           } catch {
             return t
           }
@@ -1001,6 +1361,6 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, BIND, () => {
   const ads = resolveAdcashConfig()
   console.log(
-    `[fast-proxy] ${BIND}:${PORT} prefix=${PREFIX} socks=${SOCKS} adcash=${ads.enabled ? ads.lib : "off"} upstream=${UPSTREAM}`,
+    `[fast-proxy] ${BIND}:${PORT} prefix=${PREFIX} socks=${SOCKS} chromium=${!!chromiumMod} adcash=${ads.enabled ? ads.lib : "off"} upstream=${UPSTREAM}`,
   )
 })
