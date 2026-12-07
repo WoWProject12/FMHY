@@ -25,8 +25,8 @@ const VIDFAST_SERVERS = [
 
 /**
  * Default: direct www.vidfast.pro (viewer IP — survives WARP 401/429 on /fast).
- * Movy synthesizes Sources and retargets ?server=; iframe stays clickable for play/pause
- * (VidFast stubs inbound command postMessage). Optional: NEXT_PUBLIC_VIDFAST_PROXY=1 → /fast.
+ * Movy synthesizes Sources and retargets ?server=; iframe is pe-none with opaque
+ * partner masks so VidFast chrome never shows. Optional: NEXT_PUBLIC_VIDFAST_PROXY=1 → /fast.
  */
 export function buildVidfastEmbedSrc(
   props: BareVidyForcePlayerProps & { server?: string },

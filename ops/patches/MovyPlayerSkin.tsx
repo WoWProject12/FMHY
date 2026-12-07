@@ -1322,9 +1322,8 @@ export function MovyPlayerSkin(props: {
           <button
             type="button"
             aria-label={props.isPlaying ? "Pause" : "Play"}
-            // Visual only for partner iframes: VidFast stubs remote play/pause, so
-            // pointer-events-none lets the tap hit the iframe; icon follows PLAYER_EVENT.
-            className="pointer-events-none grid h-16 w-16 place-items-center text-[#f6f1e8] active:scale-95"
+            // Movy owns play/pause — never click through to partner chrome.
+            className="pointer-events-auto grid h-16 w-16 place-items-center text-[#f6f1e8] active:scale-95"
             onClick={(e) => {
               e.stopPropagation()
               if (sheet) return
@@ -1369,10 +1368,9 @@ export function MovyPlayerSkin(props: {
       >
           <div
             className={`px-5 pb-[max(6px,env(safe-area-inset-bottom))] pt-2 md:px-8${
-              // Always cover partner iframe chrome under Movy (direct VidFast
-              // cannot be CSS-injected; opaque pad hides their control bar).
+              // Solid pad — partner purple bar must never peek through.
               iframeEmbed || props.parentHostedEmbed
-                ? " bg-gradient-to-t from-[#100c09] from-35% via-[#100c09]/95 to-transparent"
+                ? " bg-[#100c09]"
                 : ""
             }`}
           >

@@ -5335,15 +5335,11 @@ export function MediaPlayer({
               title="Playback"
               src={source.url}
               className={
-                source.videasyPlayerSurface && isVidfastFastEmbed
-                  ? // /fast inject: cfplay owns transport; ignore partner clicks.
-                    "h-full w-full border-0 bg-black pointer-events-none"
-                  : source.videasyPlayerSurface && isVidfastDirectEmbed
-                    ? // Direct VidFast stubs remote play/pause — keep iframe clickable under Movy chrome.
-                      "h-full w-full border-0 bg-black"
-                    : source.videasyPlayerSurface
-                      ? "h-full w-full border-0 bg-black pointer-events-none"
-                      : "h-full w-full border-0 bg-black"
+                // Never let partner chrome eat taps — Movy owns transport; direct
+                // VidFast also gets pe-none so their pause/−10/+10 never surface.
+                source.videasyPlayerSurface
+                  ? "h-full w-full border-0 bg-black pointer-events-none"
+                  : "h-full w-full border-0 bg-black"
               }
               allowFullScreen
               referrerPolicy="origin"
@@ -5374,15 +5370,27 @@ export function MediaPlayer({
                 })
               }}
             />
-            {/* Direct VidFast is cross-origin — cannot CSS-inject. Mask their
-                title/control chrome with parent pads; center stays open for taps. */}
-            {source.videasyPlayerSurface && isVidfastDirectEmbed ? (
+            {/* Direct VidFast is cross-origin — cannot CSS-inject. Opaque parent
+                pads cover title / center transport / purple bottom bar. */}
+            {source.videasyPlayerSurface ? (
               <>
                 <div
                   aria-hidden
                   data-cf-partner-mask="top"
                   className="pointer-events-none absolute inset-x-0 top-0"
-                  style={{ zIndex: 6, height: "5.75rem", background: "#000" }}
+                  style={{ zIndex: 6, height: "7.5rem", background: "#000" }}
+                />
+                <div
+                  aria-hidden
+                  data-cf-partner-mask="center"
+                  className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
+                  style={{
+                    zIndex: 6,
+                    width: "min(22rem, 92vw)",
+                    height: "6.75rem",
+                    borderRadius: "999px",
+                    background: "rgba(0,0,0,0.92)",
+                  }}
                 />
                 <div
                   aria-hidden
@@ -5390,9 +5398,8 @@ export function MediaPlayer({
                   className="pointer-events-none absolute inset-x-0 bottom-0"
                   style={{
                     zIndex: 6,
-                    height: "6.25rem",
-                    background:
-                      "linear-gradient(to top, #000 40%, rgba(0,0,0,.95) 70%, transparent)",
+                    height: "9.5rem",
+                    background: "#000",
                   }}
                 />
               </>

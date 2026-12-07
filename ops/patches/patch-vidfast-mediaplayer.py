@@ -6,7 +6,7 @@ import pathlib
 import subprocess
 import time
 
-PCV = f"vfmsk{time.strftime('%Y%m%dT%H%M%SZ')}"
+PCV = f"vfhid{time.strftime('%Y%m%dT%H%M%SZ')}"
 FILES = [
     pathlib.Path(
         "/var/www/chillflix.pw/.next-embed48/static/chunks/9915-titlemask-20261207T021124Z-cd1e.js"
@@ -115,18 +115,23 @@ def patch(s: str) -> tuple[str, list[str]]:
         s = s.replace(old_src, new_src, 1)
         notes.append("seed sources")
 
-    # Clickable iframe
-    old_pe = (
-        'videasyPlayerSurface?"h-full w-full border-0 bg-black pointer-events-none"'
-        ':"h-full w-full border-0 bg-black"'
-    )
-    new_pe = (
+    # Keep partner iframe pe-none — never surface VidFast pause/−10/+10.
+    # (Older hotpatches stripped pe-none so taps hit the iframe; reverse that.)
+    old_pe_open = (
         'videasyPlayerSurface?"h-full w-full border-0 bg-black"'
         ':"h-full w-full border-0 bg-black"'
     )
-    if old_pe in s:
-        s = s.replace(old_pe, new_pe, 1)
-        notes.append("iframe clickable")
+    new_pe_none = (
+        'videasyPlayerSurface?"h-full w-full border-0 bg-black pointer-events-none"'
+        ':"h-full w-full border-0 bg-black"'
+    )
+    if (
+        'videasyPlayerSurface?"h-full w-full border-0 bg-black pointer-events-none"'
+        not in s
+        and old_pe_open in s
+    ):
+        s = s.replace(old_pe_open, new_pe_none, 1)
+        notes.append("iframe pe-none")
 
     # pickSource / switchProvider retarget
     old_pick = (
@@ -229,16 +234,23 @@ def patch(s: str) -> tuple[str, list[str]]:
         s = s.replace("show:D.videasyPlayerSurface&&tO&&t4<.5?!1:nM", "show:nM", 1)
         notes.append("show chrome")
 
-    # Center play click-through; -10/+10 stay clickable
-    play_old = (
-        '"aria-label":e.isPlaying?"Pause":"Play",className:"grid h-16 w-16 place-items-center text-[#f6f1e8] active:scale-95"'
-    )
-    play_new = (
+    # Movy owns center transport — play/pause must be clickable (not iframe passthrough).
+    play_pass = (
         '"aria-label":e.isPlaying?"Pause":"Play",className:"pointer-events-none grid h-16 w-16 place-items-center text-[#f6f1e8] active:scale-95"'
     )
-    if play_old in s:
-        s = s.replace(play_old, play_new, 1)
-        notes.append("play click-through")
+    play_own = (
+        '"aria-label":e.isPlaying?"Pause":"Play",className:"pointer-events-auto grid h-16 w-16 place-items-center text-[#f6f1e8] active:scale-95"'
+    )
+    if play_pass in s:
+        s = s.replace(play_pass, play_own, 1)
+        notes.append("play pe-auto")
+    else:
+        play_plain = (
+            '"aria-label":e.isPlaying?"Pause":"Play",className:"grid h-16 w-16 place-items-center text-[#f6f1e8] active:scale-95"'
+        )
+        if play_plain in s:
+            s = s.replace(play_plain, play_own, 1)
+            notes.append("play pe-auto")
 
     row_old = (
         'className:"".concat(e6?"pointer-events-none":"pointer-events-auto"," absolute left-1/2 top-1/2 z-[1] flex -translate-x-1/2 -translate-y-1/2 items-center gap-7")'
@@ -248,7 +260,7 @@ def patch(s: str) -> tuple[str, list[str]]:
     )
     if row_old in s:
         s = s.replace(row_old, row_new, 1)
-        notes.append("center row pass-through")
+        notes.append("center row shell pe-none")
 
     for label, old_c, new_c in [
         (
@@ -280,10 +292,37 @@ def patch(s: str) -> tuple[str, list[str]]:
             )
             notes.append("enabledProviderIds from seed")
 
-    # Mask VidFast chrome under Movy (parent pads — cross-origin cannot CSS-inject)
-    # Original: children:(0,n.jsx)("iframe",{...},D.id)}):
-    # New:      children:[(0,n.jsx)("iframe",{...},D.id), topMask, bottomMask]}):
-    if "data-cf-partner-mask" not in s:
+    # Mask VidFast chrome under Movy (parent pads — cross-origin cannot CSS-inject).
+    # Strong pads: solid top, center blotch over pause/−10/+10 cluster, solid bottom.
+    STRONG_MASKS = (
+        'D.videasyPlayerSurface?(0,n.jsx)("div",{"aria-hidden":!0,"data-cf-partner-mask":"top",'
+        'className:"pointer-events-none absolute inset-x-0 top-0",'
+        'style:{zIndex:6,height:"7.5rem",background:"#000"}}):null,'
+        'D.videasyPlayerSurface?(0,n.jsx)("div",{"aria-hidden":!0,"data-cf-partner-mask":"center",'
+        'className:"pointer-events-none absolute left-1/2 top-1/2",'
+        'style:{zIndex:6,width:"min(22rem,92vw)",height:"6.75rem",borderRadius:"999px",'
+        'background:"rgba(0,0,0,.92)",transform:"translate(-50%,-50%)"}}):null,'
+        'D.videasyPlayerSurface?(0,n.jsx)("div",{"aria-hidden":!0,"data-cf-partner-mask":"bottom",'
+        'className:"pointer-events-none absolute inset-x-0 bottom-0",'
+        'style:{zIndex:6,height:"9.5rem",background:"#000"}}):null'
+    )
+    if 'data-cf-partner-mask":"center"' in s:
+        notes.append("partner masks already strong")
+    elif "data-cf-partner-mask" in s:
+        # Upgrade weak top/bottom-only masks inserted by earlier hotpatches.
+        import re as _re
+
+        weak = _re.search(
+            r'D\.videasyPlayerSurface\?\(0,n\.jsx\)\("div",\{"aria-hidden":!0,"data-cf-partner-mask":"top".*?'
+            r'"data-cf-partner-mask":"bottom".*?\}\):null',
+            s,
+        )
+        if weak:
+            s = s[: weak.start()] + STRONG_MASKS + s[weak.end() :]
+            notes.append("partner masks upgraded")
+        else:
+            notes.append("partner masks present (unrecognized shape)")
+    else:
         marker = 'title:"Playback",src:D.url,'
         start = s.find(marker)
         end = s.find("},D.id)}):", start) if start >= 0 else -1
@@ -292,38 +331,37 @@ def patch(s: str) -> tuple[str, list[str]]:
         )
         if start > 0 and end > start and wrap_start >= 0:
             iframe_inner = s[start:end]
-            # Inline styles — arbitrary Tailwind classes are not in the baked CSS bundle.
-            masks = (
-                'D.videasyPlayerSurface?(0,n.jsx)("div",{"aria-hidden":!0,"data-cf-partner-mask":"top",'
-                'className:"pointer-events-none absolute inset-x-0 top-0",'
-                'style:{zIndex:6,height:"5.75rem",background:"#000"}}):null,'
-                'D.videasyPlayerSurface?(0,n.jsx)("div",{"aria-hidden":!0,"data-cf-partner-mask":"bottom",'
-                'className:"pointer-events-none absolute inset-x-0 bottom-0",'
-                'style:{zIndex:6,height:"6.25rem",'
-                'background:"linear-gradient(to top,#000 40%,rgba(0,0,0,.95) 70%,transparent)"}}):null'
-            )
             new = (
                 'children:[(0,n.jsx)("iframe",{'
                 + iframe_inner
                 + "},D.id),"
-                + masks
+                + STRONG_MASKS
                 + "]}):"
             )
             s = s[:wrap_start] + new + s[end + len("},D.id)}):") :]
             notes.append("partner chrome masks")
 
-    # Opaque Movy bottom pad so partner controls never show through
-    old_grad = (
-        'px-5 pb-[max(6px,env(safe-area-inset-bottom))] pt-2 md:px-8".concat(e6?'
-        '" bg-gradient-to-t from-[#100c09] via-[#100c09]/92 to-transparent":"")'
-    )
-    new_grad = (
-        'px-5 pb-[max(6px,env(safe-area-inset-bottom))] pt-2 md:px-8".concat('
-        '" bg-gradient-to-t from-[#100c09] from-35% via-[#100c09]/95 to-transparent")'
-    )
-    if old_grad in s:
-        s = s.replace(old_grad, new_grad, 1)
-        notes.append("movy bottom opaque pad")
+    # Solid Movy bottom pad so partner purple bar never shows through
+    for old_grad, label in [
+        (
+            'px-5 pb-[max(6px,env(safe-area-inset-bottom))] pt-2 md:px-8".concat(e6?'
+            '" bg-gradient-to-t from-[#100c09] via-[#100c09]/92 to-transparent":"")',
+            "from clean",
+        ),
+        (
+            'px-5 pb-[max(6px,env(safe-area-inset-bottom))] pt-2 md:px-8".concat('
+            '" bg-gradient-to-t from-[#100c09] from-35% via-[#100c09]/95 to-transparent")',
+            "from prior pad",
+        ),
+    ]:
+        if old_grad in s:
+            s = s.replace(
+                old_grad,
+                'px-5 pb-[max(6px,env(safe-area-inset-bottom))] pt-2 md:px-8".concat(" bg-[#100c09]")',
+                1,
+            )
+            notes.append(f"movy bottom solid ({label})")
+            break
 
     return s, notes
 
