@@ -1246,19 +1246,19 @@ export function MovyPlayerSkin(props: {
           position:absolute!important;inset:0!important;width:100%!important;height:100%!important;border:0!important;
           max-width:none!important;max-height:none!important;object-fit:contain;
         }
-        /* Partner frame: slightly taller + nudged up so cinema letterbox
-           isn't crushed into a thin strip under our bottom mask. */
+        /* Partner frame: zoom past their internal letterbox so the picture
+           climbs the Chillflix viewport (their <video> is contain inside). */
         .movy-embed-host iframe[src*="vidfast"],
         .movy-embed-host iframe[src*="/fast/"]{
-          inset:auto!important;left:0!important;right:0!important;width:100%!important;
-          top:-6%!important;height:112%!important;
+          inset:auto!important;left:-8%!important;width:116%!important;
+          top:-18%!important;height:136%!important;
           pointer-events:auto!important;z-index:1!important;
         }
-        /* Thin mask — only their scrubber, not a quarter of the picture. */
+        /* Scrubber-only mask. */
         .movy-embed-host:has(iframe[src*="vidfast"])::after,
         .movy-embed-host:has(iframe[src*="/fast/"])::after{
           content:"";position:absolute;left:0;right:0;bottom:0;z-index:2;
-          height:calc(2.5rem + env(safe-area-inset-bottom,0px));
+          height:calc(1.75rem + env(safe-area-inset-bottom,0px));
           background:#000;pointer-events:none;
         }
         .movy-embed-host:has(iframe[src*="vidfast"]) [data-movy-skin="1"],
