@@ -24,8 +24,9 @@ const VIDFAST_SERVERS = [
 ] as const
 
 /**
- * Default: direct www.vidfast.pro (viewer IP) — /fast APA91 keys still
- * 409/429 via WARP. Opt into proxy adblock: NEXT_PUBLIC_VIDFAST_PROXY=1.
+ * Default: direct www.vidfast.pro (viewer IP). /fast keys still 409/429 on WARP
+ * and 403 off-SOCKS. Popup ads blocked via iframe sandbox (no allow-popups).
+ * Opt into proxy: NEXT_PUBLIC_VIDFAST_PROXY=1.
  */
 export function buildVidfastEmbedSrc(
   props: BareVidyForcePlayerProps & { server?: string },

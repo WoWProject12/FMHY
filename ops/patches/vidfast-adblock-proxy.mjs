@@ -93,21 +93,27 @@ function stripEmbedQuery(pathWithQuery) {
   const q = s.indexOf("?")
   if (q < 0) return s
   const pathOnly = s.slice(0, q)
-  if (!/\/APA91/i.test(pathOnly) && !/\/vm-key/i.test(pathOnly) && !/\/_protection\//i.test(pathOnly)) {
-    return s
+  // Key/protection routes reject embed chrome qs (409) — drop the query entirely.
+  if (/\/APA91/i.test(pathOnly) || /\/vm-key/i.test(pathOnly) || /\/_protection\//i.test(pathOnly)) {
+    return pathOnly
   }
-  const params = new URLSearchParams(s.slice(q + 1))
-  for (const key of [...params.keys()]) {
-    if (
-      /^(autoplay|autoPlay|autoNext|theme|server|title|poster|hideServer|hideTitle|hidePoster|fullscreenButton|chromecast|controls)$/i.test(
-        key,
-      )
-    ) {
-      params.delete(key)
-    }
+  return s
+}
+
+/** Rewrite upstream Set-Cookie for the /fast origin (drop Domain=vidfast). */
+function rewriteSetCookieForClient(setCookie) {
+  if (!setCookie) return []
+  const list = Array.isArray(setCookie) ? setCookie : [setCookie]
+  const out = []
+  for (const raw of list) {
+    let c = String(raw || "")
+    if (!c) continue
+    c = c.replace(/;\s*Domain\s*=\s*[^;]*/gi, "")
+    c = c.replace(/;\s*SameSite\s*=\s*None/gi, "; SameSite=Lax")
+    if (!/;\s*Path\s*=/i.test(c)) c += "; Path=/"
+    out.push(c)
   }
-  const left = params.toString()
-  return left ? `${pathOnly}?${left}` : pathOnly
+  return out
 }
 
 const CDN_ROOT = process.env.CHILLFLIX_CDN_ROOT || "/var/www/chillflix.pw/public/cdn"
@@ -737,12 +743,15 @@ function upstreamRequest(reqPath, method, headers, body, timeoutMs = 30_000, abs
     /\/_protection\//i.test(endpoint.pathname)
   // Browser sets GL_UI4 via document.cookie on the /fast origin; forward it upstream.
   const jar = mergedCookieHeader(headers.cookie || headers.Cookie || "")
+  // Key/protection: WARP SOCKS is rate-limited (429) / session-conflict (409).
+  // Hit upstream from the VPS egress for those only; HTML/assets stay on SOCKS.
+  const useSocks = !isKey
   return new Promise((resolve) => {
     const req = httpsRequest(
       endpoint,
       {
         method,
-        agent,
+        ...(useSocks ? { agent } : {}),
         headers: {
           "User-Agent":
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
@@ -866,7 +875,9 @@ const server = http.createServer(async (req, res) => {
     }
     if (!up) {
       up = await upstreamRequest(
-        absoluteMedia ? pathOnly + qs : pathOnly + qs,
+        // Must use stripped `path` — previously forwarded raw pathOnly+qs so
+        // APA91/vm-key kept ?autoplay&server… and upstream answered 409.
+        absoluteMedia ? absoluteMedia : path,
         method,
         req.headers,
         body,
@@ -896,6 +907,9 @@ const server = http.createServer(async (req, res) => {
     ]) {
       if (up.headers[h]) outHeaders[h] = up.headers[h]
     }
+    // Let the browser keep VidFast session cookies on chillflix (/fast) origin.
+    const clientCookies = rewriteSetCookieForClient(up.headers["set-cookie"])
+    if (clientCookies.length) outHeaders["set-cookie"] = clientCookies
 
     // Rewrite absolute Location back under /fast when upstream redirects to itself
     if (outHeaders.location) {
