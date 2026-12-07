@@ -24,17 +24,16 @@ const VIDFAST_SERVERS = [
 ] as const
 
 /**
- * Default: direct www.vidfast.pro (runs on viewer IP — survives WARP 401/429).
- * Opt-in same-origin proxy: NEXT_PUBLIC_VIDFAST_PROXY=1 → /fast (wipeChrome
- * strips partner UI but requires a healthy WARP tunnel on the VPS).
+ * Default: same-origin `/fast` (adblock + wipeChrome). Escape hatch:
+ * NEXT_PUBLIC_VIDFAST_DIRECT=1 → www.vidfast.pro on the viewer IP.
  */
 export function buildVidfastEmbedSrc(
   props: BareVidyForcePlayerProps & { server?: string },
 ): string {
   const id = encodeURIComponent(String(props.mediaId))
-  const useProxy =
+  const useDirect =
     typeof process !== "undefined" &&
-    process.env.NEXT_PUBLIC_VIDFAST_PROXY === "1"
+    process.env.NEXT_PUBLIC_VIDFAST_DIRECT === "1"
   const server = (props.server || "alfa").toLowerCase()
 
   const params = new URLSearchParams()
@@ -63,11 +62,11 @@ export function buildVidfastEmbedSrc(
   if (props.mediaType === "tv") {
     const s = Math.max(1, Number(props.season) || 1)
     const e = Math.max(1, Number(props.episode) || 1)
-    if (useProxy) return `/fast/tv/${id}/${s}/${e}${q}`
-    return `https://www.vidfast.pro/tv/${id}/${s}/${e}${q}`
+    if (useDirect) return `https://www.vidfast.pro/tv/${id}/${s}/${e}${q}`
+    return `/fast/tv/${id}/${s}/${e}${q}`
   }
-  if (useProxy) return `/fast/movie/${id}${q}`
-  return `https://www.vidfast.pro/movie/${id}${q}`
+  if (useDirect) return `https://www.vidfast.pro/movie/${id}${q}`
+  return `/fast/movie/${id}${q}`
 }
 
 export function vidfastServerList() {
@@ -84,7 +83,7 @@ export function buildVidriftEmbedSrc(props: BareVidyForcePlayerProps): string {
 }
 
 /**
- * VidFast + Movy chrome. `/fast` by default; DIRECT=1 → pro.
+ * VidFast + Movy chrome via `/fast` (adblock + wipeChrome). DIRECT=1 → pro.
  */
 export function BareVidyForcePlayer(props: BareVidyForcePlayerProps) {
   const src = buildVidfastEmbedSrc(props)

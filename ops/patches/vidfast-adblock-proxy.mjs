@@ -46,6 +46,23 @@ function cookieHeader() {
   return [...upstreamCookies.entries()].map(([k, v]) => `${k}=${v}`).join("; ")
 }
 
+/** Merge proxy jar with the browser Cookie header (GL_UI4 is set via document.cookie). */
+function rememberClientCookies(cookieHeaderValue) {
+  if (!cookieHeaderValue) return
+  for (const part of String(cookieHeaderValue).split(";")) {
+    const eq = part.indexOf("=")
+    if (eq <= 0) continue
+    const name = part.slice(0, eq).trim()
+    const val = part.slice(eq + 1).trim()
+    if (name) upstreamCookies.set(name, val)
+  }
+}
+
+function mergedCookieHeader(clientCookie) {
+  rememberClientCookies(clientCookie)
+  return cookieHeader()
+}
+
 const CDN_ROOT = process.env.CHILLFLIX_CDN_ROOT || "/var/www/chillflix.pw/public/cdn"
 const ADCASH_MARKER =
   process.env.ADCASH_LIB_MARKER || "/var/www/chillflix.pw/storage/adcash-lib-src.txt"
@@ -212,6 +229,24 @@ function buildHeadInject() {
   const ads = resolveAdcashConfig()
   const guard = `<script data-cf-fast-guard="1">(function(){
 try{document.title="Chillflix"}catch(e){}
+/* Keep VidFast session cookies on our origin (strip Domain=vidfast.*) so
+   /fast/APA91 key POSTs carry GL_UI4 to the proxy → upstream. */
+try{
+  var cookieDesc=Object.getOwnPropertyDescriptor(Document.prototype,"cookie")||Object.getOwnPropertyDescriptor(HTMLDocument.prototype,"cookie");
+  if(cookieDesc&&cookieDesc.set&&cookieDesc.get){
+    Object.defineProperty(Document.prototype,"cookie",{
+      configurable:!0,enumerable:!0,
+      get:function(){return cookieDesc.get.call(this)},
+      set:function(v){
+        try{
+          v=String(v||"").replace(/;\\s*Domain\\s*=\\s*[^;]*/ig,"");
+          if(/vidfast\\./i.test(v)) v=v.replace(/;\\s*Domain\\s*=\\s*[^;]*/ig,"");
+        }catch(e){}
+        return cookieDesc.set.call(this,v);
+      }
+    });
+  }
+}catch(e){}
 var re=${AD_HOST_RE};
 var PREFIX=${JSON.stringify(PREFIX)};
 var UPSTREAM_HOSTS=["vidfast.vc","www.vidfast.vc","vidfast.pro","vidfast.io","vidfast.ac","www.vidfast.ac"];
@@ -573,7 +608,12 @@ function upstreamRequest(reqPath, method, headers, body, timeoutMs = 30_000, abs
     !absoluteUrl &&
     (/^\/movie\//.test(endpoint.pathname) || /^\/tv\//.test(endpoint.pathname))
   const isMedia = !!absoluteUrl || /\.(?:m3u8|ts|m4s|mp4|vtt|srt)(?:$|\?)/i.test(endpoint.pathname)
-  const jar = cookieHeader()
+  const isKey =
+    /\/APA91/i.test(endpoint.pathname) ||
+    /\/vm-key/i.test(endpoint.pathname) ||
+    /\/_protection\//i.test(endpoint.pathname)
+  // Browser sets GL_UI4 via document.cookie on the /fast origin; forward it upstream.
+  const jar = mergedCookieHeader(headers.cookie || headers.Cookie || "")
   return new Promise((resolve) => {
     const req = httpsRequest(
       endpoint,
@@ -589,7 +629,11 @@ function upstreamRequest(reqPath, method, headers, body, timeoutMs = 30_000, abs
           "Accept-Language": "en-US,en;q=0.9",
           // Avoid gzip mismatch / CF bot heuristics on empty Accept-Encoding
           "Accept-Encoding": "identity",
-          Referer: isDoc ? `${UPSTREAM}/` : `${UPSTREAM}/movie/`,
+          Referer: isDoc
+            ? `${UPSTREAM}/`
+            : isKey
+              ? `${UPSTREAM}${endpoint.pathname.includes("/tv/") ? "/tv/" : "/movie/"}`
+              : `${UPSTREAM}/movie/`,
           Origin: UPSTREAM,
           "sec-ch-ua":
             '"Google Chrome";v="131", "Chromium";v="131", "Not_A Brand";v="24"',
@@ -617,9 +661,9 @@ function upstreamRequest(reqPath, method, headers, body, timeoutMs = 30_000, abs
         res.on("data", (c) => chunks.push(c))
         res.on("end", () => {
           const status = res.statusCode || 502
-          if (status === 401 || status === 429) {
+          if (status === 401 || status === 409 || status === 429) {
             console.warn(
-              `[fast-proxy] upstream ${status} ${method} ${endpoint.pathname}${endpoint.search || ""} jar=${upstreamCookies.size}`,
+              `[fast-proxy] upstream ${status} ${method} ${endpoint.pathname}${endpoint.search || ""} jar=${upstreamCookies.size} names=${[...upstreamCookies.keys()].join(",")}`,
             )
           }
           resolve({
