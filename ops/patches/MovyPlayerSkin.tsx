@@ -1215,30 +1215,20 @@ export function MovyPlayerSkin(props: {
           position:absolute!important;inset:0!important;width:100%!important;height:100%!important;border:0!important;
           max-width:none!important;max-height:none!important;object-fit:contain;
         }
-        /* Direct VidFast: picture ends just above Movy timeline (not under/below it). */
+        /* Partner iframe full-bleed; solid black mask under Movy bottom chrome. */
         .movy-embed-host iframe[src*="vidfast"],
         .movy-embed-host iframe[src*="/fast/"]{
-          inset:0!important;width:100%!important;height:auto!important;
-          top:0!important;left:0!important;right:0!important;
-          bottom:calc(4.75rem + env(safe-area-inset-bottom,0px))!important;
+          inset:0!important;width:100%!important;height:100%!important;
           pointer-events:auto!important;
         }
-        .movy-embed-host:fullscreen iframe[src*="vidfast"],
-        .movy-embed-host:fullscreen iframe[src*="/fast/"],
-        .movy-embed-host:-webkit-full-screen iframe[src*="vidfast"],
-        .movy-embed-host:-webkit-full-screen iframe[src*="/fast/"],
-        :fullscreen .movy-embed-host iframe[src*="vidfast"],
-        :fullscreen .movy-embed-host iframe[src*="/fast/"],
-        :-webkit-full-screen .movy-embed-host iframe[src*="vidfast"],
-        :-webkit-full-screen .movy-embed-host iframe[src*="/fast/"]{
-          bottom:calc(4.75rem + env(safe-area-inset-bottom,0px))!important;
-        }
-        /* Blackout partner chrome in the strip just above the timeline only. */
         .movy-embed-host:has(iframe[src*="vidfast"])::after,
         .movy-embed-host:has(iframe[src*="/fast/"])::after{
-          content:"";position:absolute;left:0;right:0;z-index:75;
-          bottom:calc(4.75rem + env(safe-area-inset-bottom,0px));
-          height:2.75rem;background:#000;pointer-events:auto;
+          content:"";position:absolute;left:0;right:0;bottom:0;z-index:70;
+          height:calc(5.75rem + env(safe-area-inset-bottom,0px));
+          background:#000;pointer-events:auto;
+        }
+        [data-iframe-embed="1"] [data-movy-bottom="1"]{
+          z-index:90!important;background:#000!important;
         }
         .movy-embed-host video{object-fit:contain!important;background:#000;position:absolute!important;inset:0!important;width:100%!important;height:100%!important}
         .movy-embed-host video::-webkit-media-controls,
@@ -1397,11 +1387,12 @@ export function MovyPlayerSkin(props: {
       </div>
 
       <div
+        data-movy-bottom="1"
         className={
           episodesOpen
             ? "pointer-events-none absolute inset-x-0 bottom-0 z-10 opacity-0"
             : iframeEmbed
-              ? "pointer-events-none absolute inset-x-0 bottom-0 z-10"
+              ? "pointer-events-none absolute inset-x-0 bottom-0 z-[90]"
             : "pointer-events-auto absolute inset-x-0 bottom-0 z-10"
         }
       >
