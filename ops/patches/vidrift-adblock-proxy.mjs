@@ -420,11 +420,37 @@ html.cf-framed .status-text,html.cf-framed #statusText,html.cf-framed .loading-t
 html.cf-framed .preroll-card,html.cf-framed #preroll,html.cf-framed .preroll,
 html.cf-framed .load-bar,html.cf-framed #loadBar,html.cf-framed .loading-bar,
 html.cf-framed .spinner,html.cf-framed .loading-spinner,html.cf-framed #loading,
+html.cf-framed #loader,html.cf-framed .loader,html.cf-framed .loader-inner,html.cf-framed .loader-bar,
 html.cf-framed [class*="contact"],html.cf-framed [class*="Contacting"]{display:none!important}
+/* Keep the picture on top — preroll/loader used to leave a black stage with audio only. */
+html.cf-framed #video,html.cf-framed video{
+  position:absolute!important;inset:0!important;width:100%!important;height:100%!important;
+  object-fit:contain!important;z-index:2!important;opacity:1!important;visibility:visible!important;
+  background:#000!important;display:block!important
+}
+html.cf-framed #player,html.cf-framed .player{background:#000!important}
+html.cf-framed #preroll,html.cf-framed .preroll,html.cf-framed .preroll-bg,html.cf-framed .preroll-poster{
+  display:none!important;opacity:0!important;visibility:hidden!important;pointer-events:none!important
+}
 </style>
 <script data-cf-shell-bridge="1">(function(){
 try{if(window.top!==window.self)document.documentElement.classList.add("cf-framed")}catch(e){try{document.documentElement.classList.add("cf-framed")}catch(e2){}}
 function vid(){return document.getElementById("video")||document.querySelector("video")}
+function unveilVideo(){
+  try{
+    var p=document.getElementById("player");
+    if(p){p.classList.remove("is-prerolling","loading")}
+    var pr=document.getElementById("preroll"); if(pr){pr.classList.add("hide");pr.style.display="none"}
+    var ld=document.getElementById("loader"); if(ld){ld.classList.remove("show");ld.style.display="none"}
+    var v=vid();
+    if(v){
+      try{v.removeAttribute("crossorigin")}catch(e){}
+      v.style.opacity="1"; v.style.visibility="visible"; v.style.zIndex="2";
+    }
+  }catch(e){}
+}
+unveilVideo();
+setInterval(unveilVideo, 1000);
 function hidePartnerStatus(){
   try{
     var nodes=document.querySelectorAll("body *");
@@ -470,7 +496,7 @@ window.addEventListener("message",function(ev){
     if(d.action==="playPause"&&a.playPause)a.playPause();
     else if(d.action==="play"){var v=vid();if(v)v.play()}
     else if(d.action==="pause"){var v2=vid();if(v2)v2.pause()}
-    else if(d.action==="seek"&&typeof d.time==="number"){var v3=vid();if(v3)v3.currentTime=d.time}
+    else if(d.action==="seek"&&typeof d.time==="number"){var v3=vid();if(v3){try{v3.currentTime=d.time}catch(e){}try{v3.play()}catch(e2){}}}
     else if(d.action==="pickSource"&&a.pickSource)a.pickSource(d.index);
     else if(d.action==="switchProvider"&&a.switchProvider)a.switchProvider(d.provider);
     else if(d.action==="getState")postState();
@@ -499,6 +525,33 @@ function rewriteHtml(html) {
   s = s.replace(
     /https?:\/\/[^"'\\\s]*\/api\/(orion|selfhost|bigbang|evion|vexon)\//gi,
     `${PREFIX}/api/$1/`,
+  )
+  // crossorigin + CDN 302 without ACAO → audio-only / black frame on mobile Chrome.
+  s = s.replace(/\s+crossorigin=(["'])anonymous\1/gi, "")
+  s = s.replace(/\s+crossorigin="anonymous"/gi, "")
+  s = s.replace(/\s+crossorigin='anonymous'/gi, "")
+  s = s.replace(/\s+crossorigin(?=[\s>])/gi, "")
+  // Orion "Original" often returns a long CF-proxied body (hangs mobile: audio /
+  // black frame). Prefer dubs that 302 straight to the CDN.
+  s = s.replace(
+    /("orionStreams"\s*:\s*)(\[[^\]]*\])/g,
+    (full, key, arr) => {
+      try {
+        const list = JSON.parse(arr)
+        if (!Array.isArray(list) || list.length < 2) return full
+        const score = (x) => {
+          const n = String((x && x.name) || "").toLowerCase()
+          if (/original|english/.test(n)) return 5
+          if (/french/.test(n)) return 0
+          if (/spanish|portuguese|hindi|german|japanese/.test(n)) return 1
+          return 2
+        }
+        list.sort((a, b) => score(a) - score(b))
+        return key + JSON.stringify(list)
+      } catch {
+        return full
+      }
+    },
   )
   s = s.replace(/<title>[^<]*<\/title>/i, "<title>Chillflix</title>")
   s = s.replace(/Vidrift/g, "Chillflix")
@@ -534,7 +587,7 @@ function rewriteJs(js, reqPath) {
   return s
 }
 
-function upstreamRequest(reqPath, method, headers, body) {
+function upstreamRequest(reqPath, method, headers, body, timeoutMs = 25_000) {
   const endpoint = new URL(reqPath, `${UPSTREAM}/`)
   return new Promise((resolve) => {
     const req = httpsRequest(
@@ -551,8 +604,11 @@ function upstreamRequest(reqPath, method, headers, body) {
           Referer: `${UPSTREAM}/`,
           Origin: UPSTREAM,
           ...(headers["content-type"] ? { "Content-Type": headers["content-type"] } : {}),
+          // Timeline scrub → browser Range requests on /play/api/orion/…
+          ...(headers.range ? { Range: headers.range } : {}),
+          ...(headers["if-range"] ? { "If-Range": headers["if-range"] } : {}),
         },
-        timeout: 25_000,
+        timeout: timeoutMs,
       },
       (res) => {
         const chunks = []
@@ -789,24 +845,82 @@ const server = http.createServer(async (req, res) => {
     const canCache =
       method === "GET" && (pathOnly.includes("/embed/") || pathOnly.startsWith("/api/"))
     let up = canCache ? cacheGet(cacheKey) : null
-    if (!up && canCache && pathOnly.includes("/embed/")) {
+    if (
+      !up &&
+      canCache &&
+      (pathOnly.includes("/embed/") ||
+        /\/api\/(?:orion|selfhost|bigbang|evion|vexon)\//i.test(pathOnly))
+    ) {
       up = diskCacheGet(cacheKey)
-      if (up) cachePut(cacheKey, up, EMBED_CACHE_TTL_MS)
+      if (up) {
+        cachePut(
+          cacheKey,
+          up,
+          pathOnly.includes("/embed/") ? EMBED_CACHE_TTL_MS : API_CACHE_TTL_MS,
+        )
+      }
     }
     if (!up) {
-      // Orion/media binaries must NOT go through Chromium page.evaluate(fetch):
-      // that follows redirects and tries to buffer the whole MP4. Use SOCKS so
-      // the browser receives the CDN 302 and streams directly.
+      // Orion/media: resolve CDN redirect via Chromium (cookie jar) with
+      // redirect:manual — never buffer the MP4 body. SOCKS alone often 403s.
       const isMediaApi =
         /\/api\/(?:orion|selfhost|bigbang|evion|vexon)\//i.test(pathOnly) ||
         /\.(?:mp4|m3u8|ts|m4s|vtt|srt)(?:$|\?)/i.test(pathOnly)
+      if (isMediaApi && chromiumMod) {
+        // Resolve CDN Location via Chromium cookie jar + Range (never buffer MP4).
+        const resolveMedia = async () => {
+          await ensureChromium()
+          if (!context) return null
+          try {
+            const resp = await context.request.fetch(UPSTREAM + path, {
+              method: "GET",
+              maxRedirects: 0,
+              timeout: 8_000,
+              headers: {
+                Accept: "*/*",
+                Referer: `${UPSTREAM}/`,
+                Origin: UPSTREAM,
+                Range: "bytes=0-0",
+              },
+            })
+            const location =
+              resp.headers()["location"] || resp.headers()["Location"] || ""
+            const status = resp.status()
+            if (location && status >= 300 && status < 400) {
+              return {
+                status,
+                headers: {
+                  location,
+                  "content-type": "text/plain",
+                  "cache-control": "no-store",
+                  "access-control-allow-origin": "*",
+                },
+                body: Buffer.alloc(0),
+              }
+            }
+            return null
+          } catch {
+            return null
+          }
+        }
+        try {
+          const queued = chromiumChain.then(resolveMedia, resolveMedia)
+          chromiumChain = queued.then(
+            () => undefined,
+            () => undefined,
+          )
+          up = await queued
+        } catch {
+          up = null
+        }
+      }
       const preferChromium =
         !!chromiumMod &&
         !isMediaApi &&
         (pathOnly.startsWith("/api/") ||
           pathOnly.includes("/embed/") ||
           /\/p-[a-f0-9]+\.js$/i.test(pathOnly))
-      if (preferChromium) {
+      if (!up && preferChromium) {
         try {
           up = await chromiumFetch(path, method, req.headers, body)
           // Soft-retry embed 429s before falling back — upstream cools off fast.
@@ -841,13 +955,22 @@ const server = http.createServer(async (req, res) => {
         } catch {
           up = await upstreamRequest(path, method, req.headers, body)
         }
-      } else {
-        up = await upstreamRequest(path, method, req.headers, body)
-        if (up.status === 403 && chromiumMod && pathOnly.includes("/embed/")) {
-          try {
-            up = await chromiumFetch(path, method, req.headers, body)
-          } catch {
-            /* keep socks 403 */
+      } else if (!up) {
+        if (isMediaApi) {
+          // Ranged probe already failed — don't hang 25s streaming an MP4 via SOCKS.
+          up = {
+            status: 502,
+            headers: { "content-type": "text/plain; charset=utf-8" },
+            body: Buffer.from("orion_redirect_unavailable"),
+          }
+        } else {
+          up = await upstreamRequest(path, method, req.headers, body)
+          if (up.status === 403 && chromiumMod && pathOnly.includes("/embed/")) {
+            try {
+              up = await chromiumFetch(path, method, req.headers, body)
+            } catch {
+              /* keep socks 403 */
+            }
           }
         }
       }
@@ -877,6 +1000,9 @@ const server = http.createServer(async (req, res) => {
           up,
           pathOnly.includes("/embed/") ? EMBED_CACHE_TTL_MS : API_CACHE_TTL_MS,
         )
+        if (/\/api\/(?:orion|selfhost|bigbang|evion|vexon)\//i.test(pathOnly)) {
+          diskCachePut(cacheKey, up, DISK_CACHE_TTL_MS)
+        }
       }
     }
 
@@ -885,7 +1011,13 @@ const server = http.createServer(async (req, res) => {
       "cache-control": "no-store",
       "access-control-allow-origin": "*",
     }
-    for (const h of ["content-type", "location", "accept-ranges", "content-range"]) {
+    for (const h of [
+      "content-type",
+      "location",
+      "accept-ranges",
+      "content-range",
+      "content-length",
+    ]) {
       if (up.headers[h]) outHeaders[h] = up.headers[h]
     }
 
@@ -919,6 +1051,22 @@ const server = http.createServer(async (req, res) => {
         /https?:\/\/[^"'\\\s]*\/api\/(orion|selfhost|bigbang|evion|vexon)\//gi,
         `${PREFIX}/api/$1/`,
       )
+      // Prefer non-Original Orion dubs (CDN 302) over hanging "Original" bodies.
+      try {
+        const parsed = JSON.parse(text)
+        if (parsed && Array.isArray(parsed.streams) && parsed.streams.length > 1) {
+          const score = (x) => {
+            const n = String((x && (x.name || x.label)) || "").toLowerCase()
+            if (/original|english/.test(n)) return 2
+            if (/french|spanish|portuguese|hindi|german|japanese/.test(n)) return 0
+            return 1
+          }
+          parsed.streams.sort((a, b) => score(a) - score(b))
+          text = JSON.stringify(parsed)
+        }
+      } catch {
+        /* keep text */
+      }
       out = Buffer.from(text, "utf8")
       outHeaders["content-type"] = "application/json; charset=utf-8"
     }
