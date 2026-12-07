@@ -827,6 +827,14 @@ export function MediaPlayer({
           Number(msg.data?.currentTime ?? msg.data?.player_progress) || 0
         const duration =
           Number(msg.data?.duration ?? msg.data?.player_duration) || 0
+        // VidFast timeupdate/playerstatus include `playing`. Only flip transport
+        // when the payload is explicit — never default timeupdate → paused
+        // (that stuck the Movy play overlay on while the iframe kept playing).
+        const hasPlayState =
+          typeof msg.data?.paused === "boolean" ||
+          typeof msg.data?.playing === "boolean" ||
+          evt === "pause" ||
+          evt === "play"
         const paused =
           typeof msg.data?.paused === "boolean"
             ? msg.data.paused
@@ -836,35 +844,32 @@ export function MediaPlayer({
                 ? true
                 : evt === "play"
                   ? false
-                  : true
-        const ready = Boolean(msg.data?.ready) || currentTime > 0.15 || (!paused && duration > 1)
+                  : false
+        const ready =
+          Boolean(msg.data?.ready) ||
+          currentTime > 0.15 ||
+          duration > 1 ||
+          evt === "play" ||
+          evt === "timeupdate" ||
+          evt === "playerstatus"
         if (duration > 0) setDuration(duration)
-        setCurrentTime(currentTime)
-        setIsPlaying(!paused)
+        if (currentTime > 0 || evt === "seeked" || evt === "playerstatus") {
+          setCurrentTime(currentTime)
+        }
+        if (hasPlayState) setIsPlaying(!paused)
         // Keep transport hidden until the partner stream is actually ready —
         // iframe onLoad alone is too early ("Loading Orion" with play buttons).
         if (ready) {
           setPartnerPlaybackReady(true)
           setIsLoading(false)
-          if (currentTime > 0.15 || !paused) setHasPlayedOnce(true)
+          if (currentTime > 0.15 || (hasPlayState && !paused)) {
+            setHasPlayedOnce(true)
+          }
           playbackReadyRef.current?.({
             currentTime,
             bufferedSeconds: Math.max(1, currentTime + 1),
           })
-          if (paused) {
-            try {
-              const frame = containerRef.current?.querySelector("iframe") as
-                | HTMLIFrameElement
-                | null
-                | undefined
-              frame?.contentWindow?.postMessage(
-                { type: "cfplay", action: "play" },
-                "*",
-              )
-            } catch {
-              /* ignore */
-            }
-          }
+          // Do NOT auto-force play on pause — that fights user / watch-party pause.
         }
         const providers = Array.isArray(msg.data?.providers)
           ? msg.data!.providers!.map((p) => String(p || "").trim().toLowerCase()).filter(Boolean)
@@ -904,6 +909,26 @@ export function MediaPlayer({
       } catch { /* ignore */ }
     }
     window.addEventListener("message", onMessage)
+    // Direct VidFast: poll getStatus so Movy timeline / watch-party sync from PLAYER_EVENT.
+    const isDirect =
+      /vidfast\.(pro|vc|ac)/i.test(String(source.url || "")) &&
+      !/\/fast\//i.test(String(source.url || ""))
+    const statusPoll = isDirect
+      ? window.setInterval(() => {
+          try {
+            const frame = containerRef.current?.querySelector("iframe") as
+              | HTMLIFrameElement
+              | null
+              | undefined
+            if (!frame?.contentWindow || !frame.src || frame.src === "about:blank") {
+              return
+            }
+            frame.contentWindow.postMessage({ command: "getStatus" }, "*")
+          } catch {
+            /* ignore */
+          }
+        }, 1000)
+      : 0
     // If Titan/partner stalls, don't leave the user with a dead non-interactive shell.
     const unstick = window.setTimeout(() => {
       setPartnerPlaybackReady((prev) => {
@@ -919,6 +944,7 @@ export function MediaPlayer({
             { type: "cfplay", action: "getState" },
             "*",
           )
+          frame?.contentWindow?.postMessage({ command: "getStatus" }, "*")
         } catch {
           /* ignore */
         }
@@ -928,6 +954,7 @@ export function MediaPlayer({
     return () => {
       window.removeEventListener("message", onMessage)
       window.clearTimeout(unstick)
+      if (statusPoll) window.clearInterval(statusPoll)
     }
   }, [source.videasyPlayerSurface, source.id, source.url])
 
@@ -4284,45 +4311,12 @@ export function MediaPlayer({
       setAutoplayBlocked(false)
       setPendingAutoplayUnmute(false)
 
-      // Direct VidFast stubs inbound play/pause/seek postMessage — only getStatus
-      // works. Pause by unloading the iframe; resume with startAt + autoplay.
+      // Direct VidFast stubs play/pause commands — only getStatus/PLAYER_EVENT work.
+      // Never blank the iframe (white screen). Ask for status; Movy icon follows
+      // PLAYER_EVENT. Center play is pointer-events-none so taps hit the iframe.
       if (isVidfastDirectEmbed) {
-        try {
-          const frame = containerRef.current?.querySelector("iframe") as
-            | HTMLIFrameElement
-            | null
-            | undefined
-          if (!frame) return
-          if (isPlaying) {
-            const src = frame.src
-            if (src && src !== "about:blank") {
-              frame.dataset.cfResumeSrc = src
-              frame.dataset.cfResumeAt = String(
-                Math.max(0, Math.floor(currentTime || 0)),
-              )
-            }
-            frame.src = "about:blank"
-            setIsPlaying(false)
-            setIsLoading(false)
-          } else {
-            const resume = frame.dataset.cfResumeSrc || String(source.url || "")
-            const at = Number(
-              frame.dataset.cfResumeAt || currentTime || 0,
-            )
-            const u = new URL(resume, window.location.origin)
-            if (Number.isFinite(at) && at > 0.5) {
-              u.searchParams.set("startAt", String(Math.floor(at)))
-            }
-            u.searchParams.set("autoplay", "true")
-            u.searchParams.set("autoPlay", "true")
-            frame.src = u.toString()
-            setIsPlaying(true)
-            setIsLoading(true)
-            setPartnerPlaybackReady(false)
-          }
-        } catch {
-          /* ignore */
-        }
+        postToPlayFrame({ action: "getState" })
+        postToPlayFrame({ action: "playPause" })
         return
       }
 
@@ -4370,12 +4364,29 @@ export function MediaPlayer({
             { command: "seek", time: target },
             "*",
           )
-          // Direct VidFast stubs seek commands — retarget startAt as fallback.
-          if (isVidfastDirectEmbed && frame?.src) {
-            const u = new URL(frame.src, window.location.origin)
-            u.searchParams.set("startAt", String(Math.floor(target)))
-            u.searchParams.set("autoplay", "true")
-            frame.src = u.toString()
+          // Direct VidFast stubs seek — remount with startAt (never about:blank).
+          if (isVidfastDirectEmbed) {
+            const raw =
+              frame?.src && frame.src !== "about:blank"
+                ? frame.src
+                : String(source.url || "")
+            if (raw) {
+              const u = new URL(raw, window.location.origin)
+              u.searchParams.set("startAt", String(Math.floor(target)))
+              u.searchParams.set("autoplay", "true")
+              u.searchParams.set("autoPlay", "true")
+              if (frame) frame.src = u.toString()
+              setIsPlaying(true)
+              setIsLoading(true)
+              // Confirm position via PLAYER_EVENT after remount.
+              window.setTimeout(() => {
+                try {
+                  frame?.contentWindow?.postMessage({ command: "getStatus" }, "*")
+                } catch {
+                  /* ignore */
+                }
+              }, 1200)
+            }
           }
         } catch {
           /* ignore */
@@ -4409,7 +4420,9 @@ export function MediaPlayer({
       reportPlaybackSync,
       watchPartyGuest,
       isIframeEmbed,
+      isVidfastDirectEmbed,
       source.videasyPlayerSurface,
+      source.url,
     ]
   )
 

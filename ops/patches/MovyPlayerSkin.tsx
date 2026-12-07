@@ -1304,13 +1304,13 @@ export function MovyPlayerSkin(props: {
 
         {!props.hideTransportControls ? (
         <div
-          className={`${iframeEmbed ? "pointer-events-none" : "pointer-events-auto"} absolute left-1/2 top-1/2 z-[1] flex -translate-x-1/2 -translate-y-1/2 items-center gap-7`}
+          className="pointer-events-none absolute left-1/2 top-1/2 z-[1] flex -translate-x-1/2 -translate-y-1/2 items-center gap-7"
           style={{ opacity: sheet ? 0.55 : 1 }}
         >
           <button
             type="button"
             aria-label="Back 10 seconds"
-            className="text-[15px] tracking-[0.12em] text-[#f6f1e8]/75 active:scale-95"
+            className="pointer-events-auto text-[15px] tracking-[0.12em] text-[#f6f1e8]/75 active:scale-95"
             onClick={(e) => {
               e.stopPropagation()
               if (sheet) return
@@ -1322,7 +1322,9 @@ export function MovyPlayerSkin(props: {
           <button
             type="button"
             aria-label={props.isPlaying ? "Pause" : "Play"}
-            className="grid h-16 w-16 place-items-center text-[#f6f1e8] active:scale-95"
+            // Visual only for partner iframes: VidFast stubs remote play/pause, so
+            // pointer-events-none lets the tap hit the iframe; icon follows PLAYER_EVENT.
+            className="pointer-events-none grid h-16 w-16 place-items-center text-[#f6f1e8] active:scale-95"
             onClick={(e) => {
               e.stopPropagation()
               if (sheet) return
@@ -1343,7 +1345,7 @@ export function MovyPlayerSkin(props: {
           <button
             type="button"
             aria-label="Forward 10 seconds"
-            className="text-[15px] tracking-[0.12em] text-[#f6f1e8]/75 active:scale-95"
+            className="pointer-events-auto text-[15px] tracking-[0.12em] text-[#f6f1e8]/75 active:scale-95"
             onClick={(e) => {
               e.stopPropagation()
               if (sheet) return
