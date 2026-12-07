@@ -705,11 +705,15 @@ export function MediaPlayer({
     Array<{ id: string; label: string; provider?: string }>
   >([])
   const [partnerFrameSourceId, setPartnerFrameSourceId] = useState<string | undefined>()
+  const [partnerPlaybackReady, setPartnerPlaybackReady] = useState(false)
   // Chillflix owns chrome over /play; do not treat as "iframe owns transport".
   const playerControlsIframeEmbed = isIframeEmbed && !source.videasyPlayerSurface
 
   useEffect(() => {
     if (!source.videasyPlayerSurface) return
+    setPartnerPlaybackReady(false)
+    setPartnerFrameSources([])
+    setPartnerFrameSourceId(undefined)
     const onMessage = (event: MessageEvent) => {
       try {
         const originOk =
@@ -728,6 +732,7 @@ export function MediaPlayer({
                   currentTime?: number
                   duration?: number
                   paused?: boolean
+                  ready?: boolean
                   sources?: Array<{
                     index?: number
                     label?: string
@@ -743,6 +748,7 @@ export function MediaPlayer({
                   currentTime?: number
                   duration?: number
                   paused?: boolean
+                  ready?: boolean
                   sources?: Array<{
                     index?: number
                     label?: string
@@ -754,11 +760,22 @@ export function MediaPlayer({
         if (msg?.type !== "PLAYER_EVENT" || msg.data?.event !== "timeupdate") return
         const currentTime = Number(msg.data?.currentTime) || 0
         const duration = Number(msg.data?.duration) || 0
+        const paused = msg.data?.paused ?? true
+        const ready = Boolean(msg.data?.ready) || currentTime > 0.15 || (!paused && duration > 1)
         if (duration > 0) setDuration(duration)
         setCurrentTime(currentTime)
-        setIsPlaying(!(msg.data?.paused ?? false))
-        setIsLoading(false)
-        playbackReadyRef.current?.({ currentTime, bufferedSeconds: Math.max(1, currentTime + 1) })
+        setIsPlaying(!paused)
+        // Keep transport hidden until the partner stream is actually ready —
+        // iframe onLoad alone is too early ("Loading Orion" with play buttons).
+        if (ready) {
+          setPartnerPlaybackReady(true)
+          setIsLoading(false)
+          if (currentTime > 0.15 || !paused) setHasPlayedOnce(true)
+          playbackReadyRef.current?.({
+            currentTime,
+            bufferedSeconds: Math.max(1, currentTime + 1),
+          })
+        }
         const bridged = Array.isArray(msg.data?.sources) ? msg.data.sources : []
         if (bridged.length) {
           setPartnerFrameSources(
@@ -4225,14 +4242,22 @@ export function MediaPlayer({
 
   // Keep chrome (esp. settings) reachable during reconnect / cold load — do not
   // auto-hide controls while a status message is up or startup is still pending.
+  // Partner /play surface: hide chrome until the stream is ready so we don't flash
+  // play/seek/settings over "Loading Orion" / "Starting playback…".
+  const partnerChromePending =
+    Boolean(source.videasyPlayerSurface) &&
+    !partnerPlaybackReady &&
+    !hasPlayedOnce &&
+    currentTime < 0.5
+
   const keepChromeVisible =
     Boolean(sourceStatusMessage) ||
     settingsOpen ||
     episodesOpen ||
-    (isLoading && !hasPlayedOnce)
+    (isLoading && !hasPlayedOnce && !source.videasyPlayerSurface)
 
   const controlsOverlayVisible =
-    showControls || !isPlaying || keepChromeVisible
+    !partnerChromePending && (showControls || !isPlaying || keepChromeVisible)
 
   useEffect(() => {
     needsPlaybackTimeUiRef.current = controlsOverlayVisible
@@ -5084,13 +5109,8 @@ export function MediaPlayer({
               referrerPolicy="origin"
               allow="accelerometer; autoplay *; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen *"
               onLoad={() => {
-                setIsLoading(false)
-                setIsPlaying(true)
-                playbackReadyRef.current?.({
-                  currentTime: 0,
-                  bufferedSeconds: 1,
-                })
                 if (source.videasyPlayerSurface) {
+                  // Document shell loaded — wait for partner ready via postMessage.
                   try {
                     const frame = containerRef.current?.querySelector("iframe") as
                       | HTMLIFrameElement
@@ -5103,7 +5123,14 @@ export function MediaPlayer({
                   } catch {
                     /* ignore */
                   }
+                  return
                 }
+                setIsLoading(false)
+                setIsPlaying(true)
+                playbackReadyRef.current?.({
+                  currentTime: 0,
+                  bufferedSeconds: 1,
+                })
               }}
             />
           </div>
@@ -5291,11 +5318,13 @@ export function MediaPlayer({
         }
         isLoading={isLoading}
         hideTransportControls={
-          Boolean(sources?.length) &&
-          !(duration > 0.05 || currentTime > 0.5) &&
-          (Boolean(sourcesLoadingMore) ||
-            Boolean(activeTestingProviderId) ||
-            isLoading)
+          source.videasyPlayerSurface
+            ? !(partnerPlaybackReady || hasPlayedOnce || currentTime > 0.5)
+            : Boolean(sources?.length) &&
+              !(duration > 0.05 || currentTime > 0.5) &&
+              (Boolean(sourcesLoadingMore) ||
+                Boolean(activeTestingProviderId) ||
+                isLoading)
         }
         watchPartyGuest={watchPartyGuest}
         onDoubleClick={toggleFullscreen}
