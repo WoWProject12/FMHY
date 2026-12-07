@@ -1215,17 +1215,12 @@ export function MovyPlayerSkin(props: {
           position:absolute!important;inset:0!important;width:100%!important;height:100%!important;border:0!important;
           max-width:none!important;max-height:none!important;object-fit:contain;
         }
-        /* Direct VidFast: full-bleed picture; pe-auto for partner center controls.
-           Only black out the bottom bar — no top-right pad over the stream. */
+        /* Direct VidFast: true full-bleed — no crop pads over the picture.
+           Movy bottom chrome (bg-black) covers partner bar; center pe-auto. */
         .movy-embed-host iframe[src*="vidfast"],
         .movy-embed-host iframe[src*="/fast/"]{
           inset:0!important;width:100%!important;height:100%!important;
           pointer-events:auto!important;
-        }
-        .movy-embed-host:has(iframe[src*="vidfast"])::after,
-        .movy-embed-host:has(iframe[src*="/fast/"])::after{
-          content:"";position:absolute;left:0;right:0;bottom:0;height:5rem;z-index:75;
-          background:#000;pointer-events:auto;
         }
         .movy-embed-host video{object-fit:contain!important;background:#000;position:absolute!important;inset:0!important;width:100%!important;height:100%!important}
         .movy-embed-host video::-webkit-media-controls,
