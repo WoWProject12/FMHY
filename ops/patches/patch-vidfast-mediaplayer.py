@@ -271,6 +271,19 @@ def patch(s: str) -> tuple[str, list[str]]:
         s = s.replace(old_timer, new_timer, 1)
         notes.append("no auto-hide on partner")
 
+    # Drop Movy "Starting playback…" overlay — partner already shows FETCHING.
+    old_start = (
+        "!tO||t_||!(t4<.15)||tZ||np>.5||t8.current>.5?null:"
+        '(0,n.jsxs)("div",{className:"pointer-events-none absolute inset-0 z-10 bg-black/60"'
+    )
+    new_start = (
+        "!tO||t_||!(t4<.15)||tZ||np>.5||t8.current>.5||D.videasyPlayerSurface?null:"
+        '(0,n.jsxs)("div",{className:"pointer-events-none absolute inset-0 z-10 bg-black/60"'
+    )
+    if old_start in s and "t8.current>.5||D.videasyPlayerSurface?null:" not in s:
+        s = s.replace(old_start, new_start, 1)
+        notes.append("hide starting playback on partner")
+
     # Direct play/pause: remount with startAt + autoplay flag (stubs ignore commands)
     old_pp_block = (
         'fr&&fr.contentWindow&&fr.contentWindow.postMessage({type:"cfplay",action:"playPause"},"*");'

@@ -5436,11 +5436,13 @@ export function MediaPlayer({
         failover / “finding a server” happens. Always show chrome until first frames.
       */}
       {/* Resume remounts (stall/CF recovery) keep continueTime high — never flash
-          "Starting playback…" over a mid-watch reconnect; that felt like a restart. */}
+          "Starting playback…" over a mid-watch reconnect; that felt like a restart.
+          VidFast/partner surface already shows its own fetch chrome — skip ours. */}
       {isLoading &&
       !isPlaying &&
       currentTime < 0.15 &&
       !hasPlayedOnce &&
+      !source.videasyPlayerSurface &&
       !(continueTime > 0.5 || skipPlaybackTimeRef.current > 0.5) ? (
         <div className="pointer-events-none absolute inset-0 z-10 bg-black/60">
           <div className="absolute inset-0 flex items-center justify-center">
