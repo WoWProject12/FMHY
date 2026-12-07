@@ -144,17 +144,18 @@ export function CustomSubtitles({
     backgroundColor: `rgba(0, 0, 0, ${backgroundOpacity})`,
   }
 
+  // z-[60] — must sit above partner <iframe> siblings or cues never paint.
   if (!activeCueText) {
     return (
       <div
-        className="pointer-events-none absolute bottom-[15%] left-0 right-0 flex justify-center px-4"
+        className="pointer-events-none absolute bottom-[15%] left-0 right-0 z-[60] flex justify-center px-4"
         aria-hidden
       />
     )
   }
 
   return (
-    <div className="pointer-events-none absolute bottom-[15%] left-0 right-0 flex justify-center px-4 md:bottom-[16%]">
+    <div className="pointer-events-none absolute bottom-[15%] left-0 right-0 z-[60] flex justify-center px-4 md:bottom-[16%]">
       <div
         className="max-w-[90%] rounded px-3 py-1 text-center font-medium leading-snug text-white shadow-lg md:text-[1.5rem]"
         style={cueStyle}

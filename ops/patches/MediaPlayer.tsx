@@ -876,6 +876,12 @@ export function MediaPlayer({
             if (hold) partnerSeekHoldRef.current = null
             setCurrentTime(currentTime)
           }
+          try {
+            ;(window as Window & { __cfPlayTime?: number }).__cfPlayTime =
+              currentTime
+          } catch {
+            /* ignore */
+          }
         }
         if (hasPlayState) setIsPlaying(!paused)
         // Keep transport hidden until the partner stream is actually ready —
@@ -5573,12 +5579,24 @@ export function MediaPlayer({
           />
         )}
 
-        {selectedSubtitle && (!isIframeEmbed || source.videasyPlayerSurface) ? (
+        {selectedSubtitle &&
+        selectedSubtitle.src &&
+        (!isIframeEmbed || source.videasyPlayerSurface) ? (
           <CustomSubtitles
             url={selectedSubtitle.src}
             videoRef={source.videasyPlayerSurface ? undefined : videoRef}
             getCurrentTime={
-              source.videasyPlayerSurface ? () => currentTimeRef.current : undefined
+              source.videasyPlayerSurface
+                ? () => {
+                    try {
+                      const w = window as Window & { __cfPlayTime?: number }
+                      if (typeof w.__cfPlayTime === "number") return w.__cfPlayTime
+                    } catch {
+                      /* ignore */
+                    }
+                    return currentTimeRef.current
+                  }
+                : undefined
             }
             delaySec={subtitleStyle.delaySec}
             fontScale={subtitleStyle.fontScale}
