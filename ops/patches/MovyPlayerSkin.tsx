@@ -1246,18 +1246,19 @@ export function MovyPlayerSkin(props: {
           position:absolute!important;inset:0!important;width:100%!important;height:100%!important;border:0!important;
           max-width:none!important;max-height:none!important;object-fit:contain;
         }
-        /* Full-bleed partner frame (clipping height collapsed them into PiP).
-           Black pad is visual only. Movy bottom sits above and keeps pe-auto. */
+        /* Partner frame: slightly taller + nudged up so cinema letterbox
+           isn't crushed into a thin strip under our bottom mask. */
         .movy-embed-host iframe[src*="vidfast"],
         .movy-embed-host iframe[src*="/fast/"]{
-          inset:0!important;width:100%!important;height:100%!important;
+          inset:auto!important;left:0!important;right:0!important;width:100%!important;
+          top:-6%!important;height:112%!important;
           pointer-events:auto!important;z-index:1!important;
         }
-        /* Always mask VidFast's own timeline/scrubber. CC sits at z-70 above this. */
+        /* Thin mask — only their scrubber, not a quarter of the picture. */
         .movy-embed-host:has(iframe[src*="vidfast"])::after,
         .movy-embed-host:has(iframe[src*="/fast/"])::after{
           content:"";position:absolute;left:0;right:0;bottom:0;z-index:2;
-          height:calc(5.75rem + env(safe-area-inset-bottom,0px));
+          height:calc(2.5rem + env(safe-area-inset-bottom,0px));
           background:#000;pointer-events:none;
         }
         .movy-embed-host:has(iframe[src*="vidfast"]) [data-movy-skin="1"],
