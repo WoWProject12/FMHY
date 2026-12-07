@@ -5351,7 +5351,10 @@ export function MediaPlayer({
         style={{
           top: "calc(-1 * env(safe-area-inset-top, 0px))",
           right: "calc(-1 * env(safe-area-inset-right, 0px))",
-          bottom: "calc(-1 * env(safe-area-inset-bottom, 0px))",
+          // Partner embed: don't push the frame under the timeline / home indicator.
+          bottom: source.videasyPlayerSurface
+            ? "0px"
+            : "calc(-1 * env(safe-area-inset-bottom, 0px))",
           left: "calc(-1 * env(safe-area-inset-left, 0px))",
           transform: `translate(${videoTranslate.x}px, ${videoTranslate.y}px) scale(${videoScale})`,
           touchAction: zoomGestureActive ? "none" : "manipulation",
