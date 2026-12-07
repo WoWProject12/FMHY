@@ -1,411 +1,353 @@
 {
-  "success": true,
   "sources": [
     {
       "id": "vaplayer",
       "name": "VAPlayer",
-      "enabled": false,
-      "builtin": true,
-      "has4k": false
+      "enabled": true,
+      "builtin": true
     },
     {
       "id": "vsembed",
       "name": "VSEmbed",
       "enabled": true,
-      "builtin": true,
-      "has4k": false
+      "builtin": true
     },
     {
       "id": "7movies",
       "name": "7Movies",
       "enabled": true,
-      "builtin": true,
-      "has4k": false
+      "builtin": true
     },
     {
       "id": "rivestream",
       "name": "RiveSync",
       "enabled": true,
       "builtin": true,
-      "timeoutSeconds": 55,
-      "has4k": false
+      "timeoutSeconds": 55
     },
     {
       "id": "videasy",
       "name": "Videasy",
       "enabled": false,
-      "builtin": true,
-      "has4k": false
+      "builtin": true
     },
     {
       "id": "cno",
       "name": "CNO",
       "enabled": true,
       "builtin": true,
-      "timeoutSeconds": 35,
-      "has4k": false
+      "timeoutSeconds": 35
     },
     {
       "id": "vidmoly",
       "name": "Vidmoly",
       "enabled": true,
       "builtin": true,
-      "timeoutSeconds": 25,
-      "has4k": false
+      "timeoutSeconds": 25
     },
     {
       "id": "cineverse",
       "name": "Cineverse",
       "enabled": false,
       "builtin": true,
-      "timeoutSeconds": 45,
-      "has4k": false
+      "timeoutSeconds": 45
     },
     {
       "id": "novahd",
       "name": "NovaHD",
       "enabled": false,
       "builtin": true,
-      "timeoutSeconds": 25,
-      "has4k": false
+      "timeoutSeconds": 25
     },
     {
       "id": "cine4k",
       "name": "Cine4K",
       "enabled": false,
       "builtin": true,
-      "timeoutSeconds": 45,
-      "has4k": true
+      "timeoutSeconds": 45
     },
     {
       "id": "filesun",
       "name": "FileSuN",
       "enabled": false,
-      "builtin": true,
-      "has4k": false
+      "builtin": true
     },
     {
       "id": "meowtv",
       "name": "MeowTV",
       "enabled": false,
       "builtin": true,
-      "timeoutSeconds": 55,
-      "has4k": false
+      "timeoutSeconds": 55
     },
     {
       "id": "cinecat",
       "name": "CineCat",
       "enabled": false,
       "builtin": true,
-      "timeoutSeconds": 45,
-      "has4k": false
+      "timeoutSeconds": 45
     },
     {
       "id": "athena",
       "name": "Athena",
       "enabled": false,
-      "builtin": true,
-      "has4k": false
+      "builtin": true
     },
     {
       "id": "notorrent",
       "name": "NoTorrent",
       "enabled": false,
-      "builtin": true,
-      "has4k": false
+      "builtin": true
     },
     {
       "id": "cinesu",
       "name": "Koddo",
       "enabled": false,
-      "builtin": true,
-      "has4k": true
+      "builtin": true
     },
     {
       "id": "onlyflix",
       "name": "OnlyFlix",
       "enabled": false,
-      "builtin": true,
-      "has4k": false
+      "builtin": true
     },
     {
       "id": "soapy",
       "name": "SoaPy",
       "enabled": false,
-      "builtin": true,
-      "has4k": false
+      "builtin": true
     },
     {
       "id": "cinemacity",
       "name": "Cinemacity",
       "enabled": false,
-      "builtin": true,
-      "has4k": false
+      "builtin": true
     },
     {
       "id": "movies123",
       "name": "123Movies",
       "enabled": false,
-      "builtin": true,
-      "has4k": false
+      "builtin": true
     },
     {
       "id": "movy",
       "name": "Movy",
       "enabled": false,
-      "builtin": true,
-      "has4k": true
+      "builtin": true
     },
     {
       "id": "gaiaflix",
       "name": "GaiaFlix",
       "enabled": false,
-      "builtin": true,
-      "has4k": false
+      "builtin": true
     },
     {
       "id": "hollymoviehd",
       "name": "HollyMovieHD",
-      "enabled": false,
-      "has4k": false
+      "enabled": false
     },
     {
       "id": "bingr",
       "name": "Bingr",
       "enabled": false,
-      "builtin": true,
-      "has4k": false
+      "builtin": true
     },
     {
       "id": "vidsrcsh",
       "name": "VidSrc.sh",
       "enabled": false,
-      "builtin": true,
-      "has4k": false
+      "builtin": true
     },
     {
       "id": "cinejoy",
       "name": "4K",
       "enabled": false,
       "builtin": true,
-      "timeoutSeconds": 20,
-      "has4k": true
+      "timeoutSeconds": 20
     },
     {
       "id": "moviebox",
       "name": "MovieBox",
       "enabled": false,
-      "builtin": true,
-      "has4k": false
+      "builtin": true
     },
     {
       "id": "moviesonlinehd",
       "name": "MoviesOnlineHD",
-      "enabled": false,
-      "has4k": false
+      "enabled": false
     },
     {
       "id": "flixhqz",
       "name": "Flixhqz",
       "enabled": false,
-      "builtin": true,
-      "has4k": false
+      "builtin": true
     },
     {
       "id": "fsharetv",
       "name": "FshareTV",
       "enabled": false,
-      "builtin": true,
-      "has4k": false
+      "builtin": true
     },
     {
       "id": "huhu",
       "name": "Huhu",
       "enabled": false,
-      "builtin": true,
-      "has4k": false
+      "builtin": true
     },
     {
       "id": "vidapiru",
       "name": "vidapi.ru",
       "enabled": false,
-      "builtin": true,
-      "has4k": false
+      "builtin": true
     },
     {
       "id": "cineplay",
       "name": "Cineplay",
-      "enabled": false,
-      "has4k": false
+      "enabled": false
     },
     {
       "id": "flixhq",
       "name": "FlixHQ",
       "enabled": false,
       "builtin": true,
-      "timeoutSeconds": 90,
-      "has4k": false
+      "timeoutSeconds": 90
     },
     {
       "id": "vixsrc",
       "name": "VixSrc",
       "enabled": false,
-      "builtin": true,
-      "has4k": false
+      "builtin": true
     },
     {
       "id": "upcloud",
       "name": "UpCloud",
-      "enabled": false,
-      "has4k": false
+      "enabled": false
     },
     {
       "id": "vidnest",
       "name": "VidNest",
       "enabled": false,
-      "builtin": true,
-      "has4k": false
+      "builtin": true
     },
     {
       "id": "peachify",
       "name": "Peachify",
       "enabled": false,
-      "builtin": true,
-      "has4k": false
+      "builtin": true
     },
     {
       "id": "telennovelas",
       "name": "Telennovelas",
       "enabled": false,
-      "builtin": true,
-      "has4k": false
+      "builtin": true
     },
     {
       "id": "vidrock",
       "name": "VidRock",
       "enabled": false,
-      "builtin": true,
-      "has4k": false
+      "builtin": true
     },
     {
       "id": "4khdhub",
       "name": "4K",
       "enabled": false,
-      "builtin": true,
-      "has4k": true
+      "builtin": true
     },
     {
       "id": "icefy",
       "name": "Icefy",
       "enabled": false,
-      "builtin": true,
-      "has4k": false
+      "builtin": true
     },
     {
       "id": "vidapi",
       "name": "VidAPI",
       "enabled": false,
-      "builtin": true,
-      "has4k": false
+      "builtin": true
     },
     {
       "id": "vidlink",
       "name": "VidLink",
       "enabled": false,
-      "builtin": true,
-      "has4k": false
+      "builtin": true
     },
     {
       "id": "vidsrc",
       "name": "Vidsrc.to",
       "enabled": false,
-      "builtin": true,
-      "has4k": false
+      "builtin": true
     },
     {
       "id": "mafiaembed",
       "name": "MafiaEmbed",
       "enabled": false,
-      "builtin": true,
-      "has4k": false
+      "builtin": true
     },
     {
       "id": "streammafia",
       "name": "StreamMafia",
       "enabled": false,
-      "builtin": true,
-      "has4k": false
+      "builtin": true
     },
     {
       "id": "vidzee",
       "name": "VidZee",
       "enabled": false,
-      "builtin": true,
-      "has4k": false
+      "builtin": true
     },
     {
       "id": "popr",
       "name": "Popr",
       "enabled": false,
-      "builtin": true,
-      "has4k": false
+      "builtin": true
     },
     {
       "id": "02moviedownloader",
       "name": "02MovieDownloader",
       "enabled": false,
-      "builtin": true,
-      "has4k": false
+      "builtin": true
     },
     {
       "id": "vidify",
       "name": "Vidify",
       "enabled": false,
-      "builtin": true,
-      "has4k": false
+      "builtin": true
     },
     {
       "id": "vidvault",
       "name": "VidVault",
       "enabled": false,
       "builtin": true,
-      "timeoutSeconds": 45,
-      "has4k": false
+      "timeoutSeconds": 45
     },
     {
       "id": "anyembed",
       "name": "AnyEmbed",
       "enabled": false,
-      "builtin": true,
-      "has4k": false
+      "builtin": true
     },
     {
       "id": "fmovies4u",
       "name": "Fmovies4U",
       "enabled": false,
-      "builtin": true,
-      "has4k": false
+      "builtin": true
     },
     {
       "id": "ridomovies",
       "name": "RidoMovies",
       "enabled": false,
-      "builtin": true,
-      "has4k": false
+      "builtin": true
     },
     {
       "id": "tulnex",
       "name": "Tulnex",
       "enabled": false,
-      "builtin": true,
-      "has4k": false
+      "builtin": true
     },
     {
       "id": "pobreflix",
       "name": "PobreFlix",
       "enabled": false,
-      "builtin": true,
-      "has4k": false
+      "builtin": true
     }
   ],
   "players": [
@@ -415,7 +357,8 @@
       "enabled": false,
       "kind": "embed",
       "movieTemplate": "https://vidfast.vc/movie/{tmdbId}?autoPlay=true",
-      "tvTemplate": "https://vidfast.vc/tv/{tmdbId}/{season}/{episode}?autoPlay=true"
+      "tvTemplate": "https://vidfast.vc/tv/{tmdbId}/{season}/{episode}?autoPlay=true",
+      "builtin": true
     },
     {
       "id": "vidlinkpro",
@@ -423,25 +366,10 @@
       "enabled": false,
       "kind": "embed",
       "movieTemplate": "https://vidlink.pro/movie/{tmdbId}?autoplay=true",
-      "tvTemplate": "https://vidlink.pro/tv/{tmdbId}/{season}/{episode}?autoplay=true&nextbutton=true"
+      "tvTemplate": "https://vidlink.pro/tv/{tmdbId}/{season}/{episode}?autoplay=true&nextbutton=true",
+      "builtin": true
     }
   ],
-  "order": [
-    "rivestream",
-    "cno",
-    "vidmoly",
-    "vsembed",
-    "7movies",
-    "vaplayer"
-  ],
-  "enabledIds": [
-    "rivestream",
-    "cno",
-    "vidmoly",
-    "vsembed",
-    "7movies"
-  ],
-  "enabledPlayers": [],
   "timings": {
     "headStartSeconds": 2,
     "linkFetchSeconds": 25,
@@ -449,9 +377,73 @@
     "metadataSeconds": 12,
     "rotation": "priority"
   },
-  "appliedHeadStartMs": 2000,
   "rotationOffset": 0,
-  "features": {
-    "vidrockClientPlaybackTest": false
-  }
+  "enabledIds": [
+    "vaplayer",
+    "rivestream",
+    "7movies",
+    "cno",
+    "vidmoly",
+    "vsembed"
+  ],
+  "order": [
+    "vaplayer",
+    "rivestream",
+    "7movies",
+    "cno",
+    "vidmoly",
+    "vsembed",
+    "videasy",
+    "cineverse",
+    "novahd",
+    "cine4k",
+    "filesun",
+    "meowtv",
+    "cinecat",
+    "athena",
+    "notorrent",
+    "cinesu",
+    "onlyflix",
+    "soapy",
+    "cinemacity",
+    "movies123",
+    "movy",
+    "gaiaflix",
+    "hollymoviehd",
+    "bingr",
+    "vidsrcsh",
+    "cinejoy",
+    "moviebox",
+    "moviesonlinehd",
+    "flixhqz",
+    "fsharetv",
+    "huhu",
+    "vidapiru",
+    "cineplay",
+    "flixhq",
+    "vixsrc",
+    "upcloud",
+    "vidnest",
+    "peachify",
+    "telennovelas",
+    "vidrock",
+    "4khdhub",
+    "icefy",
+    "vidapi",
+    "vidlink",
+    "vidsrc",
+    "mafiaembed",
+    "streammafia",
+    "vidzee",
+    "popr",
+    "02moviedownloader",
+    "vidify",
+    "vidvault",
+    "anyembed",
+    "fmovies4u",
+    "ridomovies",
+    "tulnex",
+    "pobreflix"
+  ],
+  "success": true
 }

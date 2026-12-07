@@ -4859,6 +4859,11 @@ export function MediaPlayer({
               key={source.id}
               title="Playback"
               src={source.url}
+              sandbox={
+                /vidy-proxy\/|(?:^|\.)vidy\.st\//i.test(source.url)
+                  ? "allow-scripts allow-same-origin allow-forms allow-presentation allow-fullscreen"
+                  : undefined
+              }
               className={
                 source.videasyPlayerSurface
                   ? "absolute border-0 bg-black pointer-events-none"

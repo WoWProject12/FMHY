@@ -3,7 +3,7 @@
     {
       "id": "vaplayer",
       "name": "VAPlayer",
-      "enabled": false,
+      "enabled": true,
       "builtin": true
     },
     {
@@ -380,12 +380,12 @@
   },
   "rotationOffset": 0,
   "order": [
+    "vaplayer",
     "rivestream",
+    "7movies",
     "cno",
     "vidmoly",
     "vsembed",
-    "7movies",
-    "vaplayer",
     "videasy",
     "novahd",
     "cine4k",
@@ -393,10 +393,11 @@
     "cineverse"
   ],
   "enabledIds": [
+    "vaplayer",
     "rivestream",
+    "7movies",
     "cno",
     "vidmoly",
-    "vsembed",
-    "7movies"
+    "vsembed"
   ]
 }
