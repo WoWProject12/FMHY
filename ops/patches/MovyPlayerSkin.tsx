@@ -46,7 +46,7 @@ type AudioTrack = { id: string; label: string }
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2]
 const FAV_KEY = "vuflix_movy_fav_servers"
 const QUALITY_PRESETS = [
-  { title: "4K", sub: "Ultra HD", minH: 2160 },
+  { title: "2160p", sub: "Ultra HD", minH: 2160 },
   { title: "1080p", sub: "Full HD", minH: 1080 },
   { title: "720p", sub: "HD", minH: 720 },
   { title: "480p", sub: "", minH: 480 },
@@ -67,6 +67,14 @@ const REAL_SOURCE_NAMES: Record<string, string> = {
   athena: "Athena",
   cine4k: "Cine4K",
   vidapi: "VidAPI",
+  alfa: "Alfa",
+  bravo: "Bravo",
+  charlie: "Charlie",
+  delta: "Delta",
+  echo: "Echo",
+  fox: "Fox",
+  golf: "Golf",
+  hotel: "Hotel",
   vidnest: "VidNest",
   peachify: "Peachify",
   vixsrc: "VixSrc",
@@ -104,6 +112,12 @@ const REAL_SOURCE_NAMES: Record<string, string> = {
   vidzee: "VidZee",
   popr: "Popr",
   "02moviedownloader": "02MovieDownloader",
+  titan: "Titan",
+  lyra: "Lyra",
+  orion: "Orion",
+  nova: "Nova",
+  ember: "Ember",
+  atlas: "Atlas",
 }
 
 const LANG_COUNTRY: Record<string, string> = {
@@ -803,6 +817,12 @@ export function MovyPlayerSkin(props: {
   const sources = props.sources || []
   const serverRows = useMemo(() => {
     const hidden = new Set((props.hiddenProviderIds || []).map(normId))
+    // VidFast partner sheet: always list their servers (alfa…hotel), never the
+    // Chillflix scanner/provider cache.
+    const partnerIds = sources
+      .filter((s) => String(s.id || "").startsWith("cfplay-"))
+      .map((s) => normId(s.providerId) || normId(s.provider) || "")
+      .filter((id) => id && !hidden.has(id))
     // Prefer the admin-enabled list from props, then the module cache from
     // /api/stream-sources. Falling back to only *resolved* playback sources
     // made the sheet show a lone FileSuN while VAPlayer/Videasy/Movy were
@@ -813,7 +833,11 @@ export function MovyPlayerSkin(props: {
     const fromCache = getEnabledProviderIds()
       .map(normId)
       .filter((id) => id && !hidden.has(id))
-    let ids = fromProps.length ? fromProps : fromCache
+    let ids = partnerIds.length
+      ? partnerIds
+      : fromProps.length
+        ? fromProps
+        : fromCache
     if (!ids.length) {
       ids = sources
         .map((s) => normId(s.providerId) || "")
@@ -973,7 +997,7 @@ export function MovyPlayerSkin(props: {
         ? "Auto"
         : "—"
       : currentH >= 2160
-        ? "4K"
+        ? "2160p"
         : currentH >= 1080
           ? "1080p"
           : currentH >= 720
@@ -1033,7 +1057,7 @@ export function MovyPlayerSkin(props: {
     // Athena/Atlantic: HD-only sheet. Never invent 4K Ultra HD from tag/ladder.
     const isAthenaUi = providerKey === "athena" || labelLooksAthena
     let available = isAthenaUi
-      ? fromLadder.filter((row) => row.title !== "4K")
+      ? fromLadder.filter((row) => row.title !== "2160p")
       : fromLadder
     if (isAthenaUi) {
       if (available.length) return available
@@ -1054,9 +1078,9 @@ export function MovyPlayerSkin(props: {
     if (
       sourceIs4k &&
       providerKey !== "cinejoy" &&
-      !available.some((r) => r.title === "4K")
+      !available.some((r) => r.title === "2160p")
     ) {
-      const fourK = rows.find((r) => r.title === "4K")
+      const fourK = rows.find((r) => r.title === "2160p")
       if (fourK) available = [fourK, ...available]
     }
     if (available.length) return available
@@ -1069,7 +1093,7 @@ export function MovyPlayerSkin(props: {
       providerKey === "vidmoly"
     ) {
       const ladder = rows.filter((r) =>
-        ["4K", "1080p", "720p", "480p"].includes(r.title)
+        ["2160p", "1080p", "720p", "480p"].includes(r.title)
       )
       if (/2160|4\s*k|uhd/.test(tag)) return ladder
       if (/1080|fhd/.test(tag)) {
@@ -1085,11 +1109,11 @@ export function MovyPlayerSkin(props: {
       )
     }
     if (sourceIs4k && providerKey !== "cinejoy") {
-      return rows.filter((r) => r.title === "4K")
+      return rows.filter((r) => r.title === "2160p")
     }
     // Single progressive file (HollyMovieHD / Pixeldrain MP4): use the source tag
     // even when HLS levels never populate props.qualities.
-    if (/2160|4\s*k|uhd/.test(tag)) return rows.filter((r) => r.title === "4K")
+    if (/2160|4\s*k|uhd/.test(tag)) return rows.filter((r) => r.title === "2160p")
     if (/1080|fhd/.test(tag)) return rows.filter((r) => r.title === "1080p")
     if (/720/.test(tag) || tag === "hd") return rows.filter((r) => r.title === "720p")
     if (/480|360|sd/.test(tag)) return rows.filter((r) => r.title === "480p")
@@ -1100,7 +1124,7 @@ export function MovyPlayerSkin(props: {
     // One synthetic rung already in props.qualities.
     if ((props.qualities || []).length === 1) {
       const h = props.qualities![0].height || 0
-      if (h >= 2160) return rows.filter((r) => r.title === "4K")
+      if (h >= 2160) return rows.filter((r) => r.title === "2160p")
       if (h >= 1080) return rows.filter((r) => r.title === "1080p")
       if (h >= 720) return rows.filter((r) => r.title === "720p")
       if (h >= 480) return rows.filter((r) => r.title === "480p")
@@ -1118,7 +1142,7 @@ export function MovyPlayerSkin(props: {
       // default-highlight a flaky 1080p rung before MANIFEST_PARSED.
       if (providerKey === "rivestream") {
         return rows.filter((r) =>
-          r.title === "4K" ||
+          r.title === "2160p" ||
           r.title === "1080p" ||
           r.title === "720p" ||
           r.title === "480p"
@@ -1129,11 +1153,24 @@ export function MovyPlayerSkin(props: {
       )
     }
     if (fromLadder.length) return fromLadder
+    // VidFast / partner embeds: always offer the full ladder incl. 2160p.
+    const partnerSurface = (props.sources || []).some(
+      (s) =>
+        String(s.id || "").startsWith("cfplay-") ||
+        /^(alfa|bravo|charlie|delta|echo|fox|golf|hotel)$/i.test(
+          String(s.providerId || s.provider || "")
+        )
+    )
+    if (partnerSurface) {
+      return rows.filter((r) =>
+        ["2160p", "1080p", "720p", "480p"].includes(r.title)
+      )
+    }
     return rows.filter((r) => r.title === "1080p" || r.title === "720p")
   }, [props.qualities, props.sources, props.currentSourceId])
 
   const activePreset = useMemo(() => {
-    if (currentH >= 2160) return "4K"
+    if (currentH >= 2160) return "2160p"
     if (currentH >= 1080) return "1080p"
     if (currentH >= 720) return "720p"
     if (currentH >= 480) return "480p"
@@ -1149,14 +1186,14 @@ export function MovyPlayerSkin(props: {
     // Rivestream: 1080p often stalls; highlight 4K when the sheet offers it.
     if (
       pKey === "rivestream" &&
-      availablePresets.some((r) => r.title === "4K")
+      availablePresets.some((r) => r.title === "2160p")
     ) {
-      return "4K"
+      return "2160p"
     }
     // Auto / unknown: prefer Full HD row, never the first preset (often 4K).
     if (availablePresets.some((r) => r.title === "1080p")) return "1080p"
     return (
-      availablePresets.find((r) => r.title !== "4K")?.title ||
+      availablePresets.find((r) => r.title !== "2160p")?.title ||
       availablePresets[0]?.title ||
       ""
     )
@@ -1195,7 +1232,69 @@ export function MovyPlayerSkin(props: {
       data-iframe-embed={iframeEmbed ? "1" : undefined}
     >
       <style>{`
-        .movy-embed-host video{object-fit:contain!important;background:#000}
+        .movy-embed-host, .movy-embed-host:fullscreen, .movy-embed-host:-webkit-full-screen,
+        :fullscreen .movy-embed-host, :-webkit-full-screen .movy-embed-host{
+          background:#000!important;
+        }
+        .movy-embed-host:fullscreen, .movy-embed-host:-webkit-full-screen,
+        :fullscreen .movy-embed-host, :-webkit-full-screen .movy-embed-host{
+          position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;height:100dvh!important;
+          max-width:none!important;max-height:none!important;margin:0!important;border:0!important;border-radius:0!important;
+          z-index:2147483000!important;
+        }
+        .movy-embed-host iframe{
+          position:absolute!important;inset:0!important;width:100%!important;height:100%!important;border:0!important;
+          max-width:none!important;max-height:none!important;object-fit:contain;
+        }
+        /* Partner frame: zoom past their internal letterbox, truly centered.
+           When Movy chrome is hidden, pe-none so taps/moves hit our host and
+           wake bottom commands (cross-origin iframe otherwise eats them). */
+        .movy-embed-host iframe[src*="vidfast"],
+        .movy-embed-host iframe[src*="/fast/"]{
+          inset:auto!important;left:50%!important;top:50%!important;
+          width:116%!important;height:136%!important;
+          transform:translate(-50%,-50%)!important;
+          pointer-events:none!important;z-index:1!important;
+        }
+        .movy-embed-host.movy-chrome-on iframe[src*="vidfast"],
+        .movy-embed-host.movy-chrome-on iframe[src*="/fast/"]{
+          pointer-events:auto!important;
+        }
+        /* Full-bleed catcher while chrome is down — events land on host. */
+        .movy-embed-host:not(.movy-chrome-on):has(iframe[src*="vidfast"])::before,
+        .movy-embed-host:not(.movy-chrome-on):has(iframe[src*="/fast/"])::before{
+          content:"";position:absolute;inset:0;z-index:12;
+          background:transparent;pointer-events:auto;
+        }
+        /* Scrubber-only mask. */
+        .movy-embed-host:has(iframe[src*="vidfast"])::after,
+        .movy-embed-host:has(iframe[src*="/fast/"])::after{
+          content:"";position:absolute;left:0;right:0;bottom:0;z-index:2;
+          height:calc(1.75rem + env(safe-area-inset-bottom,0px));
+          background:#000;pointer-events:none;
+        }
+        .movy-embed-host:has(iframe[src*="vidfast"]) [data-movy-skin="1"],
+        .movy-embed-host:has(iframe[src*="/fast/"]) [data-movy-skin="1"]{
+          z-index:20!important;
+        }
+        .movy-embed-host:has(iframe[src*="vidfast"]) [data-movy-bottom="1"],
+        .movy-embed-host:has(iframe[src*="/fast/"]) [data-movy-bottom="1"],
+        .movy-embed-host:has(iframe[src*="vidfast"]) [class*="inset-x-0"][class*="bottom-0"],
+        .movy-embed-host:has(iframe[src*="/fast/"]) [class*="inset-x-0"][class*="bottom-0"]{
+          z-index:30!important;pointer-events:auto!important;background:#000!important;
+        }
+        /* Hide Movy −10/play/+10 only — partner keeps its own center controls. */
+        .movy-embed-host:has(iframe[src*="vidfast"]) [aria-label="Back 10 seconds"],
+        .movy-embed-host:has(iframe[src*="/fast/"]) [aria-label="Back 10 seconds"],
+        .movy-embed-host:has(iframe[src*="vidfast"]) [aria-label="Forward 10 seconds"],
+        .movy-embed-host:has(iframe[src*="/fast/"]) [aria-label="Forward 10 seconds"],
+        .movy-embed-host:has(iframe[src*="vidfast"]) [aria-label="Play"],
+        .movy-embed-host:has(iframe[src*="/fast/"]) [aria-label="Play"],
+        .movy-embed-host:has(iframe[src*="vidfast"]) [aria-label="Pause"],
+        .movy-embed-host:has(iframe[src*="/fast/"]) [aria-label="Pause"]{
+          display:none!important;
+        }
+        .movy-embed-host video{object-fit:contain!important;background:#000;position:absolute!important;inset:0!important;width:100%!important;height:100%!important}
         .movy-embed-host video::-webkit-media-controls,
         .movy-embed-host video::-webkit-media-controls-enclosure,
         .movy-embed-host video::-webkit-media-controls-panel,
@@ -1296,15 +1395,16 @@ export function MovyPlayerSkin(props: {
           </div>
         </div>
 
-        {!props.hideTransportControls ? (
+        {/* Partner embed: hide Movy center transport — use VidFast −10/pause/+10. */}
+        {!props.hideTransportControls && !iframeEmbed ? (
         <div
-          className={`${iframeEmbed ? "pointer-events-none" : "pointer-events-auto"} absolute left-1/2 top-1/2 z-[1] flex -translate-x-1/2 -translate-y-1/2 items-center gap-7`}
+          className="pointer-events-none absolute left-1/2 top-1/2 z-[1] flex -translate-x-1/2 -translate-y-1/2 items-center gap-7"
           style={{ opacity: sheet ? 0.55 : 1 }}
         >
           <button
             type="button"
             aria-label="Back 10 seconds"
-            className="text-[15px] tracking-[0.12em] text-[#f6f1e8]/75 active:scale-95"
+            className="pointer-events-auto grid h-14 w-14 place-items-center rounded-full bg-[#100c09]/90 text-[15px] tracking-[0.12em] text-[#f6f1e8]/90 active:scale-95"
             onClick={(e) => {
               e.stopPropagation()
               if (sheet) return
@@ -1316,7 +1416,7 @@ export function MovyPlayerSkin(props: {
           <button
             type="button"
             aria-label={props.isPlaying ? "Pause" : "Play"}
-            className="grid h-16 w-16 place-items-center text-[#f6f1e8] active:scale-95"
+            className="pointer-events-auto grid h-20 w-20 place-items-center rounded-full bg-[#100c09]/92 text-[#f6f1e8] active:scale-95"
             onClick={(e) => {
               e.stopPropagation()
               if (sheet) return
@@ -1337,7 +1437,7 @@ export function MovyPlayerSkin(props: {
           <button
             type="button"
             aria-label="Forward 10 seconds"
-            className="text-[15px] tracking-[0.12em] text-[#f6f1e8]/75 active:scale-95"
+            className="pointer-events-auto grid h-14 w-14 place-items-center rounded-full bg-[#100c09]/90 text-[15px] tracking-[0.12em] text-[#f6f1e8]/90 active:scale-95"
             onClick={(e) => {
               e.stopPropagation()
               if (sheet) return
@@ -1351,18 +1451,19 @@ export function MovyPlayerSkin(props: {
       </div>
 
       <div
+        data-movy-bottom="1"
         className={
           episodesOpen
             ? "pointer-events-none absolute inset-x-0 bottom-0 z-10 opacity-0"
             : iframeEmbed
-              ? "pointer-events-none absolute inset-x-0 bottom-0 z-10"
+              ? "pointer-events-none absolute inset-x-0 bottom-0 z-[90]"
             : "pointer-events-auto absolute inset-x-0 bottom-0 z-10"
         }
       >
           <div
-            className={`px-5 pb-[max(6px,env(safe-area-inset-bottom))] pt-2 md:px-8${
-              iframeEmbed
-                ? " bg-gradient-to-t from-[#100c09] via-[#100c09]/92 to-transparent"
+            className={`px-5 pb-[max(10px,env(safe-area-inset-bottom))] pt-2 md:px-8${
+              iframeEmbed || props.parentHostedEmbed
+                ? " bg-black"
                 : ""
             }`}
           >
@@ -1750,7 +1851,7 @@ export function MovyPlayerSkin(props: {
                             type="button"
                             onClick={() => {
                               let level = pickLevel(props.qualities, row.minH, row.nextMin)
-                              if (level === null && row.title === "4K") {
+                              if (level === null && row.title === "2160p") {
                                 const synth = props.qualities.find(
                                   (q) => q.index === -2160 || (q.height || 0) >= 2160
                                 )

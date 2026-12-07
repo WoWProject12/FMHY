@@ -135,16 +135,21 @@ function isVideasyKiteViewerHost(url: string) {
   )
 }
 
-function isVaplayerViewerCdnHost(url: string) {
-  // VA CDN fronts 401 from VPS/Worker (DC IP / CF 1010). Tokenized /pl/ masters
-  // and segments play on the VIEWER browser IP — same path as colleague sites.
-  // Never tunnel these through cinepro; browser cannot use our blocked egress.
+function isVaplayerViewerCdnHost(url: string, opts?: { allowTokenized?: boolean }) {
+  // VA/VS CDN fronts 401 from VPS/Worker (DC IP / CF 1010). Viewer-stamped
+  // masters (directClientPlayback) must stay on the browser IP + null bridge —
+  // never tunnel through cinepro. VPS-stamped tokens still use cinepro unless
+  // allowTokenized is set by the directClientPlayback path.
   try {
     const parsed = new URL(url)
-    if (parsed.searchParams.has("token") || parsed.searchParams.has("cast_token")) {
+    if (
+      !opts?.allowTokenized &&
+      (parsed.searchParams.has("token") || parsed.searchParams.has("cast_token"))
+    ) {
       return false
     }
     const host = parsed.hostname.toLowerCase()
+    const pathQ = parsed.pathname + parsed.search
     if (
       /(?:^|\.)(strategicgrowthpartners|influencerstrategygroup|nicheauthorityengine|remoteconsultinggroup|boldvisionstrategy|onlinecoachingacademy|onlinecoursecreator|scalablecontentengine)\.site$/i.test(
         host
@@ -153,8 +158,9 @@ function isVaplayerViewerCdnHost(url: string) {
       return true
     }
     if (/(?:^|\.)stellarconductornexus\.com$/i.test(host)) return true
-    // Future VA fronts: tokenized playlist hosts under *.site
-    if (host.endsWith(".site") && /\/pl\//i.test(url)) return true
+    // VA / VSEmbed playlist fronts (*.site /pl/, *.space /pla?/)
+    if (host.endsWith(".site") && /\/pl\//i.test(pathQ)) return true
+    if (host.endsWith(".space") && /\/(pl|pla)\//i.test(pathQ)) return true
   } catch {
     return false
   }
@@ -174,10 +180,16 @@ function isBrowserIpDirectHost(url: string): boolean {
   }
 }
 
-function shouldTunnelDirectClientSegment(url: string) {
+function shouldTunnelDirectClientSegment(
+  url: string,
+  opts?: { viewerStamped?: boolean }
+) {
   if (isAthenaViewerOnlyHost(url)) return false
   if (isVideasyKiteViewerHost(url)) return false
-  if (isVaplayerViewerCdnHost(url)) return false
+  // Viewer-stamped VA/VS JWTs must never hit cinepro (VPS CF-banned).
+  if (isVaplayerViewerCdnHost(url, { allowTokenized: Boolean(opts?.viewerStamped) })) {
+    return false
+  }
   if (isBrowserIpDirectHost(url)) return false
   if (isLikelyHlsSegmentUrl(url)) return true
   const lower = url.toLowerCase()
@@ -676,35 +688,302 @@ export function MediaPlayer({
   )
 
   const searchParams = useClientSearchParams()
-  const isIframeEmbed =
+    const isIframeEmbed =
     source.type === "embed" ||
     Boolean(source.iframeEmbed) ||
     /vaplayer\.ru\/embed\//i.test(source.url) ||
-    /vidsrc\.sh\/embed\//i.test(source.url)
+    /vidsrc\.sh\/embed\//i.test(source.url) ||
+    /\/vidy-proxy\//i.test(source.url) ||
+    /(?:^|\.)vidy\.st\//i.test(source.url)
+
+  const isBareVidyEmbed =
+    /\/vidy-proxy\//i.test(source.url) ||
+    /(?:^|\.)vidy\.st\//i.test(source.url)
+
+  // Partner (/play|/fast|vidfast) servers bridged via postMessage — never Chillflix scanners.
+  const [partnerFrameSources, setPartnerFrameSources] = useState<
+    Array<{ id: string; label: string; provider?: string }>
+  >([])
+  const [partnerFrameProviders, setPartnerFrameProviders] = useState<string[]>([])
+  const [partnerFrameSourceId, setPartnerFrameSourceId] = useState<string | undefined>()
+  const [partnerPlaybackReady, setPartnerPlaybackReady] = useState(false)
+  // Chillflix owns chrome over /play; do not treat as "iframe owns transport".
+  const playerControlsIframeEmbed = isIframeEmbed && !source.videasyPlayerSurface
+  const isVidfastDirectEmbed =
+    isIframeEmbed &&
+    /vidfast\.(pro|vc|ac)/i.test(String(source.url || "")) &&
+    !/\/fast\//i.test(String(source.url || ""))
+  const isVidfastFastEmbed =
+    isIframeEmbed && /\/fast\//i.test(String(source.url || ""))
 
   useEffect(() => {
     if (!source.videasyPlayerSurface) return
+    setPartnerPlaybackReady(false)
+    // Direct VidFast: seed Sources immediately (inbound PLAYER_EVENT has no server list).
+    if (/vidfast\.(pro|vc|ac)/i.test(String(source.url || "")) || /\/fast\//i.test(String(source.url || ""))) {
+      const seeded = [
+        "alfa",
+        "bravo",
+        "charlie",
+        "delta",
+        "echo",
+        "fox",
+        "golf",
+        "hotel",
+      ].map((name, index) => ({
+        id: `cfplay-${index}`,
+        label: name.charAt(0).toUpperCase() + name.slice(1),
+        provider: name,
+      }))
+      let active = "alfa"
+      try {
+        active = new URL(String(source.url), window.location.origin).searchParams
+          .get("server")
+          ?.toLowerCase() || "alfa"
+      } catch {
+        /* ignore */
+      }
+      setPartnerFrameSources(seeded)
+      setPartnerFrameProviders(seeded.map((s) => s.provider))
+      const hit = seeded.find((s) => s.provider === active)
+      setPartnerFrameSourceId(hit?.id || seeded[0]?.id)
+    } else {
+      setPartnerFrameSources([])
+      setPartnerFrameProviders([])
+      setPartnerFrameSourceId(undefined)
+    }
     const onMessage = (event: MessageEvent) => {
       try {
-        if (event.origin !== "https://www.vidy.st" && event.origin !== "https://vidy.st") return
+        const originOk =
+          event.origin === "https://www.vidy.st" ||
+          event.origin === "https://vidy.st" ||
+          event.origin === "https://www.vidfast.pro" ||
+          event.origin === "https://vidfast.pro" ||
+          event.origin === "https://vidfast.vc" ||
+          event.origin === "https://www.vidfast.vc" ||
+          event.origin === window.location.origin ||
+          /\/play\//i.test(String(source.url || "")) ||
+          /\/fast\//i.test(String(source.url || "")) ||
+          /vidfast\.(pro|vc|ac)/i.test(String(source.url || ""))
+        if (!originOk) return
         const raw = event.data
         const msg =
           typeof raw === "string"
-            ? (JSON.parse(raw) as { type?: string; data?: { event?: string; currentTime?: number; duration?: number } })
-            : (raw as { type?: string; data?: { event?: string; currentTime?: number; duration?: number } })
-        if (msg?.type !== "PLAYER_EVENT" || msg.data?.event !== "timeupdate") return
-        const currentTime = Number(msg.data?.currentTime) || 0
-        const duration = Number(msg.data?.duration) || 0
+            ? (JSON.parse(raw) as {
+                type?: string
+                data?: {
+                  event?: string
+                  currentTime?: number
+                  duration?: number
+                  paused?: boolean
+                  playing?: boolean
+                  player_progress?: number
+                  player_duration?: number
+                  ready?: boolean
+                  providers?: string[]
+                  sources?: Array<{
+                    index?: number
+                    label?: string
+                    provider?: string
+                    active?: boolean
+                  }>
+                }
+              })
+            : (raw as {
+                type?: string
+                data?: {
+                  event?: string
+                  currentTime?: number
+                  duration?: number
+                  paused?: boolean
+                  playing?: boolean
+                  player_progress?: number
+                  player_duration?: number
+                  ready?: boolean
+                  providers?: string[]
+                  sources?: Array<{
+                    index?: number
+                    label?: string
+                    provider?: string
+                    active?: boolean
+                  }>
+                }
+              })
+        // VidFast emits timeupdate/play/pause/seeked; our /fast bridge normalizes to timeupdate.
+        const evt = String(msg?.data?.event || "")
+        if (
+          msg?.type !== "PLAYER_EVENT" ||
+          !(
+            evt === "timeupdate" ||
+            evt === "play" ||
+            evt === "pause" ||
+            evt === "seeked" ||
+            evt === "playerstatus"
+          )
+        ) {
+          return
+        }
+        const currentTime =
+          Number(msg.data?.currentTime ?? msg.data?.player_progress) || 0
+        const duration =
+          Number(msg.data?.duration ?? msg.data?.player_duration) || 0
+        // VidFast timeupdate/playerstatus include `playing`. Only flip transport
+        // when the payload is explicit — never default timeupdate → paused
+        // (that stuck the Movy play overlay on while the iframe kept playing).
+        const hasPlayState =
+          typeof msg.data?.paused === "boolean" ||
+          typeof msg.data?.playing === "boolean" ||
+          evt === "pause" ||
+          evt === "play"
+        const paused =
+          typeof msg.data?.paused === "boolean"
+            ? msg.data.paused
+            : typeof msg.data?.playing === "boolean"
+              ? !msg.data.playing
+              : evt === "pause"
+                ? true
+                : evt === "play"
+                  ? false
+                  : false
+        const ready =
+          Boolean(msg.data?.ready) ||
+          currentTime > 0.15 ||
+          duration > 1 ||
+          evt === "play" ||
+          evt === "timeupdate" ||
+          evt === "playerstatus"
         if (duration > 0) setDuration(duration)
-        setCurrentTime(currentTime)
-        setIsPlaying(true)
-        setIsLoading(false)
-        playbackReadyRef.current?.({ currentTime, bufferedSeconds: Math.max(1, currentTime + 1) })
+        // Always mirror partner clock — skipping zero left the scrubber stuck at 00:00
+        // when events were filtered; once origins are open, every tick must land.
+        // After a scrub, ignore far-behind ticks until VidFast startAt settles.
+        if (
+          currentTime > 0 ||
+          evt === "timeupdate" ||
+          evt === "seeked" ||
+          evt === "playerstatus" ||
+          evt === "play" ||
+          evt === "pause"
+        ) {
+          const hold = partnerSeekHoldRef.current
+          if (hold && Date.now() < hold.until) {
+            if (Math.abs(currentTime - hold.target) > 10) {
+              setCurrentTime(hold.target)
+            } else {
+              partnerSeekHoldRef.current = null
+              setCurrentTime(currentTime)
+            }
+          } else {
+            if (hold) partnerSeekHoldRef.current = null
+            setCurrentTime(currentTime)
+          }
+          try {
+            ;(window as Window & { __cfPlayTime?: number }).__cfPlayTime =
+              currentTime
+          } catch {
+            /* ignore */
+          }
+        }
+        if (hasPlayState) setIsPlaying(!paused)
+        // Keep transport hidden until the partner stream is actually ready —
+        // iframe onLoad alone is too early ("Loading Orion" with play buttons).
+        if (ready) {
+          setPartnerPlaybackReady(true)
+          setIsLoading(false)
+          if (currentTime > 0.15 || (hasPlayState && !paused)) {
+            setHasPlayedOnce(true)
+          }
+          playbackReadyRef.current?.({
+            currentTime,
+            bufferedSeconds: Math.max(1, currentTime + 1),
+          })
+          // Do NOT auto-force play on pause — that fights user / watch-party pause.
+        }
+        const providers = Array.isArray(msg.data?.providers)
+          ? msg.data!.providers!.map((p) => String(p || "").trim().toLowerCase()).filter(Boolean)
+          : []
+        if (providers.length) setPartnerFrameProviders(providers)
+        const bridged = Array.isArray(msg.data?.sources) ? msg.data.sources : []
+        if (bridged.length) {
+          setPartnerFrameSources(
+            bridged.map((s, i) => {
+              const index = Number.isFinite(Number(s.index)) ? Number(s.index) : i
+              return {
+                id: `cfplay-${index}`,
+                label: String(s.label || `Server ${index + 1}`),
+                provider: s.provider ? String(s.provider).toLowerCase() : undefined,
+              }
+            }),
+          )
+          const active = bridged.find((s) => s.active)
+          if (active) {
+            const index = Number.isFinite(Number(active.index))
+              ? Number(active.index)
+              : bridged.indexOf(active)
+            setPartnerFrameSourceId(`cfplay-${index}`)
+          }
+          // Ensure providers list includes every source's provider (Titan/Lyra/…).
+          const fromSources = bridged
+            .map((s) => String(s.provider || "").trim().toLowerCase())
+            .filter(Boolean)
+          if (fromSources.length) {
+            setPartnerFrameProviders((prev) => {
+              const merged = [...prev]
+              for (const p of fromSources) if (!merged.includes(p)) merged.push(p)
+              return merged.length ? merged : prev
+            })
+          }
+        }
       } catch { /* ignore */ }
     }
     window.addEventListener("message", onMessage)
-    return () => window.removeEventListener("message", onMessage)
-  }, [source.videasyPlayerSurface, source.id])
+    // Direct VidFast: poll getStatus so Movy timeline / watch-party sync from PLAYER_EVENT.
+    const isDirect =
+      /vidfast\.(pro|vc|ac)/i.test(String(source.url || "")) &&
+      !/\/fast\//i.test(String(source.url || ""))
+    const statusPoll = isDirect
+      ? window.setInterval(() => {
+          try {
+            const frame = containerRef.current?.querySelector("iframe") as
+              | HTMLIFrameElement
+              | null
+              | undefined
+            if (!frame?.contentWindow || !frame.src || frame.src === "about:blank") {
+              return
+            }
+            frame.contentWindow.postMessage({ command: "getStatus" }, "*")
+          } catch {
+            /* ignore */
+          }
+        }, 1000)
+      : 0
+    // If Titan/partner stalls, don't leave the user with a dead non-interactive shell.
+    const unstick = window.setTimeout(() => {
+      setPartnerPlaybackReady((prev) => {
+        if (prev) return prev
+        setIsLoading(false)
+        try {
+          const frame = containerRef.current?.querySelector("iframe") as
+            | HTMLIFrameElement
+            | null
+            | undefined
+          frame?.contentWindow?.postMessage({ type: "cfplay", action: "play" }, "*")
+          frame?.contentWindow?.postMessage(
+            { type: "cfplay", action: "getState" },
+            "*",
+          )
+          frame?.contentWindow?.postMessage({ command: "getStatus" }, "*")
+        } catch {
+          /* ignore */
+        }
+        return true
+      })
+    }, 10000)
+    return () => {
+      window.removeEventListener("message", onMessage)
+      window.clearTimeout(unstick)
+      if (statusPoll) window.clearInterval(statusPoll)
+    }
+  }, [source.videasyPlayerSurface, source.id, source.url])
 
 
 
@@ -975,11 +1254,16 @@ export function MediaPlayer({
   }, [hideBufferingLabel, hideChangeSourceHint])
 
   // RESUME_TIME_INIT_CLOCK: avoid 00:00 flash while resume seek applies after remount.
+  const currentTimeRef = useRef(0)
   const [currentTime, setCurrentTime] = useState(() =>
     typeof resumeTime === "number" && resumeTime > 0.5 ? resumeTime : 0
   )
   const skipPlaybackTimeRef = useRef(
     typeof resumeTime === "number" && resumeTime > 0.5 ? resumeTime : 0
+  )
+  /** After a Movy scrub, ignore stale partner clock ticks until startAt catches up. */
+  const partnerSeekHoldRef = useRef<{ target: number; until: number } | null>(
+    null
   )
   const needsPlaybackTimeUiRef = useRef(true)
   const [duration, setDuration] = useState(0)
@@ -1069,6 +1353,19 @@ export function MediaPlayer({
       } else {
         setCurrentQuality(-1)
       }
+    } else if (
+      source.videasyPlayerSurface &&
+      (/vidfast\.(pro|vc|ac)/i.test(String(source.url || "")) ||
+        /\/fast\//i.test(String(source.url || "")))
+    ) {
+      // Partner iframe has no local HLS — seed Movy Quality incl. 2160p.
+      setQualities([
+        { index: 0, height: 2160, label: "2160p" },
+        { index: 1, height: 1080, label: "1080p" },
+        { index: 2, height: 720, label: "720p" },
+        { index: 3, height: 480, label: "480p" },
+      ])
+      setCurrentQuality(-1)
     } else {
       // Seed provisional rungs so Quality is never empty before MANIFEST_PARSED.
       // A lone 2160 seed collapsed Rive (Brand New Day) to 4K-only / empty sheet.
@@ -1687,7 +1984,11 @@ export function MediaPlayer({
     return out
   }, [subtitles, extraSubtitleTracks])
 
-  const selectedSubtitle = useMemo(
+  useEffect(() => {
+    currentTimeRef.current = currentTime
+  }, [currentTime])
+
+    const selectedSubtitle = useMemo(
     () => effectiveSubtitles.find((subtitle) => subtitle.id === selectedSubtitleId),
     [selectedSubtitleId, effectiveSubtitles]
   )
@@ -1949,6 +2250,10 @@ export function MediaPlayer({
       Boolean(source.directClientPlayback) ||
       Boolean(vaFromProxy) ||
       isVaplayerViewerCdnHost(playbackUrl)
+    // Viewer-stamped (directClientPlayback) CDN hosts keep null-bridge even with ?token=.
+    const viewerStampedCdn =
+      Boolean(source.directClientPlayback) &&
+      isVaplayerViewerCdnHost(playbackUrl, { allowTokenized: true })
     const directHeaders =
       source.clientPlaybackHeaders ??
       (vaFromProxy?.headers as Record<string, string> | undefined) ??
@@ -2208,11 +2513,16 @@ export function MediaPlayer({
       let fatalMediaRetries = 0
       const DefaultLoader = Hls.DefaultConfig.loader
       const VaNullBridgeLoader =
-        isDirectClientPlayback && isVaplayerViewerCdnHost(playbackUrl)
+        isDirectClientPlayback &&
+        (viewerStampedCdn || isVaplayerViewerCdnHost(playbackUrl))
           ? class extends DefaultLoader {
               load(context: any, config: any, callbacks: any) {
                 const requestUrl = String(context?.url || "")
-                if (!isVaplayerViewerCdnHost(requestUrl)) {
+                if (
+                  !isVaplayerViewerCdnHost(requestUrl, {
+                    allowTokenized: viewerStampedCdn,
+                  })
+                ) {
                   return super.load(context, config, callbacks)
                 }
                 const responseType =
@@ -2287,8 +2597,13 @@ export function MediaPlayer({
 
           if (isDirectClientPlayback) {
             // VAPlayer/etc: playlists OK on viewer Origin; segments often 403.
-            // Browsers cannot spoof Referer/Origin — tunnel segments via proxy.
-            if (shouldTunnelDirectClientSegment(requestUrl)) {
+            // Browsers cannot spoof Referer/Origin — tunnel segments via proxy
+            // UNLESS this is a viewer-stamped VA/VS CDN host (VPS is CF-banned).
+            if (
+              shouldTunnelDirectClientSegment(requestUrl, {
+                viewerStamped: viewerStampedCdn,
+              })
+            ) {
               const requestToken =
                 resolveRequestToken(requestUrl) ||
                 resolveRequestToken(playbackUrl) ||
@@ -2305,7 +2620,11 @@ export function MediaPlayer({
             // preflight is skipped. Viewer IP + tokenized URL is the auth.
             // Drop hls.js Accept (application/vnd.apple.mpegurl) — that alone
             // triggers OPTIONS and kills playback on chillflix origins.
-            if (isVaplayerViewerCdnHost(requestUrl)) {
+            if (
+              isVaplayerViewerCdnHost(requestUrl, {
+                allowTokenized: viewerStampedCdn,
+              })
+            ) {
               return { ...initParams, url: requestUrl, headers: new Headers() }
             }
             const headers = new Headers(initParams.headers)
@@ -2365,7 +2684,11 @@ export function MediaPlayer({
           const requestUrl = normalizeCinemacityCdnPlaybackUrl(url)
 
           if (isDirectClientPlayback) {
-            if (shouldTunnelDirectClientSegment(requestUrl)) {
+            if (
+              shouldTunnelDirectClientSegment(requestUrl, {
+                viewerStamped: viewerStampedCdn,
+              })
+            ) {
               const requestToken =
                 resolveRequestToken(requestUrl) ||
                 resolveRequestToken(playbackUrl) ||
@@ -2380,7 +2703,11 @@ export function MediaPlayer({
               return
             }
             xhr.open("GET", requestUrl, true)
-            if (isVaplayerViewerCdnHost(requestUrl)) {
+            if (
+              isVaplayerViewerCdnHost(requestUrl, {
+                allowTokenized: viewerStampedCdn,
+              })
+            ) {
               return
             }
             for (const [key, value] of Object.entries(directHeaders)) {
@@ -3870,13 +4197,15 @@ export function MediaPlayer({
     if (controlsTimeoutRef.current) {
       clearTimeout(controlsTimeoutRef.current)
     }
+    // Partner: hide Movy bottom chrome on the same idle window as VidFast's
+    // center play/pause (≈3s). Stay up while a sheet/menu is open.
     if (!menuOpenRef.current) {
       controlsTimeoutRef.current = window.setTimeout(
         () => setShowControls(false),
-        3000
+        source.videasyPlayerSurface ? 2800 : 3000,
       )
     }
-  }, [])
+  }, [source.videasyPlayerSurface])
 
   useEffect(() => {
     if (!controlsWakeRef) return
@@ -3891,7 +4220,14 @@ export function MediaPlayer({
     if (watchPartyGuest) return
 
     const video = videoRef.current
-    if (!video) return
+    // Iframe partner embeds have no <video> in parent — still wake Movy chrome.
+    if (!video) {
+      if (source.videasyPlayerSurface) {
+        setShowControls(true)
+        handleMouseMove()
+      }
+      return
+    }
 
     // Same as chillflix.lol Watch click: prime unlock in this gesture, then sound.
     primeAutoplaySoundUnlock()
@@ -3979,8 +4315,92 @@ export function MediaPlayer({
     }
   }, [applyAutoplayUnmute, isMuted, pendingAutoplayUnmute, watchPartyGuest])
 
+  const postToPlayFrame = (payload: Record<string, unknown>) => {
+    try {
+      const frame = containerRef.current?.querySelector("iframe") as
+        | HTMLIFrameElement
+        | null
+        | undefined
+      frame?.contentWindow?.postMessage({ type: "cfplay", ...payload }, "*")
+      // VidFast native envelope (often stubbed upstream; harmless if ignored)
+      if (payload.action === "playPause") {
+        frame?.contentWindow?.postMessage(
+          { command: isPlaying ? "pause" : "play" },
+          "*",
+        )
+      } else if (payload.action === "play" || payload.action === "pause") {
+        frame?.contentWindow?.postMessage({ command: payload.action }, "*")
+      } else if (payload.action === "seek" && typeof payload.time === "number") {
+        frame?.contentWindow?.postMessage(
+          { command: "seek", time: payload.time },
+          "*",
+        )
+      } else if (payload.action === "getState") {
+        frame?.contentWindow?.postMessage({ command: "getStatus" }, "*")
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+
+  const retargetVidfastServer = (server: string) => {
+    try {
+      const frame = containerRef.current?.querySelector("iframe") as
+        | HTMLIFrameElement
+        | null
+        | undefined
+      if (!frame?.src) return
+      const u = new URL(frame.src, window.location.origin)
+      u.searchParams.set("server", server)
+      // Keep continue position when flipping servers on direct embed.
+      if (currentTime > 0.5) u.searchParams.set("startAt", String(Math.floor(currentTime)))
+      frame.src = u.toString()
+      setPartnerPlaybackReady(false)
+      setIsLoading(true)
+    } catch {
+      /* ignore */
+    }
+  }
+
   const togglePlay = () => {
     if (watchPartyGuest) return
+
+    if (isIframeEmbed && source.videasyPlayerSurface) {
+      setAutoplayBlocked(false)
+      setPendingAutoplayUnmute(false)
+
+      // Direct VidFast stubs inbound play/pause — remount with startAt + autoplay
+      // flag (never about:blank). /fast uses cfplay on the real <video>.
+      if (isVidfastDirectEmbed) {
+        try {
+          const frame = containerRef.current?.querySelector("iframe") as
+            | HTMLIFrameElement
+            | null
+            | undefined
+          const raw = frame?.src && frame.src !== "about:blank" ? frame.src : source.url
+          if (raw) {
+            const u = new URL(raw, window.location.origin)
+            const t = Math.max(0, Math.floor(currentTime || 0))
+            if (t > 0) u.searchParams.set("startAt", String(t))
+            const nextPlay = !isPlaying
+            u.searchParams.set("autoplay", nextPlay ? "true" : "false")
+            u.searchParams.set("autoPlay", nextPlay ? "true" : "false")
+            if (frame) frame.src = u.toString()
+            setIsPlaying(nextPlay)
+            setShowControls(true)
+          }
+        } catch {
+          postToPlayFrame({ action: "getState" })
+          postToPlayFrame({ action: "playPause" })
+        }
+        return
+      }
+
+      // Same-origin /fast inject owns <video> via cfplay.
+      postToPlayFrame({ action: "playPause" })
+      setIsPlaying((prev) => !prev)
+      return
+    }
 
     const video = videoRef.current
     if (!video) return
@@ -4000,12 +4420,66 @@ export function MediaPlayer({
 
   const applyVideoSeek = useCallback(
     (timeSec: number) => {
-      if (watchPartyGuest || !videoRef.current) return
+      if (watchPartyGuest) return
 
-      const video = videoRef.current
       const clamped = Math.max(0, Number.isFinite(timeSec) ? timeSec : 0)
       const maxSeek = duration > 1 ? Math.max(0, duration - 0.5) : clamped
       const target = Math.min(clamped, maxSeek)
+
+      if (isIframeEmbed && source.videasyPlayerSurface) {
+        partnerSeekHoldRef.current = {
+          target,
+          until: Date.now() + 3200,
+        }
+        try {
+          const frame = containerRef.current?.querySelector("iframe") as
+            | HTMLIFrameElement
+            | null
+            | undefined
+          frame?.contentWindow?.postMessage(
+            { type: "cfplay", action: "seek", time: target },
+            "*",
+          )
+          frame?.contentWindow?.postMessage(
+            { command: "seek", time: target },
+            "*",
+          )
+          // Direct VidFast stubs seek — remount with startAt (never about:blank).
+          if (isVidfastDirectEmbed) {
+            const raw =
+              frame?.src && frame.src !== "about:blank"
+                ? frame.src
+                : String(source.url || "")
+            if (raw) {
+              const u = new URL(raw, window.location.origin)
+              u.searchParams.set("startAt", String(Math.floor(target)))
+              u.searchParams.set("autoplay", "true")
+              u.searchParams.set("autoPlay", "true")
+              if (frame) frame.src = u.toString()
+              setIsPlaying(true)
+              setIsLoading(true)
+              // Confirm position via PLAYER_EVENT after remount.
+              window.setTimeout(() => {
+                try {
+                  frame?.contentWindow?.postMessage({ command: "getStatus" }, "*")
+                } catch {
+                  /* ignore */
+                }
+              }, 1200)
+            }
+          }
+        } catch {
+          /* ignore */
+        }
+        skipPlaybackTimeRef.current = target
+        onPlaybackTimeRef.current?.(target)
+        setCurrentTime(target)
+        reportPlaybackSync()
+        return
+      }
+
+      if (!videoRef.current) return
+      const video = videoRef.current
       const wasPlaying = !video.paused && !video.ended
 
       // SEEK_FIX_NO_STARTLOAD: HLS.js loads the right segment from video.currentTime.
@@ -4021,7 +4495,15 @@ export function MediaPlayer({
         void video.play().catch(() => undefined)
       }
     },
-    [duration, reportPlaybackSync, watchPartyGuest]
+    [
+      duration,
+      reportPlaybackSync,
+      watchPartyGuest,
+      isIframeEmbed,
+      isVidfastDirectEmbed,
+      source.videasyPlayerSurface,
+      source.url,
+    ]
   )
 
   const handleSeek = (val: number[]) => {
@@ -4072,14 +4554,22 @@ export function MediaPlayer({
 
   // Keep chrome (esp. settings) reachable during reconnect / cold load — do not
   // auto-hide controls while a status message is up or startup is still pending.
+  // Partner: hide chrome until ready, then idle-hide with VidFast (not always-on).
+  const partnerChromePending =
+    Boolean(source.videasyPlayerSurface) &&
+    !isVidfastDirectEmbed &&
+    !partnerPlaybackReady &&
+    !hasPlayedOnce &&
+    currentTime < 0.5
+
   const keepChromeVisible =
     Boolean(sourceStatusMessage) ||
     settingsOpen ||
     episodesOpen ||
-    (isLoading && !hasPlayedOnce)
+    (isLoading && !hasPlayedOnce && !source.videasyPlayerSurface)
 
   const controlsOverlayVisible =
-    showControls || !isPlaying || keepChromeVisible
+    !partnerChromePending && (showControls || !isPlaying || keepChromeVisible)
 
   useEffect(() => {
     needsPlaybackTimeUiRef.current = controlsOverlayVisible
@@ -4469,6 +4959,113 @@ export function MediaPlayer({
   }
 
   const handleQualityChange = (level: number) => {
+    // VidFast iframe: no local HLS in parent — update badge + ask partner (/fast
+    // inject or same-origin) to lock the matching rendition height.
+    if (source.videasyPlayerSurface) {
+      let height = 0
+      if (level === -2160) height = 2160
+      else if (level < 0) height = 0
+      else {
+        const row = qualities.find((q) => q.index === level)
+        height = row?.height || 0
+      }
+      const nextIndex =
+        level < 0 && level !== -2160
+          ? -1
+          : level === -2160
+            ? qualities.find((q) => (q.height || 0) >= 2160)?.index ?? 0
+            : level
+      manualQualityRef.current = nextIndex
+      setCurrentQuality(nextIndex)
+      try {
+        const frame = containerRef.current?.querySelector("iframe") as
+          | HTMLIFrameElement
+          | null
+          | undefined
+        const label =
+          height >= 2160
+            ? "2160p"
+            : height >= 1080
+              ? "1080p"
+              : height >= 720
+                ? "720p"
+                : height >= 480
+                  ? "480p"
+                  : "auto"
+        frame?.contentWindow?.postMessage(
+          { type: "cfplay", action: "setQuality", height, quality: label },
+          "*",
+        )
+        frame?.contentWindow?.postMessage(
+          { command: "setQuality", quality: label, height },
+          "*",
+        )
+        frame?.contentWindow?.postMessage(
+          { method: "setQuality", quality: label, height },
+          "*",
+        )
+        frame?.contentWindow?.postMessage(
+          { player: true, action: "setQuality", value: label, height },
+          "*",
+        )
+        // Same-origin /fast: set HLS currentLevel by height when reachable.
+        try {
+          const w = frame?.contentWindow as
+            | (Window & {
+                __cfSetQualityHeight?: (h: number) => boolean
+              })
+            | null
+            | undefined
+          if (w && height > 0 && typeof w.__cfSetQualityHeight === "function") {
+            w.__cfSetQualityHeight(height)
+          } else if (w && height > 0) {
+            const doc = w.document
+            const video = doc?.querySelector("video") as
+              | (HTMLVideoElement & { hls?: { levels?: Array<{ height?: number }>; currentLevel?: number } })
+              | null
+            const hls = video?.hls
+            if (hls?.levels?.length) {
+              let best = -1
+              let bestDelta = Infinity
+              hls.levels.forEach((lvl, idx) => {
+                const lh = Number(lvl?.height) || 0
+                if (!lh) return
+                const d = Math.abs(lh - height)
+                if (d < bestDelta) {
+                  bestDelta = d
+                  best = idx
+                }
+              })
+              if (best >= 0) hls.currentLevel = best
+            }
+          }
+        } catch {
+          /* cross-origin direct embed — remount with quality hint below */
+        }
+        // Direct VidFast has no setQuality API — remount with quality + startAt
+        // so the badge sticks and partner can honor an optional quality param.
+        if (isVidfastDirectEmbed && frame?.src) {
+          try {
+            const u = new URL(frame.src, window.location.origin)
+            if (height > 0) u.searchParams.set("quality", label)
+            else u.searchParams.delete("quality")
+            if (currentTime > 0.5) {
+              u.searchParams.set("startAt", String(Math.floor(currentTime)))
+            }
+            u.searchParams.set("autoPlay", "true")
+            frame.src = u.toString()
+            setPartnerPlaybackReady(false)
+            setIsLoading(true)
+          } catch {
+            /* ignore */
+          }
+        }
+      } catch {
+        /* ignore */
+      }
+      return
+    }
+
     if (applyInStreamQuality(level)) return
 
     const providerQualities = providerQualitiesRef.current
@@ -4822,10 +5419,76 @@ export function MediaPlayer({
     toggleFullscreen()
   }
 
+  // Bare Vidy: partner player only + auto-hiding Back (no Chillflix chrome).
+  if (isBareVidyEmbed) {
+    return (
+      <div
+        className="relative size-full overflow-hidden bg-black"
+        onMouseMove={(e) => {
+          const btn = e.currentTarget.querySelector("[data-cf-bare-back]") as HTMLElement | null
+          if (!btn) return
+          btn.style.opacity = "1"
+          btn.style.pointerEvents = "auto"
+          window.clearTimeout((btn as any).__cfHide)
+          ;(btn as any).__cfHide = window.setTimeout(() => {
+            btn.style.opacity = "0"
+            btn.style.pointerEvents = "none"
+          }, 2500)
+        }}
+      >
+        <iframe
+          key={source.id}
+          title="Playback"
+          src={source.url}
+          className="h-full w-full border-0 bg-black"
+          allowFullScreen
+          referrerPolicy="origin"
+          allow="accelerometer; autoplay *; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen *"
+          onLoad={(e) => {
+            setIsLoading(false)
+            setIsPlaying(true)
+            playbackReadyRef.current?.({ currentTime: 0, bufferedSeconds: 1 })
+            const root = e.currentTarget.parentElement as HTMLElement | null
+            const btn = root?.querySelector("[data-cf-bare-back]") as HTMLElement | null
+            if (!btn) return
+            window.clearTimeout((btn as any).__cfHide)
+            ;(btn as any).__cfHide = window.setTimeout(() => {
+              btn.style.opacity = "0"
+              btn.style.pointerEvents = "none"
+            }, 2500)
+          }}
+        />
+        {/* Solid pad — covers partner title/year under Back (does not fade). */}
+        <div
+          aria-hidden="true"
+          data-cf-bare-title-mask="1"
+          className="pointer-events-none absolute left-0 top-0 z-[2147483000] h-[6.5rem] w-full bg-black"
+        />
+        <button
+          type="button"
+          data-cf-bare-back="1"
+          aria-label="Back"
+          onClick={() => {
+            if (window.history.length > 1) window.history.back()
+            else window.location.href = "/"
+          }}
+          className="absolute left-3 top-3 z-[2147483001] rounded-md bg-black px-3 py-1.5 text-sm font-medium text-white shadow-lg transition-opacity duration-300 hover:bg-black"
+          style={{ opacity: 1 }}
+        >
+          Back
+        </button>
+      </div>
+    )
+  }
+
   return (
     <div
       ref={containerRef}
-      className={`group relative size-full overflow-hidden bg-black${parentHostedEmbed ? " movy-embed-host" : ""}`}
+      className={`group relative size-full overflow-hidden bg-black${
+        parentHostedEmbed || source.videasyPlayerSurface ? " movy-embed-host" : ""
+      }${
+        source.videasyPlayerSurface && controlsOverlayVisible ? " movy-chrome-on" : ""
+      }`}
       onPointerDown={watchPartyGuest ? undefined : handlePointerDown}
       onMouseMove={handleMouseMove}
       onMouseLeave={(event) => {
@@ -4847,7 +5510,10 @@ export function MediaPlayer({
         style={{
           top: "calc(-1 * env(safe-area-inset-top, 0px))",
           right: "calc(-1 * env(safe-area-inset-right, 0px))",
-          bottom: "calc(-1 * env(safe-area-inset-bottom, 0px))",
+          // Partner embed: full-bleed frame (don't inset — that collapsed VidFast into PiP).
+          bottom: source.videasyPlayerSurface
+            ? "0px"
+            : "calc(-1 * env(safe-area-inset-bottom, 0px))",
           left: "calc(-1 * env(safe-area-inset-left, 0px))",
           transform: `translate(${videoTranslate.x}px, ${videoTranslate.y}px) scale(${videoScale})`,
           touchAction: zoomGestureActive ? "none" : "manipulation",
@@ -4860,28 +5526,32 @@ export function MediaPlayer({
               title="Playback"
               src={source.url}
               className={
-                source.videasyPlayerSurface
-                  ? "absolute border-0 bg-black pointer-events-none"
-                  : "h-full w-full border-0 bg-black"
+                // Never let partner chrome eat taps — Movy owns transport; direct
+                // VidFast also gets pe-none so their pause/−10/+10 never surface.
+                "h-full w-full border-0 bg-black"
               }
-              style={
-                source.videasyPlayerSurface
-                  ? {
-                      // Crop partner chrome (top bar + bottom controls + corner marks).
-                      // Scale so the video plane fills Chillflix MediaPlayer.
-                      top: "-8%",
-                      left: "-2%",
-                      width: "104%",
-                      height: "116%",
-                      transform: "scale(1.04)",
-                      transformOrigin: "center center",
-                    }
-                  : undefined
-              }
+              // Do not sandbox — VidFast shows "Please Disable Sandbox" and blanks video.
               allowFullScreen
               referrerPolicy="origin"
               allow="accelerometer; autoplay *; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen *"
               onLoad={() => {
+                if (source.videasyPlayerSurface) {
+                  // Document shell loaded — wait for partner ready via postMessage.
+                  try {
+                    const frame = containerRef.current?.querySelector("iframe") as
+                      | HTMLIFrameElement
+                      | null
+                      | undefined
+                    frame?.contentWindow?.postMessage(
+                      { type: "cfplay", action: "getState" },
+                      "*",
+                    )
+                    frame?.contentWindow?.postMessage({ command: "getStatus" }, "*")
+                  } catch {
+                    /* ignore */
+                  }
+                  return
+                }
                 setIsLoading(false)
                 setIsPlaying(true)
                 playbackReadyRef.current?.({
@@ -4890,6 +5560,8 @@ export function MediaPlayer({
                 })
               }}
             />
+            {/* Partner chrome is stripped inside /fast via wipeChrome — no
+                parent black pads (those just hid controls over the picture). */}
           </div>
         ) : (
           <video
@@ -4906,7 +5578,8 @@ export function MediaPlayer({
           />
         )}
 
-        {selectedSubtitle && !isIframeEmbed ? (
+        {/* Local <video> CC stays inside the transform box. */}
+        {selectedSubtitle && selectedSubtitle.src && !isIframeEmbed ? (
           <CustomSubtitles
             url={selectedSubtitle.src}
             videoRef={videoRef}
@@ -4918,17 +5591,65 @@ export function MediaPlayer({
         ) : null}
       </div>
 
+      {/* When chrome is down, iframe is pe-none — this catcher wakes Movy on
+          any tap/move over the picture (timeline already had pe-auto). */}
+      {source.videasyPlayerSurface && !controlsOverlayVisible ? (
+        <div
+          aria-hidden
+          data-cf-partner-wake="1"
+          className="absolute inset-0 z-[12]"
+          onPointerDown={() => {
+            setShowControls(true)
+            handleMouseMove()
+          }}
+          onPointerMove={() => {
+            handleMouseMove()
+          }}
+        />
+      ) : null}
+
+      {/* Partner CC outside transform — above iframe/::after, works in fullscreen. */}
+      {selectedSubtitle && selectedSubtitle.src && source.videasyPlayerSurface ? (
+        <div
+          className={
+            isFullscreen
+              ? "pointer-events-none fixed inset-0 z-[2147483010]"
+              : "pointer-events-none absolute inset-0 z-[70]"
+          }
+          data-cf-partner-cc="1"
+        >
+          <CustomSubtitles
+            url={selectedSubtitle.src}
+            getCurrentTime={() => {
+              try {
+                const w = window as Window & { __cfPlayTime?: number }
+                if (typeof w.__cfPlayTime === "number") return w.__cfPlayTime
+              } catch {
+                /* ignore */
+              }
+              return currentTimeRef.current
+            }}
+            delaySec={subtitleStyle.delaySec}
+            fontScale={subtitleStyle.fontScale}
+            backgroundOpacity={subtitleStyle.backgroundOpacity}
+            onLoadError={handleSubtitleLoadError}
+          />
+        </div>
+      ) : null}
+
       {/*
         Blank <video> looks like a grey screen while we resolve/switch providers.
         Old condition hid this spinner whenever any sources existed — exactly when
         failover / “finding a server” happens. Always show chrome until first frames.
       */}
       {/* Resume remounts (stall/CF recovery) keep continueTime high — never flash
-          "Starting playback…" over a mid-watch reconnect; that felt like a restart. */}
+          "Starting playback…" over a mid-watch reconnect; that felt like a restart.
+          VidFast/partner surface already shows its own fetch chrome — skip ours. */}
       {isLoading &&
       !isPlaying &&
       currentTime < 0.15 &&
       !hasPlayedOnce &&
+      !source.videasyPlayerSurface &&
       !(continueTime > 0.5 || skipPlaybackTimeRef.current > 0.5) ? (
         <div className="pointer-events-none absolute inset-0 z-10 bg-black/60">
           <div className="absolute inset-0 flex items-center justify-center">
@@ -5075,11 +5796,14 @@ export function MediaPlayer({
         }
         isLoading={isLoading}
         hideTransportControls={
-          Boolean(sources?.length) &&
-          !(duration > 0.05 || currentTime > 0.5) &&
-          (Boolean(sourcesLoadingMore) ||
-            Boolean(activeTestingProviderId) ||
-            isLoading)
+          source.videasyPlayerSurface
+            ? // Partner owns −10/pause/+10 in the iframe — never stack Movy center.
+              true
+            : Boolean(sources?.length) &&
+              !(duration > 0.05 || currentTime > 0.5) &&
+              (Boolean(sourcesLoadingMore) ||
+                Boolean(activeTestingProviderId) ||
+                isLoading)
         }
         watchPartyGuest={watchPartyGuest}
         onDoubleClick={toggleFullscreen}
@@ -5120,13 +5844,63 @@ export function MediaPlayer({
         qualities={qualities}
         currentQuality={currentQuality}
         onQualityChange={handleQualityChange}
-        sources={sources}
-        currentSourceId={source.id}
-        onSelectSource={onSelectSource}
-        onRequestProvider={onRequestProvider}
-        sourcesLoadingMore={sourcesLoadingMore}
-        sourceStatusMessage={sourceStatusMessage}
-        onRefetchSources={onRefetchSources}
+        sources={
+          source.videasyPlayerSurface && partnerFrameSources.length
+            ? partnerFrameSources.map((s) => ({
+                id: s.id,
+                // Movy Source rows key off providerId; language rows use quality.
+                label: s.label,
+                quality: s.label,
+                provider: s.provider,
+                providerId: s.provider || s.id,
+              }))
+            : sources
+        }
+        currentSourceId={
+          source.videasyPlayerSurface
+            ? partnerFrameSourceId || source.id
+            : source.id
+        }
+        onSelectSource={(id) => {
+          if (source.videasyPlayerSurface && String(id).startsWith("cfplay-")) {
+            const index = Number(String(id).slice("cfplay-".length))
+            if (Number.isFinite(index)) {
+              const row = partnerFrameSources.find((s) => s.id === String(id))
+              postToPlayFrame({ action: "pickSource", index })
+              if (row?.provider) retargetVidfastServer(row.provider)
+              setPartnerFrameSourceId(String(id))
+            }
+            return
+          }
+          // Provider row id may be "titan" / "lyra" / "alfa" when listed as providerId.
+          if (source.videasyPlayerSurface && partnerFrameProviders.includes(String(id))) {
+            postToPlayFrame({ action: "switchProvider", provider: String(id) })
+            retargetVidfastServer(String(id))
+            const row = partnerFrameSources.find((s) => s.provider === String(id))
+            if (row) setPartnerFrameSourceId(row.id)
+            return
+          }
+          void onSelectSource?.(id)
+        }}
+        onRequestProvider={
+          source.videasyPlayerSurface
+            ? (providerId) => {
+                postToPlayFrame({ action: "switchProvider", provider: providerId })
+                retargetVidfastServer(providerId)
+              }
+            : onRequestProvider
+        }
+        sourcesLoadingMore={
+          source.videasyPlayerSurface
+            ? partnerFrameSources.length === 0 && !partnerPlaybackReady
+            : sourcesLoadingMore
+        }
+        sourceStatusMessage={
+          source.videasyPlayerSurface && partnerFrameSources.length === 0
+            ? "Locating a server…"
+            : sourceStatusMessage
+        }
+        onRefetchSources={source.videasyPlayerSurface ? undefined : onRefetchSources}
         unavailableProviders={unavailableProviders}
         sourceHealth={sourceHealth}
         activeTestingProviderId={activeTestingProviderId}
@@ -5156,12 +5930,29 @@ export function MediaPlayer({
             : tvNavigation
         }
         externalSubtitlesLoading={externalSubtitlesLoading}
-        showRealProviderNames={showRealProviderNames}
-        hiddenProviderIds={hiddenProviderIds}
-        enabledProviderIds={enabledProviderIds}
+        showRealProviderNames={
+          source.videasyPlayerSurface ? true : showRealProviderNames
+        }
+        hiddenProviderIds={
+          source.videasyPlayerSurface ? [] : hiddenProviderIds
+        }
+        enabledProviderIds={
+          source.videasyPlayerSurface
+            ? [
+                "alfa",
+                "bravo",
+                "charlie",
+                "delta",
+                "echo",
+                "fox",
+                "golf",
+                "hotel",
+              ]
+            : enabledProviderIds
+        }
         mobileControlsTopInset={mobileControlsTopInset}
-        parentHostedEmbed={parentHostedEmbed}
-        iframeEmbed={isIframeEmbed}
+        parentHostedEmbed={parentHostedEmbed || Boolean(source.videasyPlayerSurface)}
+        iframeEmbed={playerControlsIframeEmbed}
         mediaTitle={watchMeta?.title}
         mediaId={watchMeta?.id}
         mediaType={watchMeta?.type}
@@ -5171,12 +5962,21 @@ export function MediaPlayer({
         ratingCert={watchMeta?.contentRating}
         ratingAdvisories={watchMeta?.contentAdvisories}
         onBack={
-          parentHostedEmbed
-            ? () => postEmbedMessage("CHILLFLIX_EMBED_PARENT_BACK", {})
-            : undefined
+          source.videasyPlayerSurface
+            ? () => {
+                try {
+                  if (window.history.length > 1) window.history.back()
+                  else window.location.href = "/"
+                } catch {
+                  window.location.href = "/"
+                }
+              }
+            : parentHostedEmbed
+              ? () => postEmbedMessage("CHILLFLIX_EMBED_PARENT_BACK", {})
+              : undefined
         }
         onOpenParty={
-          parentHostedEmbed
+          parentHostedEmbed && !source.videasyPlayerSurface
             ? () => postEmbedMessage("CHILLFLIX_EMBED_OPEN_PARTY", {})
             : undefined
         }
