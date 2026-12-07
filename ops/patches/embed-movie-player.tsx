@@ -61,7 +61,11 @@ function EmbedMoviePlayerInner({ watchMeta }: EmbedMoviePlayerProps) {
 
     return (
         <div className="flex h-full min-h-0 flex-col">
-            <BareVidyForcePlayer mediaType="movie" mediaId={mergedWatchMeta.id} />
+            <BareVidyForcePlayer
+                mediaType="movie"
+                mediaId={mergedWatchMeta.id}
+                title={mergedWatchMeta.title}
+            />
         </div>
     )
 }

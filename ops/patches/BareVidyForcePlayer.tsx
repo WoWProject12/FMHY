@@ -7,21 +7,25 @@ type BareVidyForcePlayerProps = {
   mediaId: number | string
   season?: number | string
   episode?: number | string
+  title?: string
 }
 
-function buildVidyProxySrc(props: BareVidyForcePlayerProps): string {
+/** Public Vidrift embed URL — no Chillflix player, no grant, no sandbox. */
+function buildVidriftEmbedSrc(props: BareVidyForcePlayerProps): string {
   const id = encodeURIComponent(String(props.mediaId))
   if (props.mediaType === "tv") {
     const s = Math.max(1, Number(props.season) || 1)
     const e = Math.max(1, Number(props.episode) || 1)
-    return `/vidy-proxy/tv/${id}/${s}/${e}?color=8B5CF6&autoplay=true`
+    const base = `https://embed.vidrift.net/embed/tv/${id}/${s}/${e}`
+    return props.title ? `${base}?title=${encodeURIComponent(props.title)}` : base
   }
-  return `/vidy-proxy/movie/${id}?color=8B5CF6&autoplay=true`
+  const base = `https://embed.vidrift.net/embed/movie/${id}`
+  return props.title ? `${base}?title=${encodeURIComponent(props.title)}` : base
 }
 
-/** Full-bleed Vidy player (proxied) + auto-hiding Back. No Chillflix chrome. */
+/** Full-bleed Vidrift iframe only + auto-hiding Back. */
 export function BareVidyForcePlayer(props: BareVidyForcePlayerProps) {
-  const src = buildVidyProxySrc(props)
+  const src = buildVidriftEmbedSrc(props)
   const [backVisible, setBackVisible] = useState(true)
   const hideTimer = useRef<number | null>(null)
 
@@ -47,10 +51,9 @@ export function BareVidyForcePlayer(props: BareVidyForcePlayerProps) {
       <iframe
         title="Playback"
         src={src}
-        className="h-full w-full border-0 bg-black"
+        className="absolute inset-0 h-full w-full border-0 bg-black"
         allowFullScreen
-        referrerPolicy="origin"
-        allow="accelerometer; autoplay *; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen *"
+        allow="autoplay; fullscreen"
         onLoad={bumpBack}
       />
       <button

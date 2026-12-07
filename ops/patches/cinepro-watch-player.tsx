@@ -123,13 +123,14 @@ export function CineProWatchPlayer({
     embedMode = false,
     embedOptions,
 }: CineProWatchPlayerProps) {
-    // FORCE: Chillflix player disabled — Vidy only (proxied /vidy-proxy).
+    // FORCE: Chillflix player disabled — bare Vidrift embed only (no sandbox).
     return (
         <BareVidyForcePlayer
             mediaType={mediaType}
             mediaId={mediaId}
             season={season}
             episode={episode}
+            title={watchMeta?.title}
         />
     )
 

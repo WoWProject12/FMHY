@@ -146,6 +146,7 @@ export const MediaPlayerModal: React.FC<MediaPlayerModalProps> = ({
                 mediaId={mediaId}
                 season={currentSeason}
                 episode={currentEpisode}
+                title={title}
             />
         </div>
     )
