@@ -265,8 +265,134 @@ function patchPlayerJs(body) {
   s = s.replace(/https?:\/\/discord\.gg\/JxgRaYMVHF/gi, "")
   s = s.replace(/discord\.gg\/JxgRaYMVHF/gi, "")
   s = s.replace(/fatal-discord/g, "fatal-discord-cf-hidden")
+
+  // Expose source controls to Chillflix overlay (same-scope closures).
+  if (!s.includes("window.__cfPlay")) {
+    s = s.replace(
+      /function pickSource\(idx\)\{/,
+      `window.__cfPlay=window.__cfPlay||{};
+window.__cfPlay.pickSource=function(i){try{pickSource(Number(i))}catch(e){}};
+window.__cfPlay.switchProvider=function(p){try{if(typeof switchProvider==="function")switchProvider(p)}catch(e){}};
+window.__cfPlay.getState=function(){try{return{sources:(streams||[]).map(function(x,i){return{index:i,label:String((x&&x.label)||("Server "+(i+1))),provider:String((x&&x.provider)||currentProvider||""),active:i===currentSource}}),providers:(providers||[]).slice(),currentProvider:String(currentProvider||""),currentSource:currentSource|0,ready:!!streamReady,title:(embedMeta&& (embedMeta.title||embedMeta.name))||""}}catch(e){return{sources:[],providers:[],currentProvider:"",currentSource:0,ready:false,title:""}}};
+window.__cfPlay.exit=function(){try{var b=document.getElementById("exitBtn");if(b)b.click();else if(history.length>1)history.back();else location.href="https://www.chillflix.lol/"}}catch(e){try{history.back()}catch(e2){}}};
+window.__cfPlay.playPause=function(){try{var v=typeof video!=="undefined"&&video?video:document.getElementById("video");if(!v)return;if(v.paused)v.play();else v.pause()}catch(e){}};
+function pickSource(idx){`,
+    )
+    s = s.replace(
+      /function updateServerPanel\(\)\{/,
+      `function updateServerPanel(){try{window.dispatchEvent(new CustomEvent("cfplay:sources",{detail:window.__cfPlay&&window.__cfPlay.getState?window.__cfPlay.getState():null}))}catch(e){}`,
+    )
+  }
   return s
 }
+
+function buildOverlayInject() {
+  // Chillflix shell over proxied player: hide partner chrome, drive pickSource/switchProvider.
+  return `<style data-cf-shell="1">
+html.cf-shell-on #labeledBar,html.cf-shell-on .top-bar,html.cf-shell-on #lbFoot,
+html.cf-shell-on #serverBtn,html.cf-shell-on #settingsBtn,html.cf-shell-on #subtitlesBtn,
+html.cf-shell-on #playBtn,html.cf-shell-on #rewindBtn,html.cf-shell-on #forwardBtn,
+html.cf-shell-on #muteBtn,html.cf-shell-on #volumeTrack,html.cf-shell-on .volume-wrap,
+html.cf-shell-on #progressTrack,html.cf-shell-on #timeLabel,html.cf-shell-on #centerToggle,
+html.cf-shell-on #centerBack,html.cf-shell-on #centerFwd,html.cf-shell-on #nextEpBtn,
+html.cf-shell-on #lbEpisodes,html.cf-shell-on #lbFs,html.cf-shell-on #castBtn,
+html.cf-shell-on #pipBtn,html.cf-shell-on #lockBtn,html.cf-shell-on #episodesBtn,
+html.cf-shell-on #exitBtn,html.cf-shell-on #fullscreenBtn,html.cf-shell-on #pauseCard,
+html.cf-shell-on #nextUpCard,html.cf-shell-on #introSkip,html.cf-shell-on #downloadPanel,
+html.cf-shell-on .title-eyebrow,html.cf-shell-on .title-main,html.cf-shell-on .title-sub,
+html.cf-shell-on #lbQuality,html.cf-shell-on #lbServer,html.cf-shell-on #lbSubs,
+html.cf-shell-on #lbDownload,html.cf-shell-on #lbNext,html.cf-shell-on #lbQualityMenu,
+html.cf-shell-on #lbSubsMenu,html.cf-shell-on #serverPanel,html.cf-shell-on #settingsPanel,
+html.cf-shell-on #subtitlesPanel,html.cf-shell-on #episodesPanel,html.cf-shell-on #flash,
+html.cf-shell-on #captionOverlay{display:none!important}
+#cf-shell{position:fixed;inset:0;z-index:2147483000;pointer-events:none;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#f5f5f5}
+#cf-shell *{box-sizing:border-box}
+#cf-shell .cf-pe{pointer-events:auto}
+#cf-top{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:10px;padding:12px 14px;background:linear-gradient(180deg,rgba(0,0,0,.82),rgba(0,0,0,.35) 70%,transparent);opacity:1;transition:opacity .25s}
+#cf-shell.cf-idle #cf-top,#cf-shell.cf-idle #cf-bottom{opacity:0;pointer-events:none}
+#cf-back,#cf-src-btn,#cf-pp{appearance:none;border:0;cursor:pointer;border-radius:999px;background:rgba(255,255,255,.1);color:#fff;font-weight:650;font-size:14px;min-height:40px;padding:0 14px}
+#cf-back{width:40px;padding:0;font-size:20px;line-height:1}
+#cf-brand{font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:#f5c451;font-weight:750;margin-right:auto}
+#cf-src-btn{border:1px solid rgba(245,196,81,.45);background:rgba(245,196,81,.12);color:#f5c451}
+#cf-bottom{position:absolute;left:0;right:0;bottom:0;padding:10px 14px 16px;background:linear-gradient(0deg,rgba(0,0,0,.85),rgba(0,0,0,.35) 75%,transparent);display:flex;align-items:center;gap:10px;transition:opacity .25s}
+#cf-seek{flex:1;accent-color:#f5c451;height:18px}
+#cf-time{font-size:12px;opacity:.8;min-width:84px;text-align:right;font-variant-numeric:tabular-nums}
+#cf-drawer{position:absolute;right:12px;top:58px;width:min(320px,calc(100vw - 24px));max-height:min(70vh,520px);overflow:auto;border-radius:14px;border:1px solid rgba(255,255,255,.12);background:linear-gradient(180deg,rgba(28,32,40,.98),rgba(12,14,18,.98));box-shadow:0 20px 60px rgba(0,0,0,.5);padding:12px;display:none}
+#cf-drawer.open{display:block}
+#cf-drawer h3{margin:0 0 8px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:rgba(255,255,255,.55);font-weight:700}
+#cf-drawer .cf-row{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
+#cf-drawer button{appearance:none;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.04);color:#fff;border-radius:10px;min-height:40px;padding:8px 12px;text-align:left;cursor:pointer;font-size:14px}
+#cf-drawer button.active{border-color:rgba(245,196,81,.7);background:rgba(245,196,81,.14);color:#f5c451}
+#cf-drawer button:disabled{opacity:.45;cursor:default}
+@media (max-width:640px){#cf-brand{font-size:11px}#cf-time{min-width:72px}}
+</style>
+<div id="cf-shell" class="cf-pe">
+  <div id="cf-top" class="cf-pe">
+    <button type="button" id="cf-back" class="cf-pe" aria-label="Back">‹</button>
+    <div id="cf-brand">Chillflix</div>
+    <button type="button" id="cf-src-btn" class="cf-pe">Sources</button>
+  </div>
+  <div id="cf-drawer" class="cf-pe" aria-label="Sources">
+    <h3>Provider</h3><div class="cf-row" id="cf-providers"></div>
+    <h3>Server</h3><div class="cf-row" id="cf-servers"></div>
+  </div>
+  <div id="cf-bottom" class="cf-pe">
+    <button type="button" id="cf-pp" class="cf-pe" aria-label="Play/Pause">Play</button>
+    <input id="cf-seek" class="cf-pe" type="range" min="0" max="0" step="0.1" value="0"/>
+    <div id="cf-time">0:00 / 0:00</div>
+  </div>
+</div>
+<script data-cf-shell-ui="1">(function(){
+try{document.documentElement.classList.add("cf-shell-on")}catch(e){}
+var shell=document.getElementById("cf-shell");
+var drawer=document.getElementById("cf-drawer");
+var providersEl=document.getElementById("cf-providers");
+var serversEl=document.getElementById("cf-servers");
+var seek=document.getElementById("cf-seek");
+var timeEl=document.getElementById("cf-time");
+var pp=document.getElementById("cf-pp");
+var idleTimer=null,seeking=false;
+function fmt(s){s=Math.max(0,Math.floor(s||0));var m=Math.floor(s/60),h=Math.floor(m/60);m=m%60;s=s%60;return (h?h+":":"")+String(m).padStart(h?2:1,"0")+":"+String(s).padStart(2,"0")}
+function video(){try{if(window.__cfPlay&&window.__cfPlay.getState){/*prefer live*/} }catch(e){}return document.getElementById("video")||document.querySelector("video")}
+function wake(){try{shell.classList.remove("cf-idle")}catch(e){}clearTimeout(idleTimer);idleTimer=setTimeout(function(){try{if(!drawer.classList.contains("open"))shell.classList.add("cf-idle")}catch(e){}},3200)}
+function api(){return window.__cfPlay||null}
+function render(state){
+  if(!state)return;
+  providersEl.innerHTML="";serversEl.innerHTML="";
+  (state.providers||[]).forEach(function(p){
+    var b=document.createElement("button");b.type="button";b.textContent=p;b.className=p===state.currentProvider?"active":"";
+    b.addEventListener("click",function(){var a=api();if(a&&a.switchProvider)a.switchProvider(p);wake()});
+    providersEl.appendChild(b);
+  });
+  (state.sources||[]).forEach(function(s){
+    var b=document.createElement("button");b.type="button";
+    b.textContent=(s.label||("Server "+(s.index+1)))+(s.provider?" · "+s.provider:"");
+    if(s.active)b.className="active";
+    b.addEventListener("click",function(){var a=api();if(a&&a.pickSource)a.pickSource(s.index);drawer.classList.remove("open");wake()});
+    serversEl.appendChild(b);
+  });
+  if(!(state.sources||[]).length){var e=document.createElement("button");e.type="button";e.disabled=true;e.textContent="Loading sources…";serversEl.appendChild(e)}
+}
+function refresh(){var a=api();if(a&&a.getState)render(a.getState())}
+document.getElementById("cf-back").addEventListener("click",function(){var a=api();if(a&&a.exit)a.exit();else history.back()});
+document.getElementById("cf-src-btn").addEventListener("click",function(){refresh();drawer.classList.toggle("open");wake()});
+pp.addEventListener("click",function(){var a=api();if(a&&a.playPause)a.playPause();else{var v=video();if(v){if(v.paused)v.play();else v.pause()}}wake()});
+seek.addEventListener("input",function(){seeking=true;wake()});
+seek.addEventListener("change",function(){var v=video();if(v){try{v.currentTime=Number(seek.value)||0}catch(e){}}seeking=false;wake()});
+window.addEventListener("cfplay:sources",function(ev){render(ev.detail|| (api()&&api().getState&&api().getState()))});
+document.addEventListener("click",function(){wake()},true);
+document.addEventListener("touchstart",function(){wake()},{passive:true,capture:true});
+document.addEventListener("mousemove",function(){wake()});
+setInterval(function(){
+  refresh();
+  var v=video();if(!v)return;
+  if(!seeking){seek.max=String(v.duration||0);seek.value=String(v.currentTime||0)}
+  timeEl.textContent=fmt(v.currentTime)+" / "+fmt(v.duration);
+  pp.textContent=v.paused?"Play":"Pause";
+},500);
+wake();
+var n=0,t=setInterval(function(){n++;refresh();if((api()&&api().getState)||n>80)clearInterval(t)},250);
+})();</script>`}
 
 function rewriteHtml(html) {
   let s = html
@@ -296,6 +422,10 @@ function rewriteHtml(html) {
   if (s.includes("<head>")) s = s.replace("<head>", `<head>${inject}`)
   else if (s.includes("<head ")) s = s.replace(/<head\b/, (m) => `${m}>${inject}<X-cf-head`)
   else s = inject + s
+
+  const overlay = buildOverlayInject()
+  if (s.includes("</body>")) s = s.replace("</body>", `${overlay}</body>`)
+  else s += overlay
   return s
 }
 
