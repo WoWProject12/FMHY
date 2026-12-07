@@ -6,7 +6,7 @@ import pathlib
 import subprocess
 import time
 
-PCV = f"vfwipe{time.strftime('%Y%m%dT%H%M%SZ')}"
+PCV = f"vfux{time.strftime('%Y%m%dT%H%M%SZ')}"
 FILES = [
     pathlib.Path(
         "/var/www/chillflix.pw/.next-embed48/static/chunks/9915-titlemask-20261207T021124Z-cd1e.js"
@@ -184,7 +184,7 @@ def patch(s: str) -> tuple[str, list[str]]:
         s = s.replace(old_seek, new_seek, 1)
         notes.append("seek startAt remount")
 
-    # playPause: getStatus only (never about:blank)
+    # playPause baseline (non-direct) — remount path applied later after helpers exist
     old_pp = (
         'fr&&fr.contentWindow&&fr.contentWindow.postMessage({type:"cfplay",action:"playPause"},"*");'
         "tF(function(p){return!p});"
@@ -194,11 +194,14 @@ def patch(s: str) -> tuple[str, list[str]]:
         'try{fr&&fr.contentWindow&&fr.contentWindow.postMessage({command:"getStatus"},"*");'
         'fr&&fr.contentWindow&&fr.contentWindow.postMessage({command:t_?"pause":"play"},"*")'
         "}catch(_gs){}"
-        # Do not flip isPlaying optimistically for direct — wait for PLAYER_EVENT
         "if(!(window.__cfIsVidfastDirect&&window.__cfIsVidfastDirect((fr&&fr.src)||D.url)))"
         "tF(function(p){return!p});"
     )
-    if old_pp in s and 'command:"getStatus"' not in s[s.find(old_pp) : s.find(old_pp) + 280]:
+    if (
+        old_pp in s
+        and 'command:"getStatus"' not in s[s.find(old_pp) : s.find(old_pp) + 280]
+        and "_np=!t_" not in s
+    ):
         s = s.replace(old_pp, new_pp, 1)
         notes.append("playPause via getStatus/PLAYER_EVENT")
 
@@ -222,7 +225,8 @@ def patch(s: str) -> tuple[str, list[str]]:
         s = s.replace(old_listen, new_listen, 1)
         notes.append("getStatus poll")
 
-    # Transport always visible; chrome show not gated
+    # Transport always visible; Movy chrome never auto-hides on partner surface
+    # (hiding left barren fullscreen with only a thin progress scrap).
     if "hideTransportControls:D.videasyPlayerSurface?!!tO&&!(t4>.5):" in s:
         s = s.replace(
             "hideTransportControls:D.videasyPlayerSurface?!!tO&&!(t4>.5):",
@@ -230,9 +234,82 @@ def patch(s: str) -> tuple[str, list[str]]:
             1,
         )
         notes.append("show transport")
-    if "show:D.videasyPlayerSurface&&tO&&t4<.5?!1:nM" in s:
-        s = s.replace("show:D.videasyPlayerSurface&&tO&&t4<.5?!1:nM", "show:nM", 1)
-        notes.append("show chrome")
+
+    # nM = controlsOverlayVisible — force true for videasy
+    if ",nM=D.videasyPlayerSurface||rc||!t_||nR;" not in s:
+        if ",nM=rc||!t_||nR;" in s:
+            s = s.replace(
+                ",nM=rc||!t_||nR;",
+                ",nM=D.videasyPlayerSurface||rc||!t_||nR;",
+                1,
+            )
+            notes.append("chrome always on for videasy")
+
+    # Skip 3s auto-hide timer on partner surface
+    old_timer = (
+        "rd(!0),tu.current&&clearTimeout(tu.current),r2.current||"
+        "(tu.current=window.setTimeout(()=>rd(!1),3e3))"
+    )
+    new_timer = (
+        "rd(!0),tu.current&&clearTimeout(tu.current),"
+        "D.videasyPlayerSurface||r2.current||"
+        "(tu.current=window.setTimeout(()=>rd(!1),3e3))"
+    )
+    if old_timer in s and "D.videasyPlayerSurface||r2.current||" not in s:
+        s = s.replace(old_timer, new_timer, 1)
+        notes.append("no auto-hide on partner")
+
+    # Direct play/pause: remount with startAt + autoplay flag (stubs ignore commands)
+    old_pp_block = (
+        'fr&&fr.contentWindow&&fr.contentWindow.postMessage({type:"cfplay",action:"playPause"},"*");'
+        'try{fr&&fr.contentWindow&&fr.contentWindow.postMessage({command:"getStatus"},"*");'
+        'fr&&fr.contentWindow&&fr.contentWindow.postMessage({command:t_?"pause":"play"},"*")'
+        "}catch(_gs){}"
+        "if(!(window.__cfIsVidfastDirect&&window.__cfIsVidfastDirect((fr&&fr.src)||D.url)))"
+        "tF(function(p){return!p});"
+    )
+    new_pp_block = (
+        'try{if(window.__cfIsVidfastDirect&&window.__cfIsVidfastDirect((fr&&fr.src)||D.url)){'
+        'var _raw=(fr&&fr.src&&fr.src!=="about:blank")?fr.src:String(D.url||"");'
+        "var _u=new URL(_raw,location.origin);"
+        "var _t=Math.max(0,Math.floor(Number(t4)||0));"
+        'if(_t>0)_u.searchParams.set("startAt",String(_t));'
+        "var _np=!t_;"
+        '_u.searchParams.set("autoplay",_np?"true":"false");'
+        '_u.searchParams.set("autoPlay",_np?"true":"false");'
+        "if(fr)fr.src=_u.toString();tF(_np);rd(!0);"
+        "}else{"
+        'fr&&fr.contentWindow&&fr.contentWindow.postMessage({type:"cfplay",action:"playPause"},"*");'
+        'fr&&fr.contentWindow&&fr.contentWindow.postMessage({command:"getStatus"},"*");'
+        'fr&&fr.contentWindow&&fr.contentWindow.postMessage({command:t_?"pause":"play"},"*");'
+        "tF(function(p){return!p})"
+        "}}catch(_gs){}"
+    )
+    if old_pp_block in s:
+        s = s.replace(old_pp_block, new_pp_block, 1)
+        notes.append("direct playPause remount")
+    elif (
+        'action:"playPause"},"*");try{fr&&fr.contentWindow&&fr.contentWindow.postMessage({command:"getStatus"}'
+        in s
+        and "autoPlay\",_np" not in s
+        and "_np=!t_" not in s
+    ):
+        # try looser replace of the try/getStatus block only when helpers exist
+        loose_old = (
+            'try{fr&&fr.contentWindow&&fr.contentWindow.postMessage({command:"getStatus"},"*");'
+            'fr&&fr.contentWindow&&fr.contentWindow.postMessage({command:t_?"pause":"play"},"*")'
+            "}catch(_gs){}"
+            "if(!(window.__cfIsVidfastDirect&&window.__cfIsVidfastDirect((fr&&fr.src)||D.url)))"
+            "tF(function(p){return!p});"
+        )
+        if loose_old in s:
+            s = s.replace(
+                'fr&&fr.contentWindow&&fr.contentWindow.postMessage({type:"cfplay",action:"playPause"},"*");'
+                + loose_old,
+                new_pp_block,
+                1,
+            )
+            notes.append("direct playPause remount")
 
     # Movy owns center transport — play/pause must be clickable (not iframe passthrough).
     play_pass = (

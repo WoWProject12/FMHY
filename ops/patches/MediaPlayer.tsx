@@ -4148,13 +4148,16 @@ export function MediaPlayer({
     if (controlsTimeoutRef.current) {
       clearTimeout(controlsTimeoutRef.current)
     }
+    // Partner embed: keep Movy chrome up — it is the only usable UI (iframe is
+    // pe-none / cross-origin), and hiding it leaves a barren fullscreen.
+    if (source.videasyPlayerSurface) return
     if (!menuOpenRef.current) {
       controlsTimeoutRef.current = window.setTimeout(
         () => setShowControls(false),
         3000
       )
     }
-  }, [])
+  }, [source.videasyPlayerSurface])
 
   useEffect(() => {
     if (!controlsWakeRef) return
@@ -4169,7 +4172,14 @@ export function MediaPlayer({
     if (watchPartyGuest) return
 
     const video = videoRef.current
-    if (!video) return
+    // Iframe partner embeds have no <video> in parent — still wake Movy chrome.
+    if (!video) {
+      if (source.videasyPlayerSurface) {
+        setShowControls(true)
+        handleMouseMove()
+      }
+      return
+    }
 
     // Same as chillflix.lol Watch click: prime unlock in this gesture, then sound.
     primeAutoplaySoundUnlock()
@@ -4311,12 +4321,30 @@ export function MediaPlayer({
       setAutoplayBlocked(false)
       setPendingAutoplayUnmute(false)
 
-      // Direct VidFast stubs play/pause commands — only getStatus/PLAYER_EVENT work.
-      // Never blank the iframe (white screen). Ask for status; Movy icon follows
-      // PLAYER_EVENT. Center play is pointer-events-none so taps hit the iframe.
+      // Direct VidFast stubs inbound play/pause — remount with startAt + autoplay
+      // flag (never about:blank). /fast uses cfplay on the real <video>.
       if (isVidfastDirectEmbed) {
-        postToPlayFrame({ action: "getState" })
-        postToPlayFrame({ action: "playPause" })
+        try {
+          const frame = containerRef.current?.querySelector("iframe") as
+            | HTMLIFrameElement
+            | null
+            | undefined
+          const raw = frame?.src && frame.src !== "about:blank" ? frame.src : source.url
+          if (raw) {
+            const u = new URL(raw, window.location.origin)
+            const t = Math.max(0, Math.floor(currentTime || 0))
+            if (t > 0) u.searchParams.set("startAt", String(t))
+            const nextPlay = !isPlaying
+            u.searchParams.set("autoplay", nextPlay ? "true" : "false")
+            u.searchParams.set("autoPlay", nextPlay ? "true" : "false")
+            if (frame) frame.src = u.toString()
+            setIsPlaying(nextPlay)
+            setShowControls(true)
+          }
+        } catch {
+          postToPlayFrame({ action: "getState" })
+          postToPlayFrame({ action: "playPause" })
+        }
         return
       }
 
@@ -4492,7 +4520,8 @@ export function MediaPlayer({
     (isLoading && !hasPlayedOnce && !source.videasyPlayerSurface)
 
   const controlsOverlayVisible =
-    !partnerChromePending && (showControls || !isPlaying || keepChromeVisible)
+    Boolean(source.videasyPlayerSurface) ||
+    (!partnerChromePending && (showControls || !isPlaying || keepChromeVisible))
 
   useEffect(() => {
     needsPlaybackTimeUiRef.current = controlsOverlayVisible
@@ -5312,7 +5341,7 @@ export function MediaPlayer({
           return
         }
 
-        setShowControls(false)
+        if (!source.videasyPlayerSurface) setShowControls(false)
       }}
       onDoubleClick={watchPartyGuest ? undefined : handleContainerDoubleClick}
     >
