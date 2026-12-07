@@ -224,11 +224,20 @@ export async function resolveVaplayerClient(params: {
       playbackMode:
         data?.playbackMode === "client-direct" ? "client-direct" : "server-proxy",
       referer: typeof data?.referer === "string" ? data.referer : undefined,
-      iframeEmbedUrl:
-        typeof data?.iframeEmbedUrl === "string" &&
-        data.iframeEmbedUrl.startsWith("http")
-          ? data.iframeEmbedUrl
-          : undefined,
+      iframeEmbedUrl: (() => {
+        const raw =
+          typeof data?.iframeEmbedUrl === "string" ? data.iframeEmbedUrl.trim() : ""
+        if (!raw) return undefined
+        // Absolute vidy.st OR same-origin /vidy-proxy/ both count.
+        if (
+          raw.startsWith("http://") ||
+          raw.startsWith("https://") ||
+          raw.startsWith("/vidy-proxy/")
+        ) {
+          return raw
+        }
+        return undefined
+      })(),
     }
   }
 
@@ -308,47 +317,11 @@ export async function resolveVaplayerClient(params: {
         season,
         episode,
       })
-
-      if (shellMiss || isVaShellMiss(data.failureReason || data.error)) {
-        return {
-          streams: [],
-          iframeEmbedUrl: data.iframeEmbedUrl || iframeEmbedUrl,
-          failureReason: undefined,
-          error: undefined,
-          needsClientStamp: false,
-          playbackMode: "client-direct",
-          referer: "https://www.vidy.st/",
-          fileName: data.fileName,
-        }
-      }
-
-      try {
-        const premium = await resolveVideasyStreamsClient({
-          type,
-          tmdbId,
-          season,
-          episode,
-        })
-        const urls = (premium.streams || [])
-          .map((s) => s.url)
-          .filter((u) => typeof u === "string" && u.startsWith("http"))
-        if (urls.length) {
-          return {
-            streams: urls,
-            failureReason: undefined,
-            error: undefined,
-            needsClientStamp: false,
-            playbackMode: "client-direct",
-            referer: "https://www.vidy.st/",
-          }
-        }
-      } catch {
-        /* iframe fallback below */
-      }
-
+      // Always Premium vidy.st iframe (same-origin /vidy-proxy).
+      // Do not mint Videasy HLS into the native Chillflix player for VA/Premium.
       return {
         streams: [],
-        iframeEmbedUrl,
+        iframeEmbedUrl: data.iframeEmbedUrl || iframeEmbedUrl,
         failureReason: undefined,
         error: undefined,
         needsClientStamp: false,

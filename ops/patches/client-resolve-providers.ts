@@ -374,17 +374,20 @@ export async function resolveClientProviderSources(
 
     const label = DEFAULT_PROVIDER_LABELS.vaplayer ?? "VAPlayer"
 
-    // SP_CONFIG SERVERS Premium → vidy.st iframe when native VA + Videasy HLS miss.
-    if (!resolved.streams.length && resolved.iframeEmbedUrl) {
+        // SP_CONFIG SERVERS Premium -> same-origin /vidy-proxy iframe (never native HLS).
+    if (resolved.iframeEmbedUrl) {
+      let embedUrl = resolved.iframeEmbedUrl
+      if (/^https?:\/\/(?:www\.)?vidy\.st/i.test(embedUrl)) {
+        embedUrl = embedUrl.replace(/^https?:\/\/(?:www\.)?vidy\.st/i, "/vidy-proxy")
+      }
       return {
         sources: [
           {
-            url: resolved.iframeEmbedUrl.replace(/^https:\/\/www\.vidy\.st\//i, "/vidy-proxy/").replace(/^https:\/\/vidy\.st\//i, "/vidy-proxy/"),
+            url: embedUrl,
             type: "embed" as const,
             quality: "Premium",
             provider: { id: "vaplayer", name: label },
             iframeEmbed: true,
-            videasyPlayerSurface: true,
             audioTracks: [
               { id: "original", language: "Original", label: "Original" },
             ],
