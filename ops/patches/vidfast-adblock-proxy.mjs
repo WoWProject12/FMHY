@@ -46,21 +46,64 @@ function cookieHeader() {
   return [...upstreamCookies.entries()].map(([k, v]) => `${k}=${v}`).join("; ")
 }
 
-/** Merge proxy jar with the browser Cookie header (GL_UI4 is set via document.cookie). */
-function rememberClientCookies(cookieHeaderValue) {
-  if (!cookieHeaderValue) return
+/** Only VidFast session cookies — never Chillflix cf_clearance / host cookies. */
+const VF_COOKIE_RE = /^(GL_|vf_|vidfast|VF_)/i
+
+function parseClientVfCookies(cookieHeaderValue) {
+  /** @type {Map<string, string>} */
+  const out = new Map()
+  if (!cookieHeaderValue) return out
   for (const part of String(cookieHeaderValue).split(";")) {
     const eq = part.indexOf("=")
     if (eq <= 0) continue
     const name = part.slice(0, eq).trim()
     const val = part.slice(eq + 1).trim()
-    if (name) upstreamCookies.set(name, val)
+    if (name && VF_COOKIE_RE.test(name)) out.set(name, val)
+  }
+  return out
+}
+
+function rememberClientCookies(cookieHeaderValue) {
+  for (const [name, val] of parseClientVfCookies(cookieHeaderValue)) {
+    upstreamCookies.set(name, val)
+  }
+  // Drop poisoned non-VidFast cookies previously merged into the jar.
+  for (const name of [...upstreamCookies.keys()]) {
+    if (!VF_COOKIE_RE.test(name)) upstreamCookies.delete(name)
   }
 }
 
 function mergedCookieHeader(clientCookie) {
   rememberClientCookies(clientCookie)
-  return cookieHeader()
+  const perReq = parseClientVfCookies(clientCookie)
+  // Prefer the current request's VF cookies; fall back to jar.
+  const merged = new Map(upstreamCookies)
+  for (const [k, v] of perReq) merged.set(k, v)
+  if (!merged.size) return ""
+  return [...merged.entries()].map(([k, v]) => `${k}=${v}`).join("; ")
+}
+
+/** Embed UI query (?autoplay&theme&server…) must not ride on APA91/vm-key. */
+function stripEmbedQuery(pathWithQuery) {
+  const s = String(pathWithQuery || "")
+  const q = s.indexOf("?")
+  if (q < 0) return s
+  const pathOnly = s.slice(0, q)
+  if (!/\/APA91/i.test(pathOnly) && !/\/vm-key/i.test(pathOnly) && !/\/_protection\//i.test(pathOnly)) {
+    return s
+  }
+  const params = new URLSearchParams(s.slice(q + 1))
+  for (const key of [...params.keys()]) {
+    if (
+      /^(autoplay|autoPlay|autoNext|theme|server|title|poster|hideServer|hideTitle|hidePoster|fullscreenButton|chromecast|controls)$/i.test(
+        key,
+      )
+    ) {
+      params.delete(key)
+    }
+  }
+  const left = params.toString()
+  return left ? `${pathOnly}?${left}` : pathOnly
 }
 
 const CDN_ROOT = process.env.CHILLFLIX_CDN_ROOT || "/var/www/chillflix.pw/public/cdn"
@@ -717,7 +760,8 @@ const server = http.createServer(async (req, res) => {
       absoluteMedia = `https://${host}${rest}${qs}`
       pathOnly = rest
     }
-    const path = absoluteMedia ? absoluteMedia : pathOnly + qs
+    let path = absoluteMedia ? absoluteMedia : pathOnly + qs
+    if (!absoluteMedia) path = stripEmbedQuery(pathOnly + qs)
 
     const method = req.method || "GET"
     const chunks = []

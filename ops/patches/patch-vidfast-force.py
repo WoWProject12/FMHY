@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
-"""Hotpatch live embed48 4809: FORCE iframe → /fast (adblock + wipeChrome)."""
+"""Hotpatch live embed48 4809: FORCE iframe → direct www.vidfast.pro (viewer IP).
+
+/fast still 401s on APA91/vm-key via WARP even after forwarding GL_UI4.
+Direct pro plays; partner chrome cannot be stripped cross-origin.
+"""
 from __future__ import annotations
 
 import pathlib
 import time
 
 ROOT = pathlib.Path("/var/www/chillflix.pw/.next-embed48/static/chunks")
-PCV = f"vffull{time.strftime('%Y%m%dT%H%M%SZ')}"
+PCV = f"vfdirect{time.strftime('%Y%m%dT%H%M%SZ')}"
 PCV_CONF = pathlib.Path("/etc/nginx/snippets/chillflix-player-pcv.conf")
 
 FAST_MOVIE = "/fast/movie/"
@@ -24,12 +28,12 @@ OLD_HIDE_QS = "title=false&poster=false&hideServer=true&fullscreenButton=false&c
 def patch_text(s: str) -> tuple[str, list[str]]:
     notes: list[str] = []
     for a, b, label in [
-        (DIRECT_MOVIE, FAST_MOVIE, "pro→fast movie"),
-        (DIRECT_TV, FAST_TV, "pro→fast tv"),
-        ("https://vidfast.vc/movie/", FAST_MOVIE, "vc→fast movie"),
-        ("https://vidfast.vc/tv/", FAST_TV, "vc→fast tv"),
-        ("/play/embed/movie/", FAST_MOVIE, "play→fast movie"),
-        ("/play/embed/tv/", FAST_TV, "play→fast tv"),
+        (FAST_MOVIE, DIRECT_MOVIE, "fast→pro movie"),
+        (FAST_TV, DIRECT_TV, "fast→pro tv"),
+        ("https://vidfast.vc/movie/", DIRECT_MOVIE, "vc→pro movie"),
+        ("https://vidfast.vc/tv/", DIRECT_TV, "vc→pro tv"),
+        ("/play/embed/movie/", DIRECT_MOVIE, "play→pro movie"),
+        ("/play/embed/tv/", DIRECT_TV, "play→pro tv"),
     ]:
         if a in s:
             s2 = s.replace(a, b)
@@ -60,7 +64,7 @@ def main() -> None:
         p.write_text(ns, encoding="utf-8")
         changed.append(f"{p.name}: {', '.join(notes)}")
     PCV_CONF.write_text(
-        f"""# Managed /fast full-bleed + wipeChrome
+        f"""# Managed direct-pro playback fallback
 sub_filter '.js"' '.js?pcv={PCV}"';
 sub_filter ".js'" ".js?pcv={PCV}'";
 sub_filter '.css"' '.css?pcv={PCV}"';
