@@ -123,7 +123,7 @@ export function CineProWatchPlayer({
     embedMode = false,
     embedOptions,
 }: CineProWatchPlayerProps) {
-    // FORCE: Vidrift stream via same-origin /play, Chillflix MediaPlayer chrome on top.
+    // FORCE: Vidrift /play iframe + real Chillflix MediaPlayer/PlayerControls UI only.
     return (
         <BareVidyForcePlayer
             mediaType={mediaType}

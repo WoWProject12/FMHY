@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect } from "react"
+import { MediaPlayer } from "@/components/player/MediaPlayer"
 
 type BareVidyForcePlayerProps = {
   mediaType: "movie" | "tv"
@@ -12,7 +12,7 @@ type BareVidyForcePlayerProps = {
   startAt?: number
 }
 
-/** Public same-origin play URL — branded /play (Vidrift upstream), not our player. */
+/** Same-origin Vidrift document — chrome comes from Chillflix MediaPlayer, not this URL. */
 export function buildVidriftEmbedSrc(props: BareVidyForcePlayerProps): string {
   const id = encodeURIComponent(String(props.mediaId))
   const params = new URLSearchParams()
@@ -35,35 +35,37 @@ export function buildVidriftEmbedSrc(props: BareVidyForcePlayerProps): string {
 }
 
 /**
- * Top-level /play (Vidrift). Chillflix commands are overlaid by the /play proxy —
- * we do NOT mount MediaPlayer here.
+ * Vidrift video via /play iframe + OUR real MediaPlayer/PlayerControls chrome.
+ * No handmade overlay — only Chillflix player UI components.
  */
 export function BareVidyForcePlayer(props: BareVidyForcePlayerProps) {
   const src = buildVidriftEmbedSrc(props)
+  const start =
+    typeof props.startAt === "number" && Number.isFinite(props.startAt) && props.startAt > 0.5
+      ? props.startAt
+      : undefined
 
-  if (typeof window !== "undefined") {
-    try {
-      window.location.replace(src)
-    } catch {
-      try {
-        ;(window.top || window).location.replace(src)
-      } catch {
-        /* ignore */
-      }
-    }
-  }
-
-  useEffect(() => {
-    try {
-      window.location.replace(src)
-    } catch {
-      try {
-        ;(window.top || window).location.replace(src)
-      } catch {
-        /* ignore */
-      }
-    }
-  }, [src])
-
-  return <div className="h-full min-h-0 w-full bg-black" aria-hidden="true" />
+  return (
+    <div className="relative h-full min-h-0 w-full bg-black">
+      <MediaPlayer
+        source={{
+          id: `cf-play-${props.mediaType}-${props.mediaId}`,
+          url: src,
+          type: "embed",
+          iframeEmbed: true,
+          // Same path as Videasy surface: real PlayerControls over partner iframe.
+          videasyPlayerSurface: true,
+        }}
+        resumeTime={start}
+        forceAutoplay
+        embedMediaType={props.mediaType}
+        embedSeason={
+          props.mediaType === "tv" ? Math.max(1, Number(props.season) || 1) : undefined
+        }
+        embedEpisode={
+          props.mediaType === "tv" ? Math.max(1, Number(props.episode) || 1) : undefined
+        }
+      />
+    </div>
+  )
 }

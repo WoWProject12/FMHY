@@ -287,134 +287,67 @@ function pickSource(idx){`,
 }
 
 function buildOverlayInject() {
-  // Chillflix commands over Vidrift player (hide partner chrome, keep their video).
+  // Hide partner chrome only. Chillflix MediaPlayer/PlayerControls owns the UI.
   return `<style data-cf-shell="1">
-html.cf-shell-on #labeledBar,html.cf-shell-on .top-bar,html.cf-shell-on #lbFoot,
-html.cf-shell-on .bottom-bar,html.cf-shell-on .controls-row,html.cf-shell-on .controls-left,
-html.cf-shell-on .controls-right,html.cf-shell-on .progress-wrap,html.cf-shell-on .progress-track,
-html.cf-shell-on #serverBtn,html.cf-shell-on #settingsBtn,html.cf-shell-on #subtitlesBtn,
-html.cf-shell-on #playBtn,html.cf-shell-on #rewindBtn,html.cf-shell-on #forwardBtn,
-html.cf-shell-on #muteBtn,html.cf-shell-on #volumeTrack,html.cf-shell-on .volume-wrap,
-html.cf-shell-on #progressTrack,html.cf-shell-on #timeLabel,html.cf-shell-on #centerToggle,
-html.cf-shell-on #centerBack,html.cf-shell-on #centerFwd,html.cf-shell-on #nextEpBtn,
-html.cf-shell-on #lbEpisodes,html.cf-shell-on #lbFs,html.cf-shell-on #castBtn,
-html.cf-shell-on #pipBtn,html.cf-shell-on #lockBtn,html.cf-shell-on #episodesBtn,
-html.cf-shell-on #exitBtn,html.cf-shell-on #fullscreenBtn,html.cf-shell-on #pauseCard,
-html.cf-shell-on #nextUpCard,html.cf-shell-on #introSkip,html.cf-shell-on #downloadPanel,
-html.cf-shell-on .title-eyebrow,html.cf-shell-on .title-main,html.cf-shell-on .title-sub,
-html.cf-shell-on #lbQuality,html.cf-shell-on #lbServer,html.cf-shell-on #lbSubs,
-html.cf-shell-on #lbDownload,html.cf-shell-on #lbNext,html.cf-shell-on #lbQualityMenu,
-html.cf-shell-on #lbSubsMenu,html.cf-shell-on #serverPanel,html.cf-shell-on #settingsPanel,
-html.cf-shell-on #subtitlesPanel,html.cf-shell-on #episodesPanel,html.cf-shell-on #flash,
-html.cf-shell-on #captionOverlay,html.cf-shell-on .preroll-brand,html.cf-shell-on .preroll-mark,
-html.cf-shell-on .preroll-title,html.cf-shell-on .preroll-meta,html.cf-shell-on .preroll-synopsis,
-html.cf-shell-on .preroll-card h1,html.cf-shell-on .preroll-card h2,
-html.cf-shell-on .status-text,html.cf-shell-on #statusText,html.cf-shell-on .loading-text{display:none!important}
-#cf-shell{position:fixed;inset:0;z-index:2147483000;pointer-events:none;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:#f5f5f5}
-#cf-shell *{box-sizing:border-box}
-#cf-shell .cf-pe{pointer-events:auto}
-#cf-top,#cf-bottom{opacity:1;transition:opacity .22s ease}
-#cf-shell.cf-idle #cf-top,#cf-shell.cf-idle #cf-bottom{opacity:0;pointer-events:none}
-#cf-top{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:10px;padding:14px 16px;background:linear-gradient(180deg,rgba(0,0,0,.88),rgba(0,0,0,.35) 72%,transparent)}
-#cf-back{appearance:none;border:0;cursor:pointer;width:42px;height:42px;border-radius:10px;background:rgba(0,0,0,.72);color:#fff;font-size:22px;line-height:1}
-#cf-brand{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:#e8c36a;font-weight:750;margin-right:auto}
-#cf-src-btn{appearance:none;border:1px solid rgba(232,195,106,.55);cursor:pointer;border-radius:10px;min-height:40px;padding:0 14px;background:rgba(232,195,106,.12);color:#e8c36a;font-weight:650;font-size:13px}
-#cf-drawer{position:absolute;right:14px;top:64px;width:min(340px,calc(100vw - 28px));max-height:min(68vh,520px);overflow:auto;border-radius:12px;border:1px solid rgba(255,255,255,.1);background:rgba(12,14,18,.96);box-shadow:0 18px 50px rgba(0,0,0,.55);padding:12px;display:none}
-#cf-drawer.open{display:block}
-#cf-drawer h3{margin:0 0 8px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:rgba(255,255,255,.5);font-weight:700}
-#cf-drawer .cf-row{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
-#cf-drawer button{appearance:none;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.04);color:#fff;border-radius:10px;min-height:40px;padding:8px 12px;text-align:left;cursor:pointer;font-size:13px}
-#cf-drawer button.active{border-color:rgba(232,195,106,.75);background:rgba(232,195,106,.14);color:#e8c36a}
-#cf-drawer button:disabled{opacity:.45;cursor:default}
-#cf-bottom{position:absolute;left:0;right:0;bottom:0;padding:12px 16px 18px;background:linear-gradient(0deg,rgba(0,0,0,.9),rgba(0,0,0,.4) 70%,transparent);display:grid;grid-template-columns:auto auto auto 1fr auto;align-items:center;gap:10px}
-#cf-pp,#cf-rw,#cf-ff{appearance:none;border:0;cursor:pointer;border-radius:10px;min-width:42px;height:42px;padding:0 12px;background:rgba(255,255,255,.1);color:#fff;font-weight:700;font-size:13px}
-#cf-seek{width:100%;accent-color:#e8c36a;height:18px}
-#cf-time{font-size:12px;opacity:.85;min-width:92px;text-align:right;font-variant-numeric:tabular-nums}
-#cf-status{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:10px 14px;border-radius:10px;background:rgba(0,0,0,.55);color:rgba(255,255,255,.9);font-size:13px;pointer-events:none;display:none}
-#cf-status.show{display:block}
-@media (max-width:640px){#cf-bottom{grid-template-columns:auto auto auto 1fr;gap:8px}#cf-time{grid-column:1/-1;text-align:left;min-width:0}}
+html.cf-framed #labeledBar,html.cf-framed .top-bar,html.cf-framed #lbFoot,
+html.cf-framed .bottom-bar,html.cf-framed .controls-row,html.cf-framed .controls-left,
+html.cf-framed .controls-right,html.cf-framed .progress-wrap,html.cf-framed .progress-track,
+html.cf-framed #serverBtn,html.cf-framed #settingsBtn,html.cf-framed #subtitlesBtn,
+html.cf-framed #playBtn,html.cf-framed #rewindBtn,html.cf-framed #forwardBtn,
+html.cf-framed #muteBtn,html.cf-framed #volumeTrack,html.cf-framed .volume-wrap,
+html.cf-framed #progressTrack,html.cf-framed #timeLabel,html.cf-framed #centerToggle,
+html.cf-framed #centerBack,html.cf-framed #centerFwd,html.cf-framed #nextEpBtn,
+html.cf-framed #lbEpisodes,html.cf-framed #lbFs,html.cf-framed #castBtn,
+html.cf-framed #pipBtn,html.cf-framed #lockBtn,html.cf-framed #episodesBtn,
+html.cf-framed #exitBtn,html.cf-framed #fullscreenBtn,html.cf-framed #pauseCard,
+html.cf-framed #nextUpCard,html.cf-framed #introSkip,html.cf-framed #downloadPanel,
+html.cf-framed .title-eyebrow,html.cf-framed .title-main,html.cf-framed .title-sub,
+html.cf-framed #lbQuality,html.cf-framed #lbServer,html.cf-framed #lbSubs,
+html.cf-framed #lbDownload,html.cf-framed #lbNext,html.cf-framed #lbQualityMenu,
+html.cf-framed #lbSubsMenu,html.cf-framed #serverPanel,html.cf-framed #settingsPanel,
+html.cf-framed #subtitlesPanel,html.cf-framed #episodesPanel,html.cf-framed #flash,
+html.cf-framed #captionOverlay,html.cf-framed .preroll-brand,html.cf-framed .preroll-mark,
+html.cf-framed .preroll-title,html.cf-framed .preroll-meta,html.cf-framed .preroll-synopsis,
+html.cf-framed .preroll-card h1,html.cf-framed .preroll-card h2,
+html.cf-framed .status-text,html.cf-framed #statusText,html.cf-framed .loading-text{display:none!important}
 </style>
-<div id="cf-shell" class="cf-pe">
-  <div id="cf-top" class="cf-pe">
-    <button type="button" id="cf-back" class="cf-pe" aria-label="Back">‹</button>
-    <div id="cf-brand">Chillflix</div>
-    <button type="button" id="cf-src-btn" class="cf-pe">Sources</button>
-  </div>
-  <div id="cf-drawer" class="cf-pe" aria-label="Sources">
-    <h3>Provider</h3><div class="cf-row" id="cf-providers"></div>
-    <h3>Server</h3><div class="cf-row" id="cf-servers"></div>
-  </div>
-  <div id="cf-status">Starting…</div>
-  <div id="cf-bottom" class="cf-pe">
-    <button type="button" id="cf-rw" class="cf-pe" aria-label="Rewind 10">-10</button>
-    <button type="button" id="cf-pp" class="cf-pe" aria-label="Play/Pause">Play</button>
-    <button type="button" id="cf-ff" class="cf-pe" aria-label="Forward 10">+10</button>
-    <input id="cf-seek" class="cf-pe" type="range" min="0" max="0" step="0.1" value="0"/>
-    <div id="cf-time">0:00 / 0:00</div>
-  </div>
-</div>
-<script data-cf-shell-ui="1">(function(){
-try{document.documentElement.classList.add("cf-shell-on")}catch(e){}
-var shell=document.getElementById("cf-shell");
-var drawer=document.getElementById("cf-drawer");
-var providersEl=document.getElementById("cf-providers");
-var serversEl=document.getElementById("cf-servers");
-var seek=document.getElementById("cf-seek");
-var timeEl=document.getElementById("cf-time");
-var pp=document.getElementById("cf-pp");
-var statusEl=document.getElementById("cf-status");
-var idleTimer=null,seeking=false;
-function fmt(s){s=Math.max(0,Math.floor(s||0));var m=Math.floor(s/60),h=Math.floor(m/60);m=m%60;s=s%60;return (h?h+":":"")+String(m).padStart(h?2:1,"0")+":"+String(s).padStart(2,"0")}
-function video(){return document.getElementById("video")||document.querySelector("video")}
-function api(){return window.__cfPlay||null}
-function setStatus(t,on){try{statusEl.textContent=t||"";statusEl.classList.toggle("show",!!on)}catch(e){}}
-function wake(){try{shell.classList.remove("cf-idle")}catch(e){}clearTimeout(idleTimer);idleTimer=setTimeout(function(){try{if(!drawer.classList.contains("open"))shell.classList.add("cf-idle")}catch(e){}},3200)}
-function render(state){
-  if(!state)return;
-  providersEl.innerHTML="";serversEl.innerHTML="";
-  (state.providers||[]).forEach(function(p){
-    var b=document.createElement("button");b.type="button";b.textContent=p;b.className=p===state.currentProvider?"active":"";
-    b.addEventListener("click",function(){var a=api();if(a&&a.switchProvider)a.switchProvider(p);wake()});
-    providersEl.appendChild(b);
-  });
-  (state.sources||[]).forEach(function(s){
-    var b=document.createElement("button");b.type="button";
-    b.textContent=(s.label||("Server "+(s.index+1)))+(s.provider?" · "+s.provider:"");
-    if(s.active)b.className="active";
-    b.addEventListener("click",function(){var a=api();if(a&&a.pickSource)a.pickSource(s.index);drawer.classList.remove("open");wake()});
-    serversEl.appendChild(b);
-  });
-  if(!(state.sources||[]).length){
-    var e=document.createElement("button");e.type="button";e.disabled=true;e.textContent="Loading sources…";serversEl.appendChild(e);
-    setStatus("Locating a server…",true);
-  } else if(state.ready){
-    setStatus("",false);
-  }
+<script data-cf-shell-bridge="1">(function(){
+try{if(window.top!==window.self)document.documentElement.classList.add("cf-framed")}catch(e){try{document.documentElement.classList.add("cf-framed")}catch(e2){}}
+function vid(){return document.getElementById("video")||document.querySelector("video")}
+function postState(){
+  try{
+    if(window.top===window.self)return;
+    var v=vid(), a=window.__cfPlay, st=a&&a.getState?a.getState():null;
+    parent.postMessage({
+      type:"PLAYER_EVENT",
+      data:{
+        event:"timeupdate",
+        currentTime:v?Number(v.currentTime)||0:0,
+        duration:v?Number(v.duration)||0:0,
+        paused:v?!!v.paused:true,
+        sources:st&&st.sources||[],
+        providers:st&&st.providers||[],
+        currentProvider:st&&st.currentProvider||"",
+        ready:!!(st&&st.ready)
+      }
+    },"*");
+  }catch(e){}
 }
-function refresh(){var a=api();if(a&&a.getState)render(a.getState())}
-function skip(d){var v=video();if(!v)return;try{v.currentTime=Math.max(0,(v.currentTime||0)+d)}catch(e){}wake()}
-document.getElementById("cf-back").addEventListener("click",function(){var a=api();if(a&&a.exit)a.exit();else history.back()});
-document.getElementById("cf-src-btn").addEventListener("click",function(){refresh();drawer.classList.toggle("open");wake()});
-document.getElementById("cf-rw").addEventListener("click",function(){skip(-10)});
-document.getElementById("cf-ff").addEventListener("click",function(){skip(10)});
-pp.addEventListener("click",function(){var a=api();if(a&&a.playPause)a.playPause();else{var v=video();if(v){if(v.paused)v.play();else v.pause()}}wake()});
-seek.addEventListener("input",function(){seeking=true;wake()});
-seek.addEventListener("change",function(){var v=video();if(v){try{v.currentTime=Number(seek.value)||0}catch(e){}}seeking=false;wake()});
-window.addEventListener("cfplay:sources",function(ev){render(ev.detail|| (api()&&api().getState&&api().getState()))});
-document.addEventListener("click",function(){wake()},true);
-document.addEventListener("touchstart",function(){wake()},{passive:true,capture:true});
-document.addEventListener("mousemove",function(){wake()});
-setInterval(function(){
-  refresh();
-  var v=video();if(!v){setStatus("Locating a server…",true);return}
-  if(!seeking){seek.max=String(v.duration||0);seek.value=String(v.currentTime||0)}
-  timeEl.textContent=fmt(v.currentTime)+" / "+fmt(v.duration);
-  pp.textContent=v.paused?"Play":"Pause";
-  if(v.readyState>=2 && (v.duration||0)>0) setStatus("",false);
-},500);
-wake();
-setStatus("Locating a server…",true);
-var n=0,t=setInterval(function(){n++;refresh();if((api()&&api().getState)||n>80)clearInterval(t)},250);
+window.addEventListener("message",function(ev){
+  try{
+    var d=ev&&ev.data; if(!d||d.type!=="cfplay")return;
+    var a=window.__cfPlay||{};
+    if(d.action==="playPause"&&a.playPause)a.playPause();
+    else if(d.action==="play"){var v=vid();if(v)v.play()}
+    else if(d.action==="pause"){var v2=vid();if(v2)v2.pause()}
+    else if(d.action==="seek"&&typeof d.time==="number"){var v3=vid();if(v3)v3.currentTime=d.time}
+    else if(d.action==="pickSource"&&a.pickSource)a.pickSource(d.index);
+    else if(d.action==="switchProvider"&&a.switchProvider)a.switchProvider(d.provider);
+    else if(d.action==="getState")postState();
+  }catch(e){}
+});
+setInterval(postState,500);
+var n=0,t=setInterval(function(){n++;postState();if(n>120)clearInterval(t)},250);
 })();</script>`
 }
 
