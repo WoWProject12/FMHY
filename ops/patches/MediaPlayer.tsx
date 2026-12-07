@@ -5351,10 +5351,9 @@ export function MediaPlayer({
         style={{
           top: "calc(-1 * env(safe-area-inset-top, 0px))",
           right: "calc(-1 * env(safe-area-inset-right, 0px))",
-          // Partner embed: stop the iframe above Movy timeline so bottom chrome
-          // stays tappable (full-bleed + pe-auto was eating seeks/volume taps).
+          // Partner embed: full-bleed frame (don't inset — that collapsed VidFast into PiP).
           bottom: source.videasyPlayerSurface
-            ? "calc(5.75rem + env(safe-area-inset-bottom, 0px))"
+            ? "0px"
             : "calc(-1 * env(safe-area-inset-bottom, 0px))",
           left: "calc(-1 * env(safe-area-inset-left, 0px))",
           transform: `translate(${videoTranslate.x}px, ${videoTranslate.y}px) scale(${videoScale})`,

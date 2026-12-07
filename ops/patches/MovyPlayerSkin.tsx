@@ -1215,26 +1215,28 @@ export function MovyPlayerSkin(props: {
           position:absolute!important;inset:0!important;width:100%!important;height:100%!important;border:0!important;
           max-width:none!important;max-height:none!important;object-fit:contain;
         }
-        /* Keep partner iframe above Movy timeline so bottom chrome stays tappable.
-           Black pad is visual only — pe-auto there was eating timeline taps. */
+        /* Full-bleed partner frame (clipping height collapsed them into PiP).
+           Black pad is visual only. Movy bottom sits above and keeps pe-auto. */
         .movy-embed-host iframe[src*="vidfast"],
         .movy-embed-host iframe[src*="/fast/"]{
-          top:0!important;left:0!important;right:0!important;
-          bottom:calc(5.75rem + env(safe-area-inset-bottom,0px))!important;
-          width:100%!important;height:auto!important;
-          pointer-events:auto!important;
+          inset:0!important;width:100%!important;height:100%!important;
+          pointer-events:auto!important;z-index:1!important;
         }
         .movy-embed-host:has(iframe[src*="vidfast"])::after,
         .movy-embed-host:has(iframe[src*="/fast/"])::after{
-          content:"";position:absolute;left:0;right:0;bottom:0;z-index:60;
+          content:"";position:absolute;left:0;right:0;bottom:0;z-index:2;
           height:calc(5.75rem + env(safe-area-inset-bottom,0px));
           background:#000;pointer-events:none;
+        }
+        .movy-embed-host:has(iframe[src*="vidfast"]) [data-movy-skin="1"],
+        .movy-embed-host:has(iframe[src*="/fast/"]) [data-movy-skin="1"]{
+          z-index:20!important;
         }
         .movy-embed-host:has(iframe[src*="vidfast"]) [data-movy-bottom="1"],
         .movy-embed-host:has(iframe[src*="/fast/"]) [data-movy-bottom="1"],
         .movy-embed-host:has(iframe[src*="vidfast"]) [class*="inset-x-0"][class*="bottom-0"],
         .movy-embed-host:has(iframe[src*="/fast/"]) [class*="inset-x-0"][class*="bottom-0"]{
-          z-index:100!important;pointer-events:auto!important;background:#000!important;
+          z-index:30!important;pointer-events:auto!important;background:#000!important;
         }
         .movy-embed-host video{object-fit:contain!important;background:#000;position:absolute!important;inset:0!important;width:100%!important;height:100%!important}
         .movy-embed-host video::-webkit-media-controls,
