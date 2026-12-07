@@ -6,7 +6,7 @@ import pathlib
 import subprocess
 import time
 
-PCV = f"vfhid{time.strftime('%Y%m%dT%H%M%SZ')}"
+PCV = f"vfwipe{time.strftime('%Y%m%dT%H%M%SZ')}"
 FILES = [
     pathlib.Path(
         "/var/www/chillflix.pw/.next-embed48/static/chunks/9915-titlemask-20261207T021124Z-cd1e.js"
@@ -292,75 +292,54 @@ def patch(s: str) -> tuple[str, list[str]]:
             )
             notes.append("enabledProviderIds from seed")
 
-    # Mask VidFast chrome under Movy (parent pads — cross-origin cannot CSS-inject).
-    # Strong pads: solid top, center blotch over pause/−10/+10 cluster, solid bottom.
-    STRONG_MASKS = (
-        'D.videasyPlayerSurface?(0,n.jsx)("div",{"aria-hidden":!0,"data-cf-partner-mask":"top",'
-        'className:"pointer-events-none absolute inset-x-0 top-0",'
-        'style:{zIndex:6,height:"7.5rem",background:"#000"}}):null,'
-        'D.videasyPlayerSurface?(0,n.jsx)("div",{"aria-hidden":!0,"data-cf-partner-mask":"center",'
-        'className:"pointer-events-none absolute left-1/2 top-1/2",'
-        'style:{zIndex:6,width:"min(22rem,92vw)",height:"6.75rem",borderRadius:"999px",'
-        'background:"rgba(0,0,0,.92)",transform:"translate(-50%,-50%)"}}):null,'
-        'D.videasyPlayerSurface?(0,n.jsx)("div",{"aria-hidden":!0,"data-cf-partner-mask":"bottom",'
-        'className:"pointer-events-none absolute inset-x-0 bottom-0",'
-        'style:{zIndex:6,height:"9.5rem",background:"#000"}}):null'
-    )
-    if 'data-cf-partner-mask":"center"' in s:
-        notes.append("partner masks already strong")
-    elif "data-cf-partner-mask" in s:
-        # Upgrade weak top/bottom-only masks inserted by earlier hotpatches.
+    # Strip parent black partner-masks — /fast wipeChrome removes chrome for real.
+    if "data-cf-partner-mask" in s:
         import re as _re
 
-        weak = _re.search(
-            r'D\.videasyPlayerSurface\?\(0,n\.jsx\)\("div",\{"aria-hidden":!0,"data-cf-partner-mask":"top".*?'
-            r'"data-cf-partner-mask":"bottom".*?\}\):null',
+        # children:[(0,n.jsx)("iframe",{...},D.id), mask, mask, ...]}):
+        # → children:(0,n.jsx)("iframe",{...},D.id)}):
+        m = _re.search(
+            r'children:\[\(0,n\.jsx\)\("iframe",\{(.*?)\},D\.id\),'
+            r'(?:D\.videasyPlayerSurface\?\(0,n\.jsx\)\("div",\{"aria-hidden":!0,'
+            r'"data-cf-partner-mask":"[^"]+".*?\}\):null,?)+\]\}\):',
             s,
         )
-        if weak:
-            s = s[: weak.start()] + STRONG_MASKS + s[weak.end() :]
-            notes.append("partner masks upgraded")
-        else:
-            notes.append("partner masks present (unrecognized shape)")
-    else:
-        marker = 'title:"Playback",src:D.url,'
-        start = s.find(marker)
-        end = s.find("},D.id)}):", start) if start >= 0 else -1
-        wrap_start = (
-            s.rfind('children:(0,n.jsx)("iframe",{', 0, start + 1) if start >= 0 else -1
-        )
-        if start > 0 and end > start and wrap_start >= 0:
-            iframe_inner = s[start:end]
-            new = (
-                'children:[(0,n.jsx)("iframe",{'
-                + iframe_inner
-                + "},D.id),"
-                + STRONG_MASKS
-                + "]}):"
+        if m:
+            s = (
+                s[: m.start()]
+                + 'children:(0,n.jsx)("iframe",{'
+                + m.group(1)
+                + "},D.id)}):"
+                + s[m.end() :]
             )
-            s = s[:wrap_start] + new + s[end + len("},D.id)}):") :]
-            notes.append("partner chrome masks")
+            notes.append("removed partner black masks")
+        else:
+            # Fallback: drop mask JSX nodes only
+            s2, nsub = _re.subn(
+                r',?D\.videasyPlayerSurface\?\(0,n\.jsx\)\("div",\{"aria-hidden":!0,'
+                r'"data-cf-partner-mask":"[^"]+".*?\}\):null',
+                "",
+                s,
+                count=8,
+            )
+            if nsub:
+                s = s2
+                notes.append(f"stripped {nsub} partner masks")
 
-    # Solid Movy bottom pad so partner purple bar never shows through
-    for old_grad, label in [
-        (
-            'px-5 pb-[max(6px,env(safe-area-inset-bottom))] pt-2 md:px-8".concat(e6?'
-            '" bg-gradient-to-t from-[#100c09] via-[#100c09]/92 to-transparent":"")',
-            "from clean",
-        ),
-        (
-            'px-5 pb-[max(6px,env(safe-area-inset-bottom))] pt-2 md:px-8".concat('
-            '" bg-gradient-to-t from-[#100c09] from-35% via-[#100c09]/95 to-transparent")',
-            "from prior pad",
-        ),
+    # Soft Movy bottom fade (not an opaque black cover)
+    for old_grad in [
+        'px-5 pb-[max(6px,env(safe-area-inset-bottom))] pt-2 md:px-8".concat(" bg-[#100c09]")',
+        'px-5 pb-[max(6px,env(safe-area-inset-bottom))] pt-2 md:px-8".concat('
+        '" bg-gradient-to-t from-[#100c09] from-35% via-[#100c09]/95 to-transparent")',
     ]:
         if old_grad in s:
             s = s.replace(
                 old_grad,
-                'px-5 pb-[max(6px,env(safe-area-inset-bottom))] pt-2 md:px-8".concat(" bg-[#100c09]")',
+                'px-5 pb-[max(6px,env(safe-area-inset-bottom))] pt-2 md:px-8".concat('
+                '" bg-gradient-to-t from-[#100c09]/90 via-[#100c09]/40 to-transparent")',
                 1,
             )
-            notes.append(f"movy bottom solid ({label})")
+            notes.append("movy bottom soft fade")
             break
 
     return s, notes

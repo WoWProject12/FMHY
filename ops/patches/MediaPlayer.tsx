@@ -5370,40 +5370,8 @@ export function MediaPlayer({
                 })
               }}
             />
-            {/* Direct VidFast is cross-origin — cannot CSS-inject. Opaque parent
-                pads cover title / center transport / purple bottom bar. */}
-            {source.videasyPlayerSurface ? (
-              <>
-                <div
-                  aria-hidden
-                  data-cf-partner-mask="top"
-                  className="pointer-events-none absolute inset-x-0 top-0"
-                  style={{ zIndex: 6, height: "7.5rem", background: "#000" }}
-                />
-                <div
-                  aria-hidden
-                  data-cf-partner-mask="center"
-                  className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
-                  style={{
-                    zIndex: 6,
-                    width: "min(22rem, 92vw)",
-                    height: "6.75rem",
-                    borderRadius: "999px",
-                    background: "rgba(0,0,0,0.92)",
-                  }}
-                />
-                <div
-                  aria-hidden
-                  data-cf-partner-mask="bottom"
-                  className="pointer-events-none absolute inset-x-0 bottom-0"
-                  style={{
-                    zIndex: 6,
-                    height: "9.5rem",
-                    background: "#000",
-                  }}
-                />
-              </>
-            ) : null}
+            {/* Partner chrome is stripped inside /fast via wipeChrome — no
+                parent black pads (those just hid controls over the picture). */}
           </div>
         ) : (
           <video

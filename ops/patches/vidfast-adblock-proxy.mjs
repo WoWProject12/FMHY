@@ -288,24 +288,59 @@ html.cf-framed video{
 </style>
 <script data-cf-fast-bridge="1">(function(){
 try{if(window.top!==window.self)document.documentElement.classList.add("cf-framed")}catch(e){try{document.documentElement.classList.add("cf-framed")}catch(e2){}}
+/* Unwrap /fast/_media/<host>/... → https://<host>/... so segments hit CDN on viewer IP. */
+(function(){
+  function unwrap(u){
+    try{
+      u=String(u||"");
+      var m=u.match(/\\/(?:fast\\/)?_media\\/([^/]+)(\\/[^?]*)?(\\?.*)?$/i);
+      if(m) return "https://"+m[1]+(m[2]||"/")+(m[3]||"");
+      return u;
+    }catch(e){return u}
+  }
+  try{
+    var F=window.fetch;
+    window.fetch=function(i,n){
+      try{
+        if(typeof i==="string") i=unwrap(i);
+        else if(i&&typeof i.url==="string"){var u=unwrap(i.url);if(u!==i.url)i=new Request(u,i)}
+      }catch(e){}
+      return F.apply(this,arguments);
+    };
+  }catch(e){}
+  try{
+    var X=XMLHttpRequest.prototype.open;
+    XMLHttpRequest.prototype.open=function(m,u){
+      try{if(typeof u==="string") arguments[1]=unwrap(u)}catch(e){}
+      return X.apply(this,arguments);
+    };
+  }catch(e){}
+})();
 function vid(){return document.querySelector("video")}
 function wipeChrome(){
   try{
-    var kill=/control|progress|seek|timeline|server|setting|subtitle|caption|volume|fullscreen|cast|pip|poster|loader|spinner|menu|toolbar|topbar|bottom|title|overlay|button/i;
+    var kill=/control|progress|seek|timeline|server|setting|subtitle|caption|volume|fullscreen|cast|pip|poster|loader|spinner|menu|toolbar|topbar|bottom|title|overlay|button|player-ui|vjs-/i;
     var nodes=document.querySelectorAll("button,[role=button],input,select,nav,header,footer,svg");
     for(var i=0;i<nodes.length;i++){
       var el=nodes[i];
       if(el.closest&&el.closest("video"))continue;
-      try{el.style.setProperty("display","none","important");el.style.setProperty("pointer-events","none","important")}catch(e){}
+      try{el.remove()}catch(e){
+        try{el.style.setProperty("display","none","important");el.style.setProperty("pointer-events","none","important")}catch(e2){}
+      }
     }
     var all=document.querySelectorAll("div,section,aside,span");
-    for(var j=0;j<all.length&&j<800;j++){
+    for(var j=0;j<all.length&&j<1200;j++){
       var n=all[j];
-      if(!n||n.tagName==="VIDEO"||(n.querySelector&&n.querySelector("video")))continue;
+      if(!n||n.tagName==="VIDEO")continue;
+      if(n.querySelector&&n.querySelector("video"))continue;
       var cls=(n.className&&String(n.className))||"";
       var id=n.id||"";
-      if(kill.test(cls)||kill.test(id)){
-        try{n.style.setProperty("display","none","important");n.style.setProperty("visibility","hidden","important");n.style.setProperty("pointer-events","none","important")}catch(e){}
+      var txt=((n.textContent||"")+"").trim();
+      var looksSkip=/^[+\\-−]?\\s*10$/.test(txt)||/skip|forward|backward|rewind/i.test(cls+id);
+      if(kill.test(cls)||kill.test(id)||looksSkip){
+        try{n.remove()}catch(e){
+          try{n.style.setProperty("display","none","important");n.style.setProperty("visibility","hidden","important");n.style.setProperty("pointer-events","none","important")}catch(e2){}
+        }
       }
     }
   }catch(e){}
@@ -700,7 +735,8 @@ const server = http.createServer(async (req, res) => {
             let p = u.pathname
             const dup = p.match(new RegExp(`^(?:${PREFIX})?/_media/[^/]+(/.*)$`))
             if (dup) p = dup[1]
-            return `${PREFIX}/_media/${u.hostname}${p}${u.search}`
+            // Absolute CDN URL — browser fetches with viewer IP (avoids WARP 401).
+            return `${u.protocol}//${u.hostname}${p}${u.search}`
           } catch {
             return t
           }

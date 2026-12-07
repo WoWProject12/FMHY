@@ -24,17 +24,17 @@ const VIDFAST_SERVERS = [
 ] as const
 
 /**
- * Default: direct www.vidfast.pro (viewer IP — survives WARP 401/429 on /fast).
- * Movy synthesizes Sources and retargets ?server=; iframe is pe-none with opaque
- * partner masks so VidFast chrome never shows. Optional: NEXT_PUBLIC_VIDFAST_PROXY=1 → /fast.
+ * Default: same-origin `/fast` so we can CSS-remove VidFast chrome (wipeChrome)
+ * and drive <video> via cfplay. Escape hatch: NEXT_PUBLIC_VIDFAST_DIRECT=1 →
+ * www.vidfast.pro (plays, but partner UI cannot be stripped cross-origin).
  */
 export function buildVidfastEmbedSrc(
   props: BareVidyForcePlayerProps & { server?: string },
 ): string {
   const id = encodeURIComponent(String(props.mediaId))
-  const useProxy =
+  const useDirect =
     typeof process !== "undefined" &&
-    process.env.NEXT_PUBLIC_VIDFAST_PROXY === "1"
+    process.env.NEXT_PUBLIC_VIDFAST_DIRECT === "1"
   const server = (props.server || "alfa").toLowerCase()
 
   const params = new URLSearchParams()
@@ -43,8 +43,6 @@ export function buildVidfastEmbedSrc(
   params.set("autoNext", "true")
   params.set("theme", "8B5CF6")
   params.set("server", server)
-  // Hide as much VidFast chrome as their embed flags allow; parent also
-  // paints opaque top/bottom masks over anything that still leaks through.
   params.set("title", "false")
   params.set("poster", "false")
   params.set("hideServer", "true")
@@ -65,11 +63,11 @@ export function buildVidfastEmbedSrc(
   if (props.mediaType === "tv") {
     const s = Math.max(1, Number(props.season) || 1)
     const e = Math.max(1, Number(props.episode) || 1)
-    if (useProxy) return `/fast/tv/${id}/${s}/${e}${q}`
-    return `https://www.vidfast.pro/tv/${id}/${s}/${e}${q}`
+    if (useDirect) return `https://www.vidfast.pro/tv/${id}/${s}/${e}${q}`
+    return `/fast/tv/${id}/${s}/${e}${q}`
   }
-  if (useProxy) return `/fast/movie/${id}${q}`
-  return `https://www.vidfast.pro/movie/${id}${q}`
+  if (useDirect) return `https://www.vidfast.pro/movie/${id}${q}`
+  return `/fast/movie/${id}${q}`
 }
 
 export function vidfastServerList() {
@@ -86,7 +84,7 @@ export function buildVidriftEmbedSrc(props: BareVidyForcePlayerProps): string {
 }
 
 /**
- * VidFast + Movy chrome. Direct pro by default; /fast when PROXY=1.
+ * VidFast + Movy chrome. `/fast` by default (chrome wiped); DIRECT=1 → pro.
  */
 export function BareVidyForcePlayer(props: BareVidyForcePlayerProps) {
   const src = buildVidfastEmbedSrc(props)

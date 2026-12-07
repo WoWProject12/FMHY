@@ -1368,9 +1368,8 @@ export function MovyPlayerSkin(props: {
       >
           <div
             className={`px-5 pb-[max(6px,env(safe-area-inset-bottom))] pt-2 md:px-8${
-              // Solid pad — partner purple bar must never peek through.
               iframeEmbed || props.parentHostedEmbed
-                ? " bg-[#100c09]"
+                ? " bg-gradient-to-t from-[#100c09]/90 via-[#100c09]/40 to-transparent"
                 : ""
             }`}
           >
