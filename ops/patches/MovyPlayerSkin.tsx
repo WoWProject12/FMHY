@@ -1201,7 +1201,21 @@ export function MovyPlayerSkin(props: {
       data-iframe-embed={iframeEmbed ? "1" : undefined}
     >
       <style>{`
-        .movy-embed-host video{object-fit:contain!important;background:#000}
+        .movy-embed-host, .movy-embed-host:fullscreen, .movy-embed-host:-webkit-full-screen,
+        :fullscreen .movy-embed-host, :-webkit-full-screen .movy-embed-host{
+          background:#000!important;
+        }
+        .movy-embed-host:fullscreen, .movy-embed-host:-webkit-full-screen,
+        :fullscreen .movy-embed-host, :-webkit-full-screen .movy-embed-host{
+          position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;height:100dvh!important;
+          max-width:none!important;max-height:none!important;margin:0!important;border:0!important;border-radius:0!important;
+          z-index:2147483000!important;
+        }
+        .movy-embed-host iframe{
+          position:absolute!important;inset:0!important;width:100%!important;height:100%!important;border:0!important;
+          max-width:none!important;max-height:none!important;object-fit:contain;
+        }
+        .movy-embed-host video{object-fit:contain!important;background:#000;position:absolute!important;inset:0!important;width:100%!important;height:100%!important}
         .movy-embed-host video::-webkit-media-controls,
         .movy-embed-host video::-webkit-media-controls-enclosure,
         .movy-embed-host video::-webkit-media-controls-panel,

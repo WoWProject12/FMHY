@@ -25,6 +25,27 @@ const PREFIX = process.env.VIDFAST_PUBLIC_PREFIX || "/fast"
 const LEGACY_PREFIXES = ["/fast", "/vidfast-proxy"]
 const agent = new SocksProxyAgent(SOCKS)
 
+/** Upstream Set-Cookie jar — VidFast 401s often mean missing session after HTML load. */
+const upstreamCookies = new Map()
+
+function rememberCookies(setCookie) {
+  if (!setCookie) return
+  const list = Array.isArray(setCookie) ? setCookie : [setCookie]
+  for (const raw of list) {
+    const part = String(raw || "").split(";")[0]
+    const eq = part.indexOf("=")
+    if (eq <= 0) continue
+    const name = part.slice(0, eq).trim()
+    const val = part.slice(eq + 1).trim()
+    if (name) upstreamCookies.set(name, val)
+  }
+}
+
+function cookieHeader() {
+  if (!upstreamCookies.size) return ""
+  return [...upstreamCookies.entries()].map(([k, v]) => `${k}=${v}`).join("; ")
+}
+
 const CDN_ROOT = process.env.CHILLFLIX_CDN_ROOT || "/var/www/chillflix.pw/public/cdn"
 const ADCASH_MARKER =
   process.env.ADCASH_LIB_MARKER || "/var/www/chillflix.pw/storage/adcash-lib-src.txt"
@@ -319,8 +340,9 @@ try{if(window.top!==window.self)document.documentElement.classList.add("cf-frame
 function vid(){return document.querySelector("video")}
 function wipeChrome(){
   try{
-    var kill=/control|progress|seek|timeline|server|setting|subtitle|caption|volume|fullscreen|cast|pip|poster|loader|spinner|menu|toolbar|topbar|bottom|title|overlay|button|player-ui|vjs-/i;
-    var nodes=document.querySelectorAll("button,[role=button],input,select,nav,header,footer,svg");
+    var v=vid();
+    var kill=/control|progress|seek|timeline|server|setting|subtitle|caption|volume|fullscreen|cast|pip|poster|loader|spinner|menu|toolbar|topbar|bottom|title|overlay|button|player-ui|vjs-|slider|thumb|scrubber|icon/i;
+    var nodes=document.querySelectorAll("button,[role=button],input,select,nav,header,footer,svg,img");
     for(var i=0;i<nodes.length;i++){
       var el=nodes[i];
       if(el.closest&&el.closest("video"))continue;
@@ -328,20 +350,35 @@ function wipeChrome(){
         try{el.style.setProperty("display","none","important");el.style.setProperty("pointer-events","none","important")}catch(e2){}
       }
     }
-    var all=document.querySelectorAll("div,section,aside,span");
-    for(var j=0;j<all.length&&j<1200;j++){
+    var all=document.querySelectorAll("div,section,aside,span,p,a,label,ul,li,h1,h2,h3");
+    for(var j=0;j<all.length&&j<2000;j++){
       var n=all[j];
       if(!n||n.tagName==="VIDEO")continue;
+      if(v&&n.contains&&n.contains(v))continue;
       if(n.querySelector&&n.querySelector("video"))continue;
       var cls=(n.className&&String(n.className))||"";
       var id=n.id||"";
-      var txt=((n.textContent||"")+"").trim();
-      var looksSkip=/^[+\\-−]?\\s*10$/.test(txt)||/skip|forward|backward|rewind/i.test(cls+id);
-      if(kill.test(cls)||kill.test(id)||looksSkip){
+      var txt=((n.textContent||"")+"").replace(/\\s+/g," ").trim();
+      var looksSkip=/^[+\\-−]?\\s*10$/.test(txt)||/skip|forward|backward|rewind|pause|play/i.test(cls+" "+id+" "+txt);
+      if(kill.test(cls)||kill.test(id)||looksSkip||(txt.length>0&&txt.length<24&&/\\d/.test(txt))){
         try{n.remove()}catch(e){
-          try{n.style.setProperty("display","none","important");n.style.setProperty("visibility","hidden","important");n.style.setProperty("pointer-events","none","important")}catch(e2){}
+          try{n.style.setProperty("display","none","important");n.style.setProperty("visibility","hidden","important");n.style.setProperty("pointer-events","none","important");n.style.setProperty("opacity","0","important")}catch(e2){}
         }
       }
+    }
+    /* Last resort: hide every fixed/absolute overlay that is not the video. */
+    var layers=document.querySelectorAll("body *");
+    for(var k=0;k<layers.length&&k<2500;k++){
+      var L=layers[k];
+      if(!L||L.tagName==="VIDEO"||L.tagName==="SCRIPT"||L.tagName==="STYLE"||L.tagName==="LINK"||L.tagName==="SOURCE")continue;
+      if(v&&(L===v||(L.contains&&L.contains(v))||(v.contains&&v.contains(L))))continue;
+      try{
+        var st=window.getComputedStyle(L);
+        if(st&&(st.position==="fixed"||st.position==="absolute")&&st.zIndex&&Number(st.zIndex)>0){
+          L.style.setProperty("display","none","important");
+          L.style.setProperty("pointer-events","none","important");
+        }
+      }catch(e){}
     }
   }catch(e){}
 }
@@ -536,6 +573,7 @@ function upstreamRequest(reqPath, method, headers, body, timeoutMs = 30_000, abs
     !absoluteUrl &&
     (/^\/movie\//.test(endpoint.pathname) || /^\/tv\//.test(endpoint.pathname))
   const isMedia = !!absoluteUrl || /\.(?:m3u8|ts|m4s|mp4|vtt|srt)(?:$|\?)/i.test(endpoint.pathname)
+  const jar = cookieHeader()
   return new Promise((resolve) => {
     const req = httpsRequest(
       endpoint,
@@ -551,7 +589,7 @@ function upstreamRequest(reqPath, method, headers, body, timeoutMs = 30_000, abs
           "Accept-Language": "en-US,en;q=0.9",
           // Avoid gzip mismatch / CF bot heuristics on empty Accept-Encoding
           "Accept-Encoding": "identity",
-          Referer: `${UPSTREAM}/`,
+          Referer: isDoc ? `${UPSTREAM}/` : `${UPSTREAM}/movie/`,
           Origin: UPSTREAM,
           "sec-ch-ua":
             '"Google Chrome";v="131", "Chromium";v="131", "Not_A Brand";v="24"',
@@ -561,6 +599,7 @@ function upstreamRequest(reqPath, method, headers, body, timeoutMs = 30_000, abs
           "sec-fetch-mode": isDoc ? "navigate" : "cors",
           "sec-fetch-site": isDoc ? "none" : "same-origin",
           ...(isDoc ? { "Upgrade-Insecure-Requests": "1" } : {}),
+          ...(jar ? { Cookie: jar } : {}),
           ...(headers["content-type"] ? { "Content-Type": headers["content-type"] } : {}),
           ...(headers.range ? { Range: headers.range } : {}),
           ...(headers["if-range"] ? { "If-Range": headers["if-range"] } : {}),
@@ -573,11 +612,18 @@ function upstreamRequest(reqPath, method, headers, body, timeoutMs = 30_000, abs
         timeout: timeoutMs,
       },
       (res) => {
+        rememberCookies(res.headers["set-cookie"])
         const chunks = []
         res.on("data", (c) => chunks.push(c))
         res.on("end", () => {
+          const status = res.statusCode || 502
+          if (status === 401 || status === 429) {
+            console.warn(
+              `[fast-proxy] upstream ${status} ${method} ${endpoint.pathname}${endpoint.search || ""} jar=${upstreamCookies.size}`,
+            )
+          }
           resolve({
-            status: res.statusCode || 502,
+            status,
             headers: res.headers,
             body: Buffer.concat(chunks),
           })
