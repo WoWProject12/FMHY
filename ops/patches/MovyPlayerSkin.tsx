@@ -1215,10 +1215,10 @@ export function MovyPlayerSkin(props: {
           position:absolute!important;inset:0!important;width:100%!important;height:100%!important;border:0!important;
           max-width:none!important;max-height:none!important;object-fit:contain;
         }
-        /* Direct VidFast: crop partner title + purple bottom bar out of frame (no black masks). */
+        /* Direct VidFast: crop partner chrome; bias picture upward. */
         .movy-embed-host iframe[src*="vidfast"],
         .movy-embed-host iframe[src*="/fast/"]{
-          inset:auto!important;top:-7%!important;left:-1.5%!important;width:103%!important;height:120%!important;
+          inset:auto!important;top:-14%!important;left:-1.5%!important;width:103%!important;height:128%!important;
           right:auto!important;bottom:auto!important;
         }
         .movy-embed-host video{object-fit:contain!important;background:#000;position:absolute!important;inset:0!important;width:100%!important;height:100%!important}
