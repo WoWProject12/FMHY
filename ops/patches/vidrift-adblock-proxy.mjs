@@ -350,6 +350,20 @@ function patchPlayerJs(body) {
   )
   s = s.replace(/if\(!popupGateOk\)/g, "if(false&&!popupGateOk)")
   s = s.replace(/(['"`])\/api\//g, `$1${PREFIX}/api/`)
+  // Keep Orion when warm streams are baked into the page. Headless / some
+  // Android WebViews report !hevcOk and would otherwise shift Orion off the
+  // cascade, skip orionStreams, then die on /api/source 403s.
+  s = s.replace(
+    /if\(!hevcOk\)\{providers\.shift\(\);if\(embedMeta\.provider==='orion'\)embedMeta\.provider='';\}/,
+    "if(!hevcOk&&!(embedMeta.orionStreams&&embedMeta.orionStreams.length)){providers.shift();if(embedMeta.provider==='orion')embedMeta.provider='';}",
+  )
+  // loadStream also hard-fails Orion on !hevcOk before video.src is set — even
+  // for already-resolved progressive MP4s. Allow type===mp4 through; manual
+  // probes play those fine without HEVC MSE.
+  s = s.replace(
+    /if\(\(currentProvider==='orion'&&!hevcOk\)\|\|\(currentProvider==='bigbang'&&!bigbangOk\)\)\{setTimeout\(function\(\)\{if\(generation===loadGeneration\)failoverSource\('no-hevc'\);\},0\);return;\}/,
+    "if((currentProvider==='orion'&&!hevcOk&&!(s&&s.type==='mp4'))||(currentProvider==='bigbang'&&!bigbangOk)){setTimeout(function(){if(generation===loadGeneration)failoverSource('no-hevc');},0);return;}",
+  )
   // Brand mask in player bundle
   s = s.replace(/Vidrift/g, "Chillflix")
   s = s.replace(/vidrift\.net/gi, "chillflix.pw")
@@ -478,10 +492,18 @@ function rewriteHtml(html) {
   // Relative player assets → public prefix (do NOT rewrite /cdn/)
   s = s.replace(/(src|href)=(["'])\/(?!cdn\/)/g, `$1=$2${PREFIX}/`)
   s = s.replace(/https:\/\/embed\.vidrift\.net\//g, `${PREFIX}/`)
+  // Baked embedMeta streams use root-relative "/api/orion/…". On our host that
+  // resolves to chillflix /api (404/301) instead of the /play proxy — video.src
+  // stays empty and Movy shows 00:00 forever with a dead Play button.
+  s = s.replace(/(["'])\/api\//g, `$1${PREFIX}/api/`)
+  s = s.replace(
+    /https?:\/\/[^"'\\\s]*\/api\/(orion|selfhost|bigbang|evion|vexon)\//gi,
+    `${PREFIX}/api/$1/`,
+  )
   s = s.replace(/<title>[^<]*<\/title>/i, "<title>Chillflix</title>")
   s = s.replace(/Vidrift/g, "Chillflix")
   s = s.replace(/vidrift\.net/gi, "chillflix.pw")
-  // Inspect / source: hide partner globals & postMessage types
+  // Inspect / console: hide partner globals & postMessage types
   s = s.replace(/__vidrift/g, "__cfplay")
   s = s.replace(/vidrift:/g, "chillflix:")
   s = s.replace(/vidriftCastAvailable/g, "cfplayCastAvailable")
@@ -772,8 +794,15 @@ const server = http.createServer(async (req, res) => {
       if (up) cachePut(cacheKey, up, EMBED_CACHE_TTL_MS)
     }
     if (!up) {
+      // Orion/media binaries must NOT go through Chromium page.evaluate(fetch):
+      // that follows redirects and tries to buffer the whole MP4. Use SOCKS so
+      // the browser receives the CDN 302 and streams directly.
+      const isMediaApi =
+        /\/api\/(?:orion|selfhost|bigbang|evion|vexon)\//i.test(pathOnly) ||
+        /\.(?:mp4|m3u8|ts|m4s|vtt|srt)(?:$|\?)/i.test(pathOnly)
       const preferChromium =
         !!chromiumMod &&
+        !isMediaApi &&
         (pathOnly.startsWith("/api/") ||
           pathOnly.includes("/embed/") ||
           /\/p-[a-f0-9]+\.js$/i.test(pathOnly))
@@ -874,6 +903,24 @@ const server = http.createServer(async (req, res) => {
     ) {
       out = Buffer.from(rewriteJs(out.toString("utf8"), pathOnly), "utf8")
       outHeaders["content-type"] = "application/javascript; charset=utf-8"
+    } else if (
+      pathOnly.startsWith("/api/source") &&
+      (ct.includes("json") || out.slice(0, 1).toString("utf8") === "{")
+    ) {
+      // Keep stream URLs on the /play proxy. Absolute saltmeadow/sslip hosts
+      // 403 from real browsers; /play/api/orion/… 302s to the working CDN.
+      let text = out.toString("utf8")
+      text = text.replace(/(["'])\/api\//g, `$1${PREFIX}/api/`)
+      text = text.replace(
+        /https:\/\/embed\.vidrift\.net\/api\//gi,
+        `${PREFIX}/api/`,
+      )
+      text = text.replace(
+        /https?:\/\/[^"'\\\s]*\/api\/(orion|selfhost|bigbang|evion|vexon)\//gi,
+        `${PREFIX}/api/$1/`,
+      )
+      out = Buffer.from(text, "utf8")
+      outHeaders["content-type"] = "application/json; charset=utf-8"
     }
 
     outHeaders["content-length"] = String(out.length)
