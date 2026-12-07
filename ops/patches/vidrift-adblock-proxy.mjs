@@ -290,6 +290,8 @@ function buildOverlayInject() {
   // Chillflix shell over proxied player: hide partner chrome, drive pickSource/switchProvider.
   return `<style data-cf-shell="1">
 html.cf-shell-on #labeledBar,html.cf-shell-on .top-bar,html.cf-shell-on #lbFoot,
+html.cf-shell-on .bottom-bar,html.cf-shell-on .controls-row,html.cf-shell-on .controls-left,
+html.cf-shell-on .controls-right,html.cf-shell-on .progress-wrap,html.cf-shell-on .progress-track,
 html.cf-shell-on #serverBtn,html.cf-shell-on #settingsBtn,html.cf-shell-on #subtitlesBtn,
 html.cf-shell-on #playBtn,html.cf-shell-on #rewindBtn,html.cf-shell-on #forwardBtn,
 html.cf-shell-on #muteBtn,html.cf-shell-on #volumeTrack,html.cf-shell-on .volume-wrap,
@@ -304,7 +306,9 @@ html.cf-shell-on #lbQuality,html.cf-shell-on #lbServer,html.cf-shell-on #lbSubs,
 html.cf-shell-on #lbDownload,html.cf-shell-on #lbNext,html.cf-shell-on #lbQualityMenu,
 html.cf-shell-on #lbSubsMenu,html.cf-shell-on #serverPanel,html.cf-shell-on #settingsPanel,
 html.cf-shell-on #subtitlesPanel,html.cf-shell-on #episodesPanel,html.cf-shell-on #flash,
-html.cf-shell-on #captionOverlay{display:none!important}
+html.cf-shell-on #captionOverlay,html.cf-shell-on .preroll-brand,html.cf-shell-on .preroll-mark,
+html.cf-shell-on .preroll-title,html.cf-shell-on .preroll-meta,html.cf-shell-on .preroll-synopsis,
+html.cf-shell-on .preroll-card h1,html.cf-shell-on .preroll-card h2{display:none!important}
 #cf-shell{position:fixed;inset:0;z-index:2147483000;pointer-events:none;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#f5f5f5}
 #cf-shell *{box-sizing:border-box}
 #cf-shell .cf-pe{pointer-events:auto}
