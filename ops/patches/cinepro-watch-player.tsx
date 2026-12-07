@@ -5,6 +5,7 @@ import { useMediaQuery } from "@/hooks/use-media-query"
 import { ExternalPlayerPanel } from "@/components/external-player-panel"
 import { FullscreenPortalContext } from "@/components/player/fullscreen-portal-context"
 import { MediaPlayer } from "@/components/player/MediaPlayer"
+import { BareVidyForcePlayer } from "@/components/player/BareVidyForcePlayer"
 import { Button } from "@/components/ui/button"
 import { useWatchPartyState } from "@/components/watch-party-context"
 import { WatchPartyDropdown } from "@/components/watch-party-dropdown"
@@ -122,6 +123,16 @@ export function CineProWatchPlayer({
     embedMode = false,
     embedOptions,
 }: CineProWatchPlayerProps) {
+    // FORCE: Chillflix player disabled — Vidy only (proxied /vidy-proxy).
+    return (
+        <BareVidyForcePlayer
+            mediaType={mediaType}
+            mediaId={mediaId}
+            season={season}
+            episode={episode}
+        />
+    )
+
     usePlaybackAmbientPause(true)
     const { t } = useTranslations()
     const isMobile = useMediaQuery("(max-width: 768px)")

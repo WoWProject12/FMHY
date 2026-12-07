@@ -3,19 +3,19 @@
     {
       "id": "vaplayer",
       "name": "VAPlayer",
-      "enabled": true,
+      "enabled": false,
       "builtin": true
     },
     {
       "id": "7movies",
       "name": "7Movies",
-      "enabled": true,
+      "enabled": false,
       "builtin": true
     },
     {
       "id": "rivestream",
-      "name": "RiveSync",
-      "enabled": true,
+      "name": "Rive",
+      "enabled": false,
       "builtin": true,
       "timeoutSeconds": 55
     },
@@ -26,9 +26,22 @@
       "builtin": true
     },
     {
+      "id": "filesun",
+      "name": "FileSuN",
+      "enabled": false,
+      "builtin": true
+    },
+    {
+      "id": "cno",
+      "name": "CNO",
+      "enabled": false,
+      "builtin": true,
+      "timeoutSeconds": 35
+    },
+    {
       "id": "vidmoly",
       "name": "Vidmoly",
-      "enabled": true,
+      "enabled": false,
       "builtin": true,
       "timeoutSeconds": 25
     },
@@ -61,24 +74,11 @@
       "timeoutSeconds": 45
     },
     {
-      "id": "cno",
-      "name": "CNO",
-      "enabled": true,
-      "builtin": true,
-      "timeoutSeconds": 35
-    },
-    {
       "id": "cinecat",
       "name": "CineCat",
       "enabled": false,
       "builtin": true,
       "timeoutSeconds": 45
-    },
-    {
-      "id": "filesun",
-      "name": "FileSuN",
-      "enabled": false,
-      "builtin": true
     },
     {
       "id": "athena",
@@ -201,7 +201,7 @@
     {
       "id": "vsembed",
       "name": "VSEmbed",
-      "enabled": true,
+      "enabled": false,
       "builtin": true,
       "timeoutSeconds": 25
     },
@@ -379,25 +379,6 @@
     "rotation": "priority"
   },
   "rotationOffset": 0,
-  "order": [
-    "vaplayer",
-    "rivestream",
-    "7movies",
-    "cno",
-    "vidmoly",
-    "vsembed",
-    "videasy",
-    "novahd",
-    "cine4k",
-    "meowtv",
-    "cineverse"
-  ],
-  "enabledIds": [
-    "vaplayer",
-    "rivestream",
-    "7movies",
-    "cno",
-    "vidmoly",
-    "vsembed"
-  ]
+  "order": [],
+  "enabledIds": []
 }
