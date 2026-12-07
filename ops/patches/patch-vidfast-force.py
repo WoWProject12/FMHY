@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Hotpatch live embed48 4809: FORCE iframe → /fast (wipeChrome + cfplay).
+"""Hotpatch live embed48 4809: FORCE iframe → direct www.vidfast.pro (viewer IP).
 
-Direct pro plays but cannot strip partner chrome cross-origin. /fast is required
-for real hide; pair with cookie-jar warming in vidfast-adblock-proxy.mjs.
+Direct pro is the default: plays without WARP 401/429, Movy PLAYER_EVENT syncs
+transport state. /fast is an opt-in path only when NEXT_PUBLIC_VIDFAST_PROXY=1.
 """
 from __future__ import annotations
 
@@ -27,13 +27,14 @@ OLD_HIDE_QS = "title=false&poster=false&hideServer=true&fullscreenButton=false&c
 
 def patch_text(s: str) -> tuple[str, list[str]]:
     notes: list[str] = []
+    # Revert any previous /fast routing back to direct pro
     for a, b, label in [
-        (DIRECT_MOVIE, FAST_MOVIE, "pro→fast movie"),
-        (DIRECT_TV, FAST_TV, "pro→fast tv"),
-        ("https://vidfast.vc/movie/", FAST_MOVIE, "vc→fast movie"),
-        ("https://vidfast.vc/tv/", FAST_TV, "vc→fast tv"),
-        ("/play/embed/movie/", FAST_MOVIE, "play→fast movie"),
-        ("/play/embed/tv/", FAST_TV, "play→fast tv"),
+        (FAST_MOVIE, DIRECT_MOVIE, "fast→pro movie"),
+        (FAST_TV, DIRECT_TV, "fast→pro tv"),
+        ("https://vidfast.vc/movie/", DIRECT_MOVIE, "vc→pro movie"),
+        ("https://vidfast.vc/tv/", DIRECT_TV, "vc→pro tv"),
+        ("/play/embed/movie/", DIRECT_MOVIE, "play→pro movie"),
+        ("/play/embed/tv/", DIRECT_TV, "play→pro tv"),
     ]:
         if a in s:
             s2 = s.replace(a, b)
