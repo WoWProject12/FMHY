@@ -1215,16 +1215,15 @@ export function MovyPlayerSkin(props: {
           position:absolute!important;inset:0!important;width:100%!important;height:100%!important;border:0!important;
           max-width:none!important;max-height:none!important;object-fit:contain;
         }
-        /* Direct VidFast: push picture up; clip partner chrome. */
+        /* Direct VidFast: mild upward crop + bottom blackout (keep picture visible). */
         .movy-embed-host iframe[src*="vidfast"],
         .movy-embed-host iframe[src*="/fast/"]{
-          inset:auto!important;top:-20%!important;left:-1.5%!important;width:103%!important;height:138%!important;
+          inset:auto!important;top:-10%!important;left:-1.5%!important;width:103%!important;height:122%!important;
           right:auto!important;bottom:auto!important;
         }
-        /* Opaque pad kills partner purple bottom bar only — center ±10/pause stay Movy. */
         .movy-embed-host:has(iframe[src*="vidfast"])::after,
         .movy-embed-host:has(iframe[src*="/fast/"])::after{
-          content:"";position:absolute;left:0;right:0;bottom:0;height:7.5rem;z-index:70;
+          content:"";position:absolute;left:0;right:0;bottom:0;height:5rem;z-index:70;
           background:#100c09;pointer-events:none;
         }
         .movy-embed-host video{object-fit:contain!important;background:#000;position:absolute!important;inset:0!important;width:100%!important;height:100%!important}
