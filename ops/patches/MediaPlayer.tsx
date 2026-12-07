@@ -5520,13 +5520,7 @@ export function MediaPlayer({
                 // VidFast also gets pe-none so their pause/−10/+10 never surface.
                 "h-full w-full border-0 bg-black"
               }
-              // Direct VidFast can't use /fast adblock (keys 409/429 on WARP).
-              // Block their popunders/top-nav without allow-popups.
-              sandbox={
-                source.videasyPlayerSurface
-                  ? "allow-scripts allow-same-origin allow-forms allow-presentation allow-pointer-lock allow-downloads"
-                  : undefined
-              }
+              // Do not sandbox — VidFast shows "Please Disable Sandbox" and blanks video.
               allowFullScreen
               referrerPolicy="origin"
               allow="accelerometer; autoplay *; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen *"
