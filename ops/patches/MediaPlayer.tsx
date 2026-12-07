@@ -4910,7 +4910,7 @@ export function MediaPlayer({
         <div
           aria-hidden="true"
           data-cf-bare-title-mask="1"
-          className="pointer-events-none absolute left-0 top-0 z-[10055] h-[4.5rem] w-[14rem] bg-black"
+          className="pointer-events-none absolute left-0 top-0 z-[2147483000] h-[6.5rem] w-full bg-black"
         />
         <button
           type="button"
@@ -4920,7 +4920,7 @@ export function MediaPlayer({
             if (window.history.length > 1) window.history.back()
             else window.location.href = "/"
           }}
-          className="absolute left-3 top-3 z-[10060] rounded-md bg-black px-3 py-1.5 text-sm font-medium text-white shadow-lg transition-opacity duration-300 hover:bg-black"
+          className="absolute left-3 top-3 z-[2147483001] rounded-md bg-black px-3 py-1.5 text-sm font-medium text-white shadow-lg transition-opacity duration-300 hover:bg-black"
           style={{ opacity: 1 }}
         >
           Back
