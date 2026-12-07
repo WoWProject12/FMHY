@@ -48,9 +48,19 @@ const AD_HOST_RE =
 const ALLOW_SCRIPT_RE =
   /\/vidrift-proxy\/|fonts\.googleapis|fonts\.gstatic|gstatic\.com\/cv\/js\/sender|cdn-cgi\/challenge-platform/i
 
-const ADBLOCK = `<script data-cf-vidrift-adblock="1">(function(){
+const TITLE_MASK_CSS = `<style data-cf-vidrift-title-mask="1">
+#lbName,.lb-name,#lbMeta,.lb-meta,.lb-title,.title-main,.title-eyebrow,.top-bar .title-main,.top-bar .title-eyebrow{opacity:0!important;color:transparent!important;text-shadow:none!important}
+.lb-title{position:relative!important;min-width:12rem!important;min-height:2.75rem!important;background:#000!important}
+.lb-title:after{content:"";position:absolute;inset:-.25rem 0 -.25rem -.25rem;background:#000;z-index:1;pointer-events:none}
+#labeledBar .lb-back{position:relative;z-index:2}
+</style>`
+
+const ADBLOCK = `${TITLE_MASK_CSS}<script data-cf-vidrift-adblock="1">(function(){
 try{Object.defineProperty(window,"open",{configurable:!1,writable:!1,value:function(){return null}})}catch(e){try{window.open=function(){return null}}catch(e2){}}
 try{window.showModalDialog=function(){return null}}catch(e){}
+/* Keep clearing partner title/year that paints under Back */
+function wipeTitle(){try{['lbName','lbMeta'].forEach(function(id){var el=document.getElementById(id);if(el){el.textContent='';el.innerHTML=''}});document.querySelectorAll('.title-main,.title-eyebrow').forEach(function(el){el.textContent=''})}catch(e){}}
+wipeTitle();document.addEventListener('DOMContentLoaded',wipeTitle);setInterval(wipeTitle,500);
 var re=${AD_HOST_RE};
 function bad(u){try{u=String(u||"");if(!u)return!1;if(u.indexOf("/vidrift-proxy/")===0||u.indexOf("/api/")===0)return!1;return re.test(u)}catch(e){return!1}}
 function fixApi(u){try{u=String(u||"");if(!u)return u;if(u.indexOf("/vidrift-proxy/")===0)return u;if(u.indexOf("/api/")===0)return "/vidrift-proxy"+u;var x=new URL(u,location.href);if(x.pathname.indexOf("/api/")===0)return "/vidrift-proxy"+x.pathname+x.search+x.hash;return u}catch(e){return u}}
