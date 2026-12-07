@@ -495,3 +495,48 @@
     })
   } catch (e) {}
 })()
+/*CF_TITLE_MASK*/
+;(function () {
+  try {
+    if (window.__cfTitleMask) return
+    window.__cfTitleMask = 1
+    function ensure(root) {
+      if (!root || root.querySelector("[data-cf-bare-title-mask]")) return
+      try {
+        var cs = getComputedStyle(root)
+        if (cs.position === "static") root.style.position = "relative"
+      } catch (e0) {}
+      try {
+        var d = document.createElement("div")
+        d.setAttribute("data-cf-bare-title-mask", "1")
+        d.setAttribute("aria-hidden", "true")
+        d.style.cssText =
+          "position:absolute;left:0;top:0;right:0;width:100%;max-width:100%;height:7.5rem;background:#000;z-index:2147483000;pointer-events:none;"
+        root.appendChild(d)
+      } catch (e1) {}
+    }
+    function place() {
+      try {
+        var nodes = document.querySelectorAll(
+          'iframe[title="Playback"],iframe[src*="vidrift"],iframe[src*="embed.vidrift"],iframe[allow*="encrypted-media"]',
+        )
+        for (var i = 0; i < nodes.length; i++) {
+          var f = nodes[i]
+          if (f && f.parentElement) ensure(f.parentElement)
+        }
+        var b = document.querySelector("[data-cf-bare-back]")
+        if (b && b.parentElement) ensure(b.parentElement)
+      } catch (e2) {}
+    }
+    place()
+    try {
+      if (typeof MutationObserver === "function") {
+        new MutationObserver(place).observe(document.documentElement, {
+          childList: true,
+          subtree: true,
+        })
+      }
+    } catch (e3) {}
+    setInterval(place, 600)
+  } catch (e4) {}
+})()

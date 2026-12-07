@@ -135,16 +135,21 @@ function isVideasyKiteViewerHost(url: string) {
   )
 }
 
-function isVaplayerViewerCdnHost(url: string) {
-  // VA CDN fronts 401 from VPS/Worker (DC IP / CF 1010). Tokenized /pl/ masters
-  // and segments play on the VIEWER browser IP — same path as colleague sites.
-  // Never tunnel these through cinepro; browser cannot use our blocked egress.
+function isVaplayerViewerCdnHost(url: string, opts?: { allowTokenized?: boolean }) {
+  // VA/VS CDN fronts 401 from VPS/Worker (DC IP / CF 1010). Viewer-stamped
+  // masters (directClientPlayback) must stay on the browser IP + null bridge —
+  // never tunnel through cinepro. VPS-stamped tokens still use cinepro unless
+  // allowTokenized is set by the directClientPlayback path.
   try {
     const parsed = new URL(url)
-    if (parsed.searchParams.has("token") || parsed.searchParams.has("cast_token")) {
+    if (
+      !opts?.allowTokenized &&
+      (parsed.searchParams.has("token") || parsed.searchParams.has("cast_token"))
+    ) {
       return false
     }
     const host = parsed.hostname.toLowerCase()
+    const pathQ = parsed.pathname + parsed.search
     if (
       /(?:^|\.)(strategicgrowthpartners|influencerstrategygroup|nicheauthorityengine|remoteconsultinggroup|boldvisionstrategy|onlinecoachingacademy|onlinecoursecreator|scalablecontentengine)\.site$/i.test(
         host
@@ -153,8 +158,9 @@ function isVaplayerViewerCdnHost(url: string) {
       return true
     }
     if (/(?:^|\.)stellarconductornexus\.com$/i.test(host)) return true
-    // Future VA fronts: tokenized playlist hosts under *.site
-    if (host.endsWith(".site") && /\/pl\//i.test(url)) return true
+    // VA / VSEmbed playlist fronts (*.site /pl/, *.space /pla?/)
+    if (host.endsWith(".site") && /\/pl\//i.test(pathQ)) return true
+    if (host.endsWith(".space") && /\/(pl|pla)\//i.test(pathQ)) return true
   } catch {
     return false
   }
@@ -174,10 +180,16 @@ function isBrowserIpDirectHost(url: string): boolean {
   }
 }
 
-function shouldTunnelDirectClientSegment(url: string) {
+function shouldTunnelDirectClientSegment(
+  url: string,
+  opts?: { viewerStamped?: boolean }
+) {
   if (isAthenaViewerOnlyHost(url)) return false
   if (isVideasyKiteViewerHost(url)) return false
-  if (isVaplayerViewerCdnHost(url)) return false
+  // Viewer-stamped VA/VS JWTs must never hit cinepro (VPS CF-banned).
+  if (isVaplayerViewerCdnHost(url, { allowTokenized: Boolean(opts?.viewerStamped) })) {
+    return false
+  }
   if (isBrowserIpDirectHost(url)) return false
   if (isLikelyHlsSegmentUrl(url)) return true
   const lower = url.toLowerCase()
@@ -676,35 +688,176 @@ export function MediaPlayer({
   )
 
   const searchParams = useClientSearchParams()
-  const isIframeEmbed =
+    const isIframeEmbed =
     source.type === "embed" ||
     Boolean(source.iframeEmbed) ||
     /vaplayer\.ru\/embed\//i.test(source.url) ||
-    /vidsrc\.sh\/embed\//i.test(source.url)
+    /vidsrc\.sh\/embed\//i.test(source.url) ||
+    /\/vidy-proxy\//i.test(source.url) ||
+    /(?:^|\.)vidy\.st\//i.test(source.url)
+
+  const isBareVidyEmbed =
+    /\/vidy-proxy\//i.test(source.url) ||
+    /(?:^|\.)vidy\.st\//i.test(source.url)
+
+  // Partner (/play) servers bridged via postMessage — never Chillflix scanners.
+  const [partnerFrameSources, setPartnerFrameSources] = useState<
+    Array<{ id: string; label: string; provider?: string }>
+  >([])
+  const [partnerFrameProviders, setPartnerFrameProviders] = useState<string[]>([])
+  const [partnerFrameSourceId, setPartnerFrameSourceId] = useState<string | undefined>()
+  const [partnerPlaybackReady, setPartnerPlaybackReady] = useState(false)
+  // Chillflix owns chrome over /play; do not treat as "iframe owns transport".
+  const playerControlsIframeEmbed = isIframeEmbed && !source.videasyPlayerSurface
 
   useEffect(() => {
     if (!source.videasyPlayerSurface) return
+    setPartnerPlaybackReady(false)
+    setPartnerFrameSources([])
+    setPartnerFrameProviders([])
+    setPartnerFrameSourceId(undefined)
     const onMessage = (event: MessageEvent) => {
       try {
-        if (event.origin !== "https://www.vidy.st" && event.origin !== "https://vidy.st") return
+        const originOk =
+          event.origin === "https://www.vidy.st" ||
+          event.origin === "https://vidy.st" ||
+          event.origin === window.location.origin ||
+          /\/play\//i.test(String(source.url || ""))
+        if (!originOk) return
         const raw = event.data
         const msg =
           typeof raw === "string"
-            ? (JSON.parse(raw) as { type?: string; data?: { event?: string; currentTime?: number; duration?: number } })
-            : (raw as { type?: string; data?: { event?: string; currentTime?: number; duration?: number } })
+            ? (JSON.parse(raw) as {
+                type?: string
+                data?: {
+                  event?: string
+                  currentTime?: number
+                  duration?: number
+                  paused?: boolean
+                  ready?: boolean
+                  providers?: string[]
+                  sources?: Array<{
+                    index?: number
+                    label?: string
+                    provider?: string
+                    active?: boolean
+                  }>
+                }
+              })
+            : (raw as {
+                type?: string
+                data?: {
+                  event?: string
+                  currentTime?: number
+                  duration?: number
+                  paused?: boolean
+                  ready?: boolean
+                  providers?: string[]
+                  sources?: Array<{
+                    index?: number
+                    label?: string
+                    provider?: string
+                    active?: boolean
+                  }>
+                }
+              })
         if (msg?.type !== "PLAYER_EVENT" || msg.data?.event !== "timeupdate") return
         const currentTime = Number(msg.data?.currentTime) || 0
         const duration = Number(msg.data?.duration) || 0
+        const paused = msg.data?.paused ?? true
+        const ready = Boolean(msg.data?.ready) || currentTime > 0.15 || (!paused && duration > 1)
         if (duration > 0) setDuration(duration)
         setCurrentTime(currentTime)
-        setIsPlaying(true)
-        setIsLoading(false)
-        playbackReadyRef.current?.({ currentTime, bufferedSeconds: Math.max(1, currentTime + 1) })
+        setIsPlaying(!paused)
+        // Keep transport hidden until the partner stream is actually ready —
+        // iframe onLoad alone is too early ("Loading Orion" with play buttons).
+        if (ready) {
+          setPartnerPlaybackReady(true)
+          setIsLoading(false)
+          if (currentTime > 0.15 || !paused) setHasPlayedOnce(true)
+          playbackReadyRef.current?.({
+            currentTime,
+            bufferedSeconds: Math.max(1, currentTime + 1),
+          })
+          if (paused) {
+            try {
+              const frame = containerRef.current?.querySelector("iframe") as
+                | HTMLIFrameElement
+                | null
+                | undefined
+              frame?.contentWindow?.postMessage(
+                { type: "cfplay", action: "play" },
+                "*",
+              )
+            } catch {
+              /* ignore */
+            }
+          }
+        }
+        const providers = Array.isArray(msg.data?.providers)
+          ? msg.data!.providers!.map((p) => String(p || "").trim().toLowerCase()).filter(Boolean)
+          : []
+        if (providers.length) setPartnerFrameProviders(providers)
+        const bridged = Array.isArray(msg.data?.sources) ? msg.data.sources : []
+        if (bridged.length) {
+          setPartnerFrameSources(
+            bridged.map((s, i) => {
+              const index = Number.isFinite(Number(s.index)) ? Number(s.index) : i
+              return {
+                id: `cfplay-${index}`,
+                label: String(s.label || `Server ${index + 1}`),
+                provider: s.provider ? String(s.provider).toLowerCase() : undefined,
+              }
+            }),
+          )
+          const active = bridged.find((s) => s.active)
+          if (active) {
+            const index = Number.isFinite(Number(active.index))
+              ? Number(active.index)
+              : bridged.indexOf(active)
+            setPartnerFrameSourceId(`cfplay-${index}`)
+          }
+          // Ensure providers list includes every source's provider (Titan/Lyra/…).
+          const fromSources = bridged
+            .map((s) => String(s.provider || "").trim().toLowerCase())
+            .filter(Boolean)
+          if (fromSources.length) {
+            setPartnerFrameProviders((prev) => {
+              const merged = [...prev]
+              for (const p of fromSources) if (!merged.includes(p)) merged.push(p)
+              return merged.length ? merged : prev
+            })
+          }
+        }
       } catch { /* ignore */ }
     }
     window.addEventListener("message", onMessage)
-    return () => window.removeEventListener("message", onMessage)
-  }, [source.videasyPlayerSurface, source.id])
+    // If Titan/partner stalls, don't leave the user with a dead non-interactive shell.
+    const unstick = window.setTimeout(() => {
+      setPartnerPlaybackReady((prev) => {
+        if (prev) return prev
+        setIsLoading(false)
+        try {
+          const frame = containerRef.current?.querySelector("iframe") as
+            | HTMLIFrameElement
+            | null
+            | undefined
+          frame?.contentWindow?.postMessage({ type: "cfplay", action: "play" }, "*")
+          frame?.contentWindow?.postMessage(
+            { type: "cfplay", action: "getState" },
+            "*",
+          )
+        } catch {
+          /* ignore */
+        }
+        return true
+      })
+    }, 10000)
+    return () => {
+      window.removeEventListener("message", onMessage)
+      window.clearTimeout(unstick)
+    }
+  }, [source.videasyPlayerSurface, source.id, source.url])
 
 
 
@@ -1949,6 +2102,10 @@ export function MediaPlayer({
       Boolean(source.directClientPlayback) ||
       Boolean(vaFromProxy) ||
       isVaplayerViewerCdnHost(playbackUrl)
+    // Viewer-stamped (directClientPlayback) CDN hosts keep null-bridge even with ?token=.
+    const viewerStampedCdn =
+      Boolean(source.directClientPlayback) &&
+      isVaplayerViewerCdnHost(playbackUrl, { allowTokenized: true })
     const directHeaders =
       source.clientPlaybackHeaders ??
       (vaFromProxy?.headers as Record<string, string> | undefined) ??
@@ -2208,11 +2365,16 @@ export function MediaPlayer({
       let fatalMediaRetries = 0
       const DefaultLoader = Hls.DefaultConfig.loader
       const VaNullBridgeLoader =
-        isDirectClientPlayback && isVaplayerViewerCdnHost(playbackUrl)
+        isDirectClientPlayback &&
+        (viewerStampedCdn || isVaplayerViewerCdnHost(playbackUrl))
           ? class extends DefaultLoader {
               load(context: any, config: any, callbacks: any) {
                 const requestUrl = String(context?.url || "")
-                if (!isVaplayerViewerCdnHost(requestUrl)) {
+                if (
+                  !isVaplayerViewerCdnHost(requestUrl, {
+                    allowTokenized: viewerStampedCdn,
+                  })
+                ) {
                   return super.load(context, config, callbacks)
                 }
                 const responseType =
@@ -2287,8 +2449,13 @@ export function MediaPlayer({
 
           if (isDirectClientPlayback) {
             // VAPlayer/etc: playlists OK on viewer Origin; segments often 403.
-            // Browsers cannot spoof Referer/Origin — tunnel segments via proxy.
-            if (shouldTunnelDirectClientSegment(requestUrl)) {
+            // Browsers cannot spoof Referer/Origin — tunnel segments via proxy
+            // UNLESS this is a viewer-stamped VA/VS CDN host (VPS is CF-banned).
+            if (
+              shouldTunnelDirectClientSegment(requestUrl, {
+                viewerStamped: viewerStampedCdn,
+              })
+            ) {
               const requestToken =
                 resolveRequestToken(requestUrl) ||
                 resolveRequestToken(playbackUrl) ||
@@ -2305,7 +2472,11 @@ export function MediaPlayer({
             // preflight is skipped. Viewer IP + tokenized URL is the auth.
             // Drop hls.js Accept (application/vnd.apple.mpegurl) — that alone
             // triggers OPTIONS and kills playback on chillflix origins.
-            if (isVaplayerViewerCdnHost(requestUrl)) {
+            if (
+              isVaplayerViewerCdnHost(requestUrl, {
+                allowTokenized: viewerStampedCdn,
+              })
+            ) {
               return { ...initParams, url: requestUrl, headers: new Headers() }
             }
             const headers = new Headers(initParams.headers)
@@ -2365,7 +2536,11 @@ export function MediaPlayer({
           const requestUrl = normalizeCinemacityCdnPlaybackUrl(url)
 
           if (isDirectClientPlayback) {
-            if (shouldTunnelDirectClientSegment(requestUrl)) {
+            if (
+              shouldTunnelDirectClientSegment(requestUrl, {
+                viewerStamped: viewerStampedCdn,
+              })
+            ) {
               const requestToken =
                 resolveRequestToken(requestUrl) ||
                 resolveRequestToken(playbackUrl) ||
@@ -2380,7 +2555,11 @@ export function MediaPlayer({
               return
             }
             xhr.open("GET", requestUrl, true)
-            if (isVaplayerViewerCdnHost(requestUrl)) {
+            if (
+              isVaplayerViewerCdnHost(requestUrl, {
+                allowTokenized: viewerStampedCdn,
+              })
+            ) {
               return
             }
             for (const [key, value] of Object.entries(directHeaders)) {
@@ -3979,8 +4158,28 @@ export function MediaPlayer({
     }
   }, [applyAutoplayUnmute, isMuted, pendingAutoplayUnmute, watchPartyGuest])
 
+  const postToPlayFrame = (payload: Record<string, unknown>) => {
+    try {
+      const frame = containerRef.current?.querySelector("iframe") as
+        | HTMLIFrameElement
+        | null
+        | undefined
+      frame?.contentWindow?.postMessage({ type: "cfplay", ...payload }, "*")
+    } catch {
+      /* ignore */
+    }
+  }
+
   const togglePlay = () => {
     if (watchPartyGuest) return
+
+    if (isIframeEmbed && source.videasyPlayerSurface) {
+      setAutoplayBlocked(false)
+      setPendingAutoplayUnmute(false)
+      postToPlayFrame({ action: "playPause" })
+      setIsPlaying((prev) => !prev)
+      return
+    }
 
     const video = videoRef.current
     if (!video) return
@@ -4000,12 +4199,34 @@ export function MediaPlayer({
 
   const applyVideoSeek = useCallback(
     (timeSec: number) => {
-      if (watchPartyGuest || !videoRef.current) return
+      if (watchPartyGuest) return
 
-      const video = videoRef.current
       const clamped = Math.max(0, Number.isFinite(timeSec) ? timeSec : 0)
       const maxSeek = duration > 1 ? Math.max(0, duration - 0.5) : clamped
       const target = Math.min(clamped, maxSeek)
+
+      if (isIframeEmbed && source.videasyPlayerSurface) {
+        try {
+          const frame = containerRef.current?.querySelector("iframe") as
+            | HTMLIFrameElement
+            | null
+            | undefined
+          frame?.contentWindow?.postMessage(
+            { type: "cfplay", action: "seek", time: target },
+            "*",
+          )
+        } catch {
+          /* ignore */
+        }
+        skipPlaybackTimeRef.current = target
+        onPlaybackTimeRef.current?.(target)
+        setCurrentTime(target)
+        reportPlaybackSync()
+        return
+      }
+
+      if (!videoRef.current) return
+      const video = videoRef.current
       const wasPlaying = !video.paused && !video.ended
 
       // SEEK_FIX_NO_STARTLOAD: HLS.js loads the right segment from video.currentTime.
@@ -4021,7 +4242,13 @@ export function MediaPlayer({
         void video.play().catch(() => undefined)
       }
     },
-    [duration, reportPlaybackSync, watchPartyGuest]
+    [
+      duration,
+      reportPlaybackSync,
+      watchPartyGuest,
+      isIframeEmbed,
+      source.videasyPlayerSurface,
+    ]
   )
 
   const handleSeek = (val: number[]) => {
@@ -4072,14 +4299,22 @@ export function MediaPlayer({
 
   // Keep chrome (esp. settings) reachable during reconnect / cold load — do not
   // auto-hide controls while a status message is up or startup is still pending.
+  // Partner /play surface: hide chrome until the stream is ready so we don't flash
+  // play/seek/settings over "Loading Orion" / "Starting playback…".
+  const partnerChromePending =
+    Boolean(source.videasyPlayerSurface) &&
+    !partnerPlaybackReady &&
+    !hasPlayedOnce &&
+    currentTime < 0.5
+
   const keepChromeVisible =
     Boolean(sourceStatusMessage) ||
     settingsOpen ||
     episodesOpen ||
-    (isLoading && !hasPlayedOnce)
+    (isLoading && !hasPlayedOnce && !source.videasyPlayerSurface)
 
   const controlsOverlayVisible =
-    showControls || !isPlaying || keepChromeVisible
+    !partnerChromePending && (showControls || !isPlaying || keepChromeVisible)
 
   useEffect(() => {
     needsPlaybackTimeUiRef.current = controlsOverlayVisible
@@ -4822,10 +5057,72 @@ export function MediaPlayer({
     toggleFullscreen()
   }
 
+  // Bare Vidy: partner player only + auto-hiding Back (no Chillflix chrome).
+  if (isBareVidyEmbed) {
+    return (
+      <div
+        className="relative size-full overflow-hidden bg-black"
+        onMouseMove={(e) => {
+          const btn = e.currentTarget.querySelector("[data-cf-bare-back]") as HTMLElement | null
+          if (!btn) return
+          btn.style.opacity = "1"
+          btn.style.pointerEvents = "auto"
+          window.clearTimeout((btn as any).__cfHide)
+          ;(btn as any).__cfHide = window.setTimeout(() => {
+            btn.style.opacity = "0"
+            btn.style.pointerEvents = "none"
+          }, 2500)
+        }}
+      >
+        <iframe
+          key={source.id}
+          title="Playback"
+          src={source.url}
+          className="h-full w-full border-0 bg-black"
+          allowFullScreen
+          referrerPolicy="origin"
+          allow="accelerometer; autoplay *; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen *"
+          onLoad={(e) => {
+            setIsLoading(false)
+            setIsPlaying(true)
+            playbackReadyRef.current?.({ currentTime: 0, bufferedSeconds: 1 })
+            const root = e.currentTarget.parentElement as HTMLElement | null
+            const btn = root?.querySelector("[data-cf-bare-back]") as HTMLElement | null
+            if (!btn) return
+            window.clearTimeout((btn as any).__cfHide)
+            ;(btn as any).__cfHide = window.setTimeout(() => {
+              btn.style.opacity = "0"
+              btn.style.pointerEvents = "none"
+            }, 2500)
+          }}
+        />
+        {/* Solid pad — covers partner title/year under Back (does not fade). */}
+        <div
+          aria-hidden="true"
+          data-cf-bare-title-mask="1"
+          className="pointer-events-none absolute left-0 top-0 z-[2147483000] h-[6.5rem] w-full bg-black"
+        />
+        <button
+          type="button"
+          data-cf-bare-back="1"
+          aria-label="Back"
+          onClick={() => {
+            if (window.history.length > 1) window.history.back()
+            else window.location.href = "/"
+          }}
+          className="absolute left-3 top-3 z-[2147483001] rounded-md bg-black px-3 py-1.5 text-sm font-medium text-white shadow-lg transition-opacity duration-300 hover:bg-black"
+          style={{ opacity: 1 }}
+        >
+          Back
+        </button>
+      </div>
+    )
+  }
+
   return (
     <div
       ref={containerRef}
-      className={`group relative size-full overflow-hidden bg-black${parentHostedEmbed ? " movy-embed-host" : ""}`}
+      className={`group relative size-full overflow-hidden bg-black${parentHostedEmbed || source.videasyPlayerSurface ? " movy-embed-host" : ""}`}
       onPointerDown={watchPartyGuest ? undefined : handlePointerDown}
       onMouseMove={handleMouseMove}
       onMouseLeave={(event) => {
@@ -4861,27 +5158,30 @@ export function MediaPlayer({
               src={source.url}
               className={
                 source.videasyPlayerSurface
-                  ? "absolute border-0 bg-black pointer-events-none"
+                  ? // Partner chrome is CSS-hidden in-frame; fill the stage and let Chillflix controls receive input.
+                    "h-full w-full border-0 bg-black pointer-events-none"
                   : "h-full w-full border-0 bg-black"
-              }
-              style={
-                source.videasyPlayerSurface
-                  ? {
-                      // Crop partner chrome (top bar + bottom controls + corner marks).
-                      // Scale so the video plane fills Chillflix MediaPlayer.
-                      top: "-8%",
-                      left: "-2%",
-                      width: "104%",
-                      height: "116%",
-                      transform: "scale(1.04)",
-                      transformOrigin: "center center",
-                    }
-                  : undefined
               }
               allowFullScreen
               referrerPolicy="origin"
               allow="accelerometer; autoplay *; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen *"
               onLoad={() => {
+                if (source.videasyPlayerSurface) {
+                  // Document shell loaded — wait for partner ready via postMessage.
+                  try {
+                    const frame = containerRef.current?.querySelector("iframe") as
+                      | HTMLIFrameElement
+                      | null
+                      | undefined
+                    frame?.contentWindow?.postMessage(
+                      { type: "cfplay", action: "getState" },
+                      "*",
+                    )
+                  } catch {
+                    /* ignore */
+                  }
+                  return
+                }
                 setIsLoading(false)
                 setIsPlaying(true)
                 playbackReadyRef.current?.({
@@ -5075,11 +5375,13 @@ export function MediaPlayer({
         }
         isLoading={isLoading}
         hideTransportControls={
-          Boolean(sources?.length) &&
-          !(duration > 0.05 || currentTime > 0.5) &&
-          (Boolean(sourcesLoadingMore) ||
-            Boolean(activeTestingProviderId) ||
-            isLoading)
+          source.videasyPlayerSurface
+            ? !(partnerPlaybackReady || hasPlayedOnce || currentTime > 0.5)
+            : Boolean(sources?.length) &&
+              !(duration > 0.05 || currentTime > 0.5) &&
+              (Boolean(sourcesLoadingMore) ||
+                Boolean(activeTestingProviderId) ||
+                isLoading)
         }
         watchPartyGuest={watchPartyGuest}
         onDoubleClick={toggleFullscreen}
@@ -5120,13 +5422,57 @@ export function MediaPlayer({
         qualities={qualities}
         currentQuality={currentQuality}
         onQualityChange={handleQualityChange}
-        sources={sources}
-        currentSourceId={source.id}
-        onSelectSource={onSelectSource}
-        onRequestProvider={onRequestProvider}
-        sourcesLoadingMore={sourcesLoadingMore}
-        sourceStatusMessage={sourceStatusMessage}
-        onRefetchSources={onRefetchSources}
+        sources={
+          source.videasyPlayerSurface && partnerFrameSources.length
+            ? partnerFrameSources.map((s) => ({
+                id: s.id,
+                // Movy Source rows key off providerId; language rows use quality.
+                label: s.label,
+                quality: s.label,
+                provider: s.provider,
+                providerId: s.provider || s.id,
+              }))
+            : sources
+        }
+        currentSourceId={
+          source.videasyPlayerSurface
+            ? partnerFrameSourceId || source.id
+            : source.id
+        }
+        onSelectSource={(id) => {
+          if (source.videasyPlayerSurface && String(id).startsWith("cfplay-")) {
+            const index = Number(String(id).slice("cfplay-".length))
+            if (Number.isFinite(index)) {
+              postToPlayFrame({ action: "pickSource", index })
+              setPartnerFrameSourceId(String(id))
+            }
+            return
+          }
+          // Provider row id may be "titan" / "lyra" when no cfplay source matched yet.
+          if (source.videasyPlayerSurface && partnerFrameProviders.includes(String(id))) {
+            postToPlayFrame({ action: "switchProvider", provider: String(id) })
+            return
+          }
+          void onSelectSource?.(id)
+        }}
+        onRequestProvider={
+          source.videasyPlayerSurface
+            ? (providerId) => {
+                postToPlayFrame({ action: "switchProvider", provider: providerId })
+              }
+            : onRequestProvider
+        }
+        sourcesLoadingMore={
+          source.videasyPlayerSurface
+            ? partnerFrameSources.length === 0 && !partnerPlaybackReady
+            : sourcesLoadingMore
+        }
+        sourceStatusMessage={
+          source.videasyPlayerSurface && partnerFrameSources.length === 0
+            ? "Locating a server…"
+            : sourceStatusMessage
+        }
+        onRefetchSources={source.videasyPlayerSurface ? undefined : onRefetchSources}
         unavailableProviders={unavailableProviders}
         sourceHealth={sourceHealth}
         activeTestingProviderId={activeTestingProviderId}
@@ -5156,12 +5502,24 @@ export function MediaPlayer({
             : tvNavigation
         }
         externalSubtitlesLoading={externalSubtitlesLoading}
-        showRealProviderNames={showRealProviderNames}
-        hiddenProviderIds={hiddenProviderIds}
-        enabledProviderIds={enabledProviderIds}
+        showRealProviderNames={
+          source.videasyPlayerSurface ? true : showRealProviderNames
+        }
+        hiddenProviderIds={
+          source.videasyPlayerSurface ? [] : hiddenProviderIds
+        }
+        enabledProviderIds={
+          source.videasyPlayerSurface
+            ? partnerFrameProviders.length
+              ? partnerFrameProviders
+              : partnerFrameSources
+                  .map((s) => s.provider || "")
+                  .filter(Boolean)
+            : enabledProviderIds
+        }
         mobileControlsTopInset={mobileControlsTopInset}
-        parentHostedEmbed={parentHostedEmbed}
-        iframeEmbed={isIframeEmbed}
+        parentHostedEmbed={parentHostedEmbed || Boolean(source.videasyPlayerSurface)}
+        iframeEmbed={playerControlsIframeEmbed}
         mediaTitle={watchMeta?.title}
         mediaId={watchMeta?.id}
         mediaType={watchMeta?.type}
@@ -5171,12 +5529,21 @@ export function MediaPlayer({
         ratingCert={watchMeta?.contentRating}
         ratingAdvisories={watchMeta?.contentAdvisories}
         onBack={
-          parentHostedEmbed
-            ? () => postEmbedMessage("CHILLFLIX_EMBED_PARENT_BACK", {})
-            : undefined
+          source.videasyPlayerSurface
+            ? () => {
+                try {
+                  if (window.history.length > 1) window.history.back()
+                  else window.location.href = "/"
+                } catch {
+                  window.location.href = "/"
+                }
+              }
+            : parentHostedEmbed
+              ? () => postEmbedMessage("CHILLFLIX_EMBED_PARENT_BACK", {})
+              : undefined
         }
         onOpenParty={
-          parentHostedEmbed
+          parentHostedEmbed && !source.videasyPlayerSurface
             ? () => postEmbedMessage("CHILLFLIX_EMBED_OPEN_PARTY", {})
             : undefined
         }
