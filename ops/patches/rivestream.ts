@@ -18,26 +18,41 @@ const SITE = 'https://www.rivestream.app';
 const UA =
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36';
 
-/** Prefer Rift (4K when stocked) then Pulse (often 1080) before Citadel (720 cap). */
+/**
+ * Prefer English-capable mirrors first. Fortress/Citadel often answer in ~1s with
+ * Indian dubs only — if they arm the merge timer first, asiacloud/kismet English
+ * gets dropped mid-probe (Spider-Man Brand New Day / 969681).
+ */
 const PREFERRED = [
-    'rift',
+    'kismet',
+    'asiacloud',
+    'riona',
     'pulse',
+    'rift',
     'electra',
+    'apollo',
+    'lumen',
     'fortress',
+    'citadel',
     'valiant',
     'apogee',
-    'asiacloud',
-    'citadel',
     'primevids',
-    'apollo',
-    'kismet',
     'mirage',
     'prometheus',
-    'lumen',
     'sentinel',
     'vanguard',
     'oberon'
 ];
+
+function isEnglishPreferredSource(item: {
+    quality?: string
+    audioTracks?: Array<{ language?: string; label?: string }>
+}): boolean {
+    const lang = String(item.audioTracks?.[0]?.language || item.audioTracks?.[0]?.label || '')
+    if (!lang || /^english$/i.test(lang) || /^original$/i.test(lang)) return true
+    // Unlabeled height rungs (720p/1080p) are treated as original/English audio.
+    return isDiscreteHeightQuality(String(item.quality || ''))
+}
 
 const RESULT_TTL_MS = 8 * 60 * 1000;
 const resultCache = new Map<string, { expiresAt: number; result: ProviderResult }>();
@@ -537,13 +552,14 @@ export class RivestreamProvider extends BaseProvider {
             const ordered = [
                 ...PREFERRED.filter((p) => providers.includes(p)),
                 ...providers.filter((p) => !PREFERRED.includes(p))
-            ].slice(0, 10);
+            ].slice(0, 14);
 
             const errors: string[] = [];
 
-            // Wait after first hit so Rift/Pulse 4K·1080 can join Citadel dubs.
-            // Probing corsflix ABR ladders is slower than Citadel jpg-ts.
-            const MERGE_MS = 9000;
+            // Citadel/Fortress dubs probe fast; English (asiacloud/kismet) is slower.
+            // Never arm the short merge window on dubs-only — wait for English or hard cap.
+            const MERGE_AFTER_ENGLISH_MS = 5000;
+            const HARD_CAP_MS = 18000;
             const batches = await new Promise<
                 Array<Array<Source & { _dedupe?: string; _heights?: number[] }>>
             >((resolve) => {
@@ -561,8 +577,12 @@ export class RivestreamProvider extends BaseProvider {
                     if (settled) return;
                     settled = true;
                     if (mergeTimer) clearTimeout(mergeTimer);
+                    clearTimeout(hardTimer);
                     resolve(collected);
                 };
+                const hardTimer = setTimeout(finish, HARD_CAP_MS);
+                const hasEnglish = () =>
+                    collected.some((batch) => batch.some((s) => isEnglishPreferredSource(s)));
                 ordered.forEach((providerId) => {
                     this.fetchProvider(providerId, media)
                         .then((part) => {
@@ -570,8 +590,8 @@ export class RivestreamProvider extends BaseProvider {
                             if (settled) return;
                             if (part.sources.length) {
                                 collected.push(part.sources);
-                                if (!mergeTimer) {
-                                    mergeTimer = setTimeout(finish, MERGE_MS);
+                                if (hasEnglish() && !mergeTimer) {
+                                    mergeTimer = setTimeout(finish, MERGE_AFTER_ENGLISH_MS);
                                 }
                             }
                             pending -= 1;
@@ -611,6 +631,10 @@ export class RivestreamProvider extends BaseProvider {
 
             const cleaned = [...merged.values()]
                 .sort((a, b) => {
+                    // English/original always before dubs — height is secondary.
+                    const ea = isEnglishPreferredSource(a) ? 0 : 1;
+                    const eb = isEnglishPreferredSource(b) ? 0 : 1;
+                    if (ea !== eb) return ea - eb;
                     const ha = Math.max(
                         0,
                         ...(a._heights || []),
@@ -624,9 +648,7 @@ export class RivestreamProvider extends BaseProvider {
                     if (hb !== ha) return hb - ha;
                     const la = String(a.audioTracks?.[0]?.language || '');
                     const lb = String(b.audioTracks?.[0]?.language || '');
-                    const eng = (x: string) =>
-                        !x || /^english$/i.test(x) || /^original$/i.test(x) ? 0 : 1;
-                    return eng(la) - eng(lb) || la.localeCompare(lb);
+                    return la.localeCompare(lb);
                 })
                 .map((item) => {
                     const { _dedupe, _heights, ...clean } = item;
@@ -789,13 +811,15 @@ export class RivestreamProvider extends BaseProvider {
         }
         const shaped = [...englishLadder, ...bestByLang.values()];
         shaped.sort((a, b) => {
+            const ea = isEnglishPreferredSource(a) ? 0 : 1;
+            const eb = isEnglishPreferredSource(b) ? 0 : 1;
+            if (ea !== eb) return ea - eb;
             const ha = Math.max(0, ...(a._heights || []), parseInt(String(a.quality), 10) || 0);
             const hb = Math.max(0, ...(b._heights || []), parseInt(String(b.quality), 10) || 0);
             if (hb !== ha) return hb - ha;
             const la = String(a.audioTracks?.[0]?.language || '');
             const lb = String(b.audioTracks?.[0]?.language || '');
-            const eng = (x: string) => (/^english$/i.test(x) ? 0 : 1);
-            return eng(la) - eng(lb) || la.localeCompare(lb);
+            return la.localeCompare(lb);
         });
         return { sources: shaped }
     }

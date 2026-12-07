@@ -40,7 +40,7 @@
     {
       "id": "cno",
       "name": "CNO",
-      "enabled": false,
+      "enabled": true,
       "builtin": true,
       "timeoutSeconds": 35,
       "has4k": false
@@ -48,7 +48,7 @@
     {
       "id": "vidmoly",
       "name": "Vidmoly",
-      "enabled": false,
+      "enabled": true,
       "builtin": true,
       "timeoutSeconds": 25,
       "has4k": false
@@ -427,15 +427,19 @@
     }
   ],
   "order": [
-    "vaplayer",
+    "rivestream",
+    "cno",
+    "vidmoly",
     "vsembed",
     "7movies",
-    "rivestream"
+    "vaplayer"
   ],
   "enabledIds": [
+    "rivestream",
+    "cno",
+    "vidmoly",
     "vsembed",
-    "7movies",
-    "rivestream"
+    "7movies"
   ],
   "enabledPlayers": [],
   "timings": {

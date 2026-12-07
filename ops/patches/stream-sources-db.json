@@ -22,7 +22,7 @@
     {
       "id": "videasy",
       "name": "Videasy",
-      "enabled": true,
+      "enabled": false,
       "builtin": true
     },
     {
@@ -35,14 +35,14 @@
     {
       "id": "novahd",
       "name": "NovaHD",
-      "enabled": true,
+      "enabled": false,
       "builtin": true,
       "timeoutSeconds": 25
     },
     {
       "id": "cine4k",
       "name": "Cine4K",
-      "enabled": true,
+      "enabled": false,
       "builtin": true,
       "timeoutSeconds": 45
     },
@@ -56,7 +56,7 @@
     {
       "id": "cineverse",
       "name": "Cineverse",
-      "enabled": true,
+      "enabled": false,
       "builtin": true,
       "timeoutSeconds": 45
     },
@@ -201,7 +201,7 @@
     {
       "id": "vsembed",
       "name": "VSEmbed",
-      "enabled": false,
+      "enabled": true,
       "builtin": true,
       "timeoutSeconds": 25
     },
@@ -380,20 +380,23 @@
   },
   "rotationOffset": 0,
   "order": [
-    "vaplayer",
-    "7movies",
     "rivestream",
-    "videasy",
+    "cno",
     "vidmoly",
+    "vsembed",
+    "7movies",
+    "vaplayer",
+    "videasy",
     "novahd",
     "cine4k",
     "meowtv",
-    "cineverse",
-    "cno"
+    "cineverse"
   ],
   "enabledIds": [
+    "rivestream",
+    "cno",
+    "vidmoly",
     "vsembed",
-    "7movies",
-    "rivestream"
+    "7movies"
   ]
 }
