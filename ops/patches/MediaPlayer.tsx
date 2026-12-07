@@ -855,6 +855,7 @@ export function MediaPlayer({
         if (duration > 0) setDuration(duration)
         // Always mirror partner clock — skipping zero left the scrubber stuck at 00:00
         // when events were filtered; once origins are open, every tick must land.
+        // After a scrub, ignore far-behind ticks until VidFast startAt settles.
         if (
           currentTime > 0 ||
           evt === "timeupdate" ||
@@ -863,7 +864,18 @@ export function MediaPlayer({
           evt === "play" ||
           evt === "pause"
         ) {
-          setCurrentTime(currentTime)
+          const hold = partnerSeekHoldRef.current
+          if (hold && Date.now() < hold.until) {
+            if (Math.abs(currentTime - hold.target) > 10) {
+              setCurrentTime(hold.target)
+            } else {
+              partnerSeekHoldRef.current = null
+              setCurrentTime(currentTime)
+            }
+          } else {
+            if (hold) partnerSeekHoldRef.current = null
+            setCurrentTime(currentTime)
+          }
         }
         if (hasPlayState) setIsPlaying(!paused)
         // Keep transport hidden until the partner stream is actually ready —
@@ -1241,6 +1253,10 @@ export function MediaPlayer({
   )
   const skipPlaybackTimeRef = useRef(
     typeof resumeTime === "number" && resumeTime > 0.5 ? resumeTime : 0
+  )
+  /** After a Movy scrub, ignore stale partner clock ticks until startAt catches up. */
+  const partnerSeekHoldRef = useRef<{ target: number; until: number } | null>(
+    null
   )
   const needsPlaybackTimeUiRef = useRef(true)
   const [duration, setDuration] = useState(0)
@@ -4388,6 +4404,10 @@ export function MediaPlayer({
       const target = Math.min(clamped, maxSeek)
 
       if (isIframeEmbed && source.videasyPlayerSurface) {
+        partnerSeekHoldRef.current = {
+          target,
+          until: Date.now() + 3200,
+        }
         try {
           const frame = containerRef.current?.querySelector("iframe") as
             | HTMLIFrameElement
