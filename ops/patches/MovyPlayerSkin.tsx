@@ -1253,9 +1253,9 @@ export function MovyPlayerSkin(props: {
           inset:0!important;width:100%!important;height:100%!important;
           pointer-events:auto!important;z-index:1!important;
         }
-        /* Black pad only while Movy chrome is up — otherwise it covers CC cues. */
-        .movy-embed-host.movy-chrome-on:has(iframe[src*="vidfast"])::after,
-        .movy-embed-host.movy-chrome-on:has(iframe[src*="/fast/"])::after{
+        /* Always mask VidFast's own timeline/scrubber. CC sits at z-70 above this. */
+        .movy-embed-host:has(iframe[src*="vidfast"])::after,
+        .movy-embed-host:has(iframe[src*="/fast/"])::after{
           content:"";position:absolute;left:0;right:0;bottom:0;z-index:2;
           height:calc(5.75rem + env(safe-area-inset-bottom,0px));
           background:#000;pointer-events:none;
