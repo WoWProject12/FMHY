@@ -5103,7 +5103,7 @@ export function MediaPlayer({
   return (
     <div
       ref={containerRef}
-      className={`group relative size-full overflow-hidden bg-black${parentHostedEmbed ? " movy-embed-host" : ""}`}
+      className={`group relative size-full overflow-hidden bg-black${parentHostedEmbed || source.videasyPlayerSurface ? " movy-embed-host" : ""}`}
       onPointerDown={watchPartyGuest ? undefined : handlePointerDown}
       onMouseMove={handleMouseMove}
       onMouseLeave={(event) => {
@@ -5477,7 +5477,7 @@ export function MediaPlayer({
         hiddenProviderIds={hiddenProviderIds}
         enabledProviderIds={enabledProviderIds}
         mobileControlsTopInset={mobileControlsTopInset}
-        parentHostedEmbed={parentHostedEmbed}
+        parentHostedEmbed={parentHostedEmbed || Boolean(source.videasyPlayerSurface)}
         iframeEmbed={playerControlsIframeEmbed}
         mediaTitle={watchMeta?.title}
         mediaId={watchMeta?.id}
@@ -5488,12 +5488,21 @@ export function MediaPlayer({
         ratingCert={watchMeta?.contentRating}
         ratingAdvisories={watchMeta?.contentAdvisories}
         onBack={
-          parentHostedEmbed
-            ? () => postEmbedMessage("CHILLFLIX_EMBED_PARENT_BACK", {})
-            : undefined
+          source.videasyPlayerSurface
+            ? () => {
+                try {
+                  if (window.history.length > 1) window.history.back()
+                  else window.location.href = "/"
+                } catch {
+                  window.location.href = "/"
+                }
+              }
+            : parentHostedEmbed
+              ? () => postEmbedMessage("CHILLFLIX_EMBED_PARENT_BACK", {})
+              : undefined
         }
         onOpenParty={
-          parentHostedEmbed
+          parentHostedEmbed && !source.videasyPlayerSurface
             ? () => postEmbedMessage("CHILLFLIX_EMBED_OPEN_PARTY", {})
             : undefined
         }

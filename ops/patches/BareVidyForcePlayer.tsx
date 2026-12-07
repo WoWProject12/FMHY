@@ -61,6 +61,8 @@ export function BareVidyForcePlayer(props: BareVidyForcePlayerProps) {
           // Same path as Videasy surface: real PlayerControls over partner iframe.
           videasyPlayerSurface: true,
         }}
+        // Movy "NOW SHOWING" skin (Quality / Sources / Speed) — not the light cf-stage chrome.
+        parentHostedEmbed
         resumeTime={start}
         forceAutoplay
         embedMediaType={props.mediaType}
