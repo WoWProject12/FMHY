@@ -1224,7 +1224,13 @@ export function MovyPlayerSkin(props: {
         .movy-embed-host:has(iframe[src*="vidfast"])::after,
         .movy-embed-host:has(iframe[src*="/fast/"])::after{
           content:"";position:absolute;left:0;right:0;bottom:0;height:6.25rem;z-index:70;
-          background:#100c09;pointer-events:none;
+          background:#000;pointer-events:none;
+        }
+        /* Kill partner PiP / next-up chip top-right */
+        .movy-embed-host:has(iframe[src*="vidfast"])::before,
+        .movy-embed-host:has(iframe[src*="/fast/"])::before{
+          content:"";position:absolute;top:0;right:0;width:42%;height:7.5rem;z-index:70;
+          background:#000;pointer-events:none;
         }
         .movy-embed-host video{object-fit:contain!important;background:#000;position:absolute!important;inset:0!important;width:100%!important;height:100%!important}
         .movy-embed-host video::-webkit-media-controls,
@@ -1394,7 +1400,7 @@ export function MovyPlayerSkin(props: {
           <div
             className={`px-5 pb-[max(6px,env(safe-area-inset-bottom))] pt-2 md:px-8${
               iframeEmbed || props.parentHostedEmbed
-                ? " bg-[#100c09]"
+                ? " bg-black"
                 : ""
             }`}
           >
