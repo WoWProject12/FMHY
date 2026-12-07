@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Hotpatch live embed48 4809: FORCE iframe → /fast (adblock proxy).
+"""Hotpatch live embed48 4809: FORCE iframe → direct www.vidfast.pro (viewer IP).
 
-Direct www.vidfast.pro skips wipeChrome/adblock. Prefer /fast; fall back to
-direct only when NEXT_PUBLIC_VIDFAST_DIRECT=1 in source builds.
+/fast adblock is opt-in (NEXT_PUBLIC_VIDFAST_PROXY=1). Aggressive wipeChrome
+during hydration previously crashed the partner Next app inside the iframe.
 """
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import pathlib
 import time
 
 ROOT = pathlib.Path("/var/www/chillflix.pw/.next-embed48/static/chunks")
-PCV = f"vffast{time.strftime('%Y%m%dT%H%M%SZ')}"
+PCV = f"vfdirect{time.strftime('%Y%m%dT%H%M%SZ')}"
 PCV_CONF = pathlib.Path("/etc/nginx/snippets/chillflix-player-pcv.conf")
 
 FAST_MOVIE = "/fast/movie/"
@@ -28,12 +28,12 @@ OLD_HIDE_QS = "title=false&poster=false&hideServer=true&fullscreenButton=false&c
 def patch_text(s: str) -> tuple[str, list[str]]:
     notes: list[str] = []
     for a, b, label in [
-        (DIRECT_MOVIE, FAST_MOVIE, "pro→fast movie"),
-        (DIRECT_TV, FAST_TV, "pro→fast tv"),
-        ("https://vidfast.vc/movie/", FAST_MOVIE, "vc→fast movie"),
-        ("https://vidfast.vc/tv/", FAST_TV, "vc→fast tv"),
-        ("/play/embed/movie/", FAST_MOVIE, "play→fast movie"),
-        ("/play/embed/tv/", FAST_TV, "play→fast tv"),
+        (FAST_MOVIE, DIRECT_MOVIE, "fast→pro movie"),
+        (FAST_TV, DIRECT_TV, "fast→pro tv"),
+        ("https://vidfast.vc/movie/", DIRECT_MOVIE, "vc→pro movie"),
+        ("https://vidfast.vc/tv/", DIRECT_TV, "vc→pro tv"),
+        ("/play/embed/movie/", DIRECT_MOVIE, "play→pro movie"),
+        ("/play/embed/tv/", DIRECT_TV, "play→pro tv"),
     ]:
         if a in s:
             s2 = s.replace(a, b)
@@ -64,7 +64,7 @@ def main() -> None:
         p.write_text(ns, encoding="utf-8")
         changed.append(f"{p.name}: {', '.join(notes)}")
     PCV_CONF.write_text(
-        f"""# Managed /fast adblock playback
+        f"""# Managed direct-pro playback fallback
 sub_filter '.js"' '.js?pcv={PCV}"';
 sub_filter ".js'" ".js?pcv={PCV}'";
 sub_filter '.css"' '.css?pcv={PCV}"';

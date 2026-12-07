@@ -423,19 +423,30 @@ try{if(window.top!==window.self)document.documentElement.classList.add("cf-frame
   }catch(e){}
 })();
 function vid(){return document.querySelector("video")}
+/* CSS-only chrome hide — never remove() React nodes (that crashed Next with
+   "Application error: a client-side exception"). */
+function hideEl(el){
+  try{
+    if(!el||el.__cfHide)return;
+    el.__cfHide=1;
+    el.style.setProperty("display","none","important");
+    el.style.setProperty("visibility","hidden","important");
+    el.style.setProperty("opacity","0","important");
+    el.style.setProperty("pointer-events","none","important");
+  }catch(e){}
+}
 function wipeChrome(){
   try{
     var v=vid();
+    if(!v)return; /* wait for player — wiping during hydration crashes Next */
     var kill=/control|progress|seek|timeline|server|setting|subtitle|caption|volume|fullscreen|cast|pip|poster|loader|spinner|menu|toolbar|topbar|bottom|title|overlay|button|player-ui|vjs-|slider|thumb|scrubber|icon/i;
-    var nodes=document.querySelectorAll("button,[role=button],input,select,nav,header,footer,svg,img");
+    var nodes=document.querySelectorAll("button,[role=button],input,select,nav,header,footer");
     for(var i=0;i<nodes.length;i++){
       var el=nodes[i];
       if(el.closest&&el.closest("video"))continue;
-      try{el.remove()}catch(e){
-        try{el.style.setProperty("display","none","important");el.style.setProperty("pointer-events","none","important")}catch(e2){}
-      }
+      hideEl(el);
     }
-    var all=document.querySelectorAll("div,section,aside,span,p,a,label,ul,li,h1,h2,h3");
+    var all=document.querySelectorAll("div,section,aside,span,a,label,ul,li,h1,h2,h3");
     for(var j=0;j<all.length&&j<2000;j++){
       var n=all[j];
       if(!n||n.tagName==="VIDEO")continue;
@@ -446,32 +457,16 @@ function wipeChrome(){
       var txt=((n.textContent||"")+"").replace(/\\s+/g," ").trim();
       var looksSkip=/^[+\\-−]?\\s*10$/.test(txt)||/skip|forward|backward|rewind|pause|play/i.test(cls+" "+id+" "+txt);
       if(kill.test(cls)||kill.test(id)||looksSkip||(txt.length>0&&txt.length<24&&/\\d/.test(txt))){
-        try{n.remove()}catch(e){
-          try{n.style.setProperty("display","none","important");n.style.setProperty("visibility","hidden","important");n.style.setProperty("pointer-events","none","important");n.style.setProperty("opacity","0","important")}catch(e2){}
-        }
+        hideEl(n);
       }
-    }
-    /* Last resort: hide every fixed/absolute overlay that is not the video. */
-    var layers=document.querySelectorAll("body *");
-    for(var k=0;k<layers.length&&k<2500;k++){
-      var L=layers[k];
-      if(!L||L.tagName==="VIDEO"||L.tagName==="SCRIPT"||L.tagName==="STYLE"||L.tagName==="LINK"||L.tagName==="SOURCE")continue;
-      if(v&&(L===v||(L.contains&&L.contains(v))||(v.contains&&v.contains(L))))continue;
-      try{
-        var st=window.getComputedStyle(L);
-        if(st&&(st.position==="fixed"||st.position==="absolute")&&st.zIndex&&Number(st.zIndex)>0){
-          L.style.setProperty("display","none","important");
-          L.style.setProperty("pointer-events","none","important");
-        }
-      }catch(e){}
     }
   }catch(e){}
 }
 function unveil(){
   try{
-    wipeChrome();
     var v=vid();
     if(!v)return;
+    wipeChrome();
     try{v.removeAttribute("crossorigin")}catch(e){}
     v.style.setProperty("opacity","1","important");
     v.style.setProperty("visibility","visible","important");
@@ -481,9 +476,17 @@ function unveil(){
     try{if(v.paused)v.play().catch(function(){})}catch(e){}
   }catch(e){}
 }
-unveil(); setInterval(unveil, 500);
+/* Defer wipe until video exists so Next can hydrate first. */
+(function(){
+  var n=0;
+  var t=setInterval(function(){
+    n++;
+    if(vid()){unveil();clearInterval(t);setInterval(unveil,800)}
+    else if(n>90){clearInterval(t);setInterval(unveil,800)}
+  },200);
+})();
 try{
-  new MutationObserver(function(){wipeChrome()}).observe(document.documentElement,{childList:!0,subtree:!0});
+  new MutationObserver(function(){if(vid())wipeChrome()}).observe(document.documentElement,{childList:!0,subtree:!0});
 }catch(e){}
 /* Normalize VidFast PLAYER_EVENT → Chillflix cfplay timeupdate shape */
 function mapEvent(raw){
@@ -693,9 +696,9 @@ function rewriteHtml(html) {
   s = s.replace(/\s+crossorigin="anonymous"/gi, "")
   s = s.replace(/\s+crossorigin='anonymous'/gi, "")
   s = s.replace(/\s+crossorigin(?=[\s>])/gi, "")
+  // Title only — never rewrite VidFast/vidfast.* inside markup/scripts; that
+  // mangled Next.js payloads and crashed the /fast iframe ("Application error").
   s = s.replace(/<title>[^<]*<\/title>/i, "<title>Chillflix</title>")
-  s = s.replace(/VidFast/g, "Chillflix")
-  s = s.replace(/vidfast\.(?:vc|pro|io|ac)/gi, "chillflix.pw")
 
   const inject = buildHeadInject()
   if (s.includes("<head>")) s = s.replace("<head>", `<head>${inject}`)
@@ -710,7 +713,9 @@ function rewriteHtml(html) {
 
 function rewriteJs(js) {
   let s = js
-  s = s.replace(/https:\/\/(?:www\.)?vidfast\.(?:vc|pro|io|ac)/gi, "")
+  // Only strip origin when a path follows — bare "https://vidfast.vc" string
+  // compares must stay intact or the player throws client-side.
+  s = s.replace(/https:\/\/(?:www\.)?vidfast\.(?:vc|pro|io|ac)(?=\/)/gi, "")
   // Keep root-relative Next/API/asset fetches on the proxy (APA91 key + protection too)
   s = s.replace(/(["'`])\/(_next\/)/g, `$1${PREFIX}/$2`)
   s = s.replace(/(["'`])\/(APA91)/g, `$1${PREFIX}/$2`)
