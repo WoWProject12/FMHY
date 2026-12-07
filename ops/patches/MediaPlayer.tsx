@@ -5366,9 +5366,7 @@ export function MediaPlayer({
               className={
                 // Never let partner chrome eat taps — Movy owns transport; direct
                 // VidFast also gets pe-none so their pause/−10/+10 never surface.
-                source.videasyPlayerSurface
-                  ? "h-full w-full border-0 bg-black pointer-events-none"
-                  : "h-full w-full border-0 bg-black"
+                "h-full w-full border-0 bg-black"
               }
               allowFullScreen
               referrerPolicy="origin"

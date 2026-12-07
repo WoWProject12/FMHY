@@ -18,7 +18,7 @@ FILES = [
 PCV_CONF = pathlib.Path("/etc/nginx/snippets/chillflix-player-pcv.conf")
 CLEAN_BAK_SUFFIX = ".bak-pre-vfsrc20261207T062210Z"
 
-SEED_HELPER = r"""window.__cfSeedVidfastSources=function(url){try{var names=["alfa","bravo","charlie","delta","echo","fox","golf","hotel"];var active="alfa";try{active=String(new URL(String(url||""),location.origin).searchParams.get("server")||"alfa").toLowerCase()}catch(e){}window.__cfPlaySources=names.map(function(n,i){return{id:"cfplay-"+i,label:n.charAt(0).toUpperCase()+n.slice(1),quality:n.charAt(0).toUpperCase()+n.slice(1),provider:n,providerId:n,active:n===active}});window.__cfPlayProviders=names.slice();var hit=window.__cfPlaySources.find(function(x){return x.active});window.__cfPlaySourceId=hit?hit.id:window.__cfPlaySources[0].id;window.__cfPlayRev=(window.__cfPlayRev|0)+1}catch(e){}};window.__cfRetargetVidfastServer=function(srv){try{var f=document.querySelector('iframe[src*="vidfast"],iframe[src*="/fast/"]');if(!f||!f.src||f.src==="about:blank")return;var u=new URL(f.src,location.origin);u.searchParams.set("server",String(srv||"alfa").toLowerCase());f.src=u.toString();window.__cfSeedVidfastSources(f.src)}catch(e){}};window.__cfIsVidfastDirect=function(url){try{url=String(url||"");return /vidfast\.(pro|vc|ac)/i.test(url)&&!/\/fast\//i.test(url)}catch(e){return!1}};window.__cfSeekVidfastDirect=function(fr,fallbackUrl,t){try{var raw=(fr&&fr.src&&fr.src!=="about:blank")?fr.src:String(fallbackUrl||"");if(!raw)return!1;var u=new URL(raw,location.origin);u.searchParams.set("startAt",String(Math.max(0,Math.floor(Number(t)||0))));u.searchParams.set("autoplay","true");u.searchParams.set("autoPlay","true");if(fr)fr.src=u.toString();return!0}catch(e){return!1}};try{if(!document.getElementById("cf-movy-fs-css")){var _s=document.createElement("style");_s.id="cf-movy-fs-css";_s.textContent=".movy-embed-host:fullscreen,.movy-embed-host:-webkit-full-screen,:fullscreen .movy-embed-host,:-webkit-full-screen .movy-embed-host{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;height:100dvh!important;max-width:none!important;max-height:none!important;margin:0!important;border:0!important;border-radius:0!important;z-index:2147483000!important;background:#000!important;overflow:hidden!important}.movy-embed-host iframe{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;border:0!important;max-width:none!important;max-height:none!important}.movy-embed-host iframe[src*=\"vidfast\"],.movy-embed-host iframe[src*=\"/fast/\"]{inset:auto!important;top:-10%!important;left:-1.5%!important;width:103%!important;height:122%!important;right:auto!important;bottom:auto!important}.movy-embed-host:has(iframe[src*='vidfast'])::after,.movy-embed-host:has(iframe[src*='/fast/'])::after{content:'';position:absolute;left:0;right:0;bottom:0;height:6.25rem;z-index:70;background:#000;pointer-events:none}.movy-embed-host:has(iframe[src*='vidfast'])::before,.movy-embed-host:has(iframe[src*='/fast/'])::before{content:'';position:absolute;top:0;right:0;width:42%;height:7.5rem;z-index:70;background:#000;pointer-events:none}body:fullscreen,body:-webkit-full-screen,html:fullscreen,html:-webkit-full-screen{background:#000!important;margin:0!important;overflow:hidden!important}body:fullscreen #__next,body:-webkit-full-screen #__next,:fullscreen #__next{height:100%!important;min-height:100%!important}";(document.head||document.documentElement).appendChild(_s)}}catch(_fs){}"""
+SEED_HELPER = r"""window.__cfSeedVidfastSources=function(url){try{var names=["alfa","bravo","charlie","delta","echo","fox","golf","hotel"];var active="alfa";try{active=String(new URL(String(url||""),location.origin).searchParams.get("server")||"alfa").toLowerCase()}catch(e){}window.__cfPlaySources=names.map(function(n,i){return{id:"cfplay-"+i,label:n.charAt(0).toUpperCase()+n.slice(1),quality:n.charAt(0).toUpperCase()+n.slice(1),provider:n,providerId:n,active:n===active}});window.__cfPlayProviders=names.slice();var hit=window.__cfPlaySources.find(function(x){return x.active});window.__cfPlaySourceId=hit?hit.id:window.__cfPlaySources[0].id;window.__cfPlayRev=(window.__cfPlayRev|0)+1}catch(e){}};window.__cfRetargetVidfastServer=function(srv){try{var f=document.querySelector('iframe[src*="vidfast"],iframe[src*="/fast/"]');if(!f||!f.src||f.src==="about:blank")return;var u=new URL(f.src,location.origin);u.searchParams.set("server",String(srv||"alfa").toLowerCase());f.src=u.toString();window.__cfSeedVidfastSources(f.src)}catch(e){}};window.__cfIsVidfastDirect=function(url){try{url=String(url||"");return /vidfast\.(pro|vc|ac)/i.test(url)&&!/\/fast\//i.test(url)}catch(e){return!1}};window.__cfSeekVidfastDirect=function(fr,fallbackUrl,t){try{var raw=(fr&&fr.src&&fr.src!=="about:blank")?fr.src:String(fallbackUrl||"");if(!raw)return!1;var u=new URL(raw,location.origin);u.searchParams.set("startAt",String(Math.max(0,Math.floor(Number(t)||0))));u.searchParams.set("autoplay","true");u.searchParams.set("autoPlay","true");if(fr)fr.src=u.toString();return!0}catch(e){return!1}};try{if(!document.getElementById("cf-movy-fs-css")){var _s=document.createElement("style");_s.id="cf-movy-fs-css";_s.textContent=".movy-embed-host:fullscreen,.movy-embed-host:-webkit-full-screen,:fullscreen .movy-embed-host,:-webkit-full-screen .movy-embed-host{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;height:100dvh!important;max-width:none!important;max-height:none!important;margin:0!important;border:0!important;border-radius:0!important;z-index:2147483000!important;background:#000!important;overflow:hidden!important}.movy-embed-host iframe{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;border:0!important;max-width:none!important;max-height:none!important}.movy-embed-host iframe[src*=\"vidfast\"],.movy-embed-host iframe[src*=\"/fast/\"]{inset:auto!important;top:-10%!important;left:-1.5%!important;width:103%!important;height:122%!important;right:auto!important;bottom:auto!important;pointer-events:auto!important}.movy-embed-host:has(iframe[src*='vidfast'])::after,.movy-embed-host:has(iframe[src*='/fast/'])::after{content:'';position:absolute;left:0;right:0;bottom:0;height:6.25rem;z-index:75;background:#000;pointer-events:auto}.movy-embed-host:has(iframe[src*='vidfast'])::before,.movy-embed-host:has(iframe[src*='/fast/'])::before{content:'';position:absolute;top:0;right:0;width:42%;height:7.5rem;z-index:75;background:#000;pointer-events:auto}body:fullscreen,body:-webkit-full-screen,html:fullscreen,html:-webkit-full-screen{background:#000!important;margin:0!important;overflow:hidden!important}body:fullscreen #__next,body:-webkit-full-screen #__next,:fullscreen #__next{height:100%!important;min-height:100%!important}";(document.head||document.documentElement).appendChild(_s)}}catch(_fs){}"""
 
 
 def install_helpers(s: str, notes: list[str]) -> str:
@@ -115,23 +115,29 @@ def patch(s: str) -> tuple[str, list[str]]:
         s = s.replace(old_src, new_src, 1)
         notes.append("seed sources")
 
-    # Keep partner iframe pe-none — never surface VidFast pause/−10/+10.
-    # (Older hotpatches stripped pe-none so taps hit the iframe; reverse that.)
-    old_pe_open = (
+    # Partner iframe pe-auto — VidFast center −10/pause/+10 must receive taps.
+    old_pe_none = (
+        'videasyPlayerSurface?"h-full w-full border-0 bg-black pointer-events-none"'
+        ':"h-full w-full border-0 bg-black"'
+    )
+    new_pe_open = (
         'videasyPlayerSurface?"h-full w-full border-0 bg-black"'
         ':"h-full w-full border-0 bg-black"'
     )
-    new_pe_none = (
-        'videasyPlayerSurface?"h-full w-full border-0 bg-black pointer-events-none"'
-        ':"h-full w-full border-0 bg-black"'
-    )
+    if old_pe_none in s:
+        s = s.replace(old_pe_none, new_pe_open, 1)
+        notes.append("iframe pe-auto for partner center")
+    # Also collapse identical branches if already open.
     if (
-        'videasyPlayerSurface?"h-full w-full border-0 bg-black pointer-events-none"'
-        not in s
-        and old_pe_open in s
+        'videasyPlayerSurface?"h-full w-full border-0 bg-black":"h-full w-full border-0 bg-black"'
+        in s
     ):
-        s = s.replace(old_pe_open, new_pe_none, 1)
-        notes.append("iframe pe-none")
+        s = s.replace(
+            'videasyPlayerSurface?"h-full w-full border-0 bg-black":"h-full w-full border-0 bg-black"',
+            '"h-full w-full border-0 bg-black"',
+            1,
+        )
+        notes.append("iframe class simplified")
 
     # pickSource / switchProvider retarget
     old_pick = (
@@ -225,15 +231,21 @@ def patch(s: str) -> tuple[str, list[str]]:
         s = s.replace(old_listen, new_listen, 1)
         notes.append("getStatus poll")
 
-    # Transport always visible; Movy chrome never auto-hides on partner surface
-    # (hiding left barren fullscreen with only a thin progress scrap).
-    if "hideTransportControls:D.videasyPlayerSurface?!!tO&&!(t4>.5):" in s:
+    # Hide Movy center −10/pause/+10 on partner — use VidFast's own center controls.
+    if "hideTransportControls:D.videasyPlayerSurface?!1:" in s:
         s = s.replace(
-            "hideTransportControls:D.videasyPlayerSurface?!!tO&&!(t4>.5):",
             "hideTransportControls:D.videasyPlayerSurface?!1:",
+            "hideTransportControls:D.videasyPlayerSurface?!0:",
             1,
         )
-        notes.append("show transport")
+        notes.append("hide Movy center transport")
+    elif "hideTransportControls:D.videasyPlayerSurface?!!tO&&!(t4>.5):" in s:
+        s = s.replace(
+            "hideTransportControls:D.videasyPlayerSurface?!!tO&&!(t4>.5):",
+            "hideTransportControls:D.videasyPlayerSurface?!0:",
+            1,
+        )
+        notes.append("hide Movy center transport")
 
     # nM = controlsOverlayVisible — force true for videasy
     if ",nM=D.videasyPlayerSurface||rc||!t_||nR;" not in s:

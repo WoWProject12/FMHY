@@ -1215,22 +1215,21 @@ export function MovyPlayerSkin(props: {
           position:absolute!important;inset:0!important;width:100%!important;height:100%!important;border:0!important;
           max-width:none!important;max-height:none!important;object-fit:contain;
         }
-        /* Direct VidFast: mild upward crop + bottom blackout (keep picture visible). */
+        /* Direct VidFast: mild upward crop; pe-auto so partner center controls work. */
         .movy-embed-host iframe[src*="vidfast"],
         .movy-embed-host iframe[src*="/fast/"]{
           inset:auto!important;top:-10%!important;left:-1.5%!important;width:103%!important;height:122%!important;
-          right:auto!important;bottom:auto!important;
+          right:auto!important;bottom:auto!important;pointer-events:auto!important;
         }
         .movy-embed-host:has(iframe[src*="vidfast"])::after,
         .movy-embed-host:has(iframe[src*="/fast/"])::after{
-          content:"";position:absolute;left:0;right:0;bottom:0;height:6.25rem;z-index:70;
-          background:#000;pointer-events:none;
+          content:"";position:absolute;left:0;right:0;bottom:0;height:6.25rem;z-index:75;
+          background:#000;pointer-events:auto;
         }
-        /* Kill partner PiP / next-up chip top-right */
         .movy-embed-host:has(iframe[src*="vidfast"])::before,
         .movy-embed-host:has(iframe[src*="/fast/"])::before{
-          content:"";position:absolute;top:0;right:0;width:42%;height:7.5rem;z-index:70;
-          background:#000;pointer-events:none;
+          content:"";position:absolute;top:0;right:0;width:42%;height:7.5rem;z-index:75;
+          background:#000;pointer-events:auto;
         }
         .movy-embed-host video{object-fit:contain!important;background:#000;position:absolute!important;inset:0!important;width:100%!important;height:100%!important}
         .movy-embed-host video::-webkit-media-controls,
@@ -1333,7 +1332,8 @@ export function MovyPlayerSkin(props: {
           </div>
         </div>
 
-        {!props.hideTransportControls ? (
+        {/* Partner embed: hide Movy center transport — use VidFast −10/pause/+10. */}
+        {!props.hideTransportControls && !iframeEmbed ? (
         <div
           className="pointer-events-none absolute left-1/2 top-1/2 z-[1] flex -translate-x-1/2 -translate-y-1/2 items-center gap-7"
           style={{ opacity: sheet ? 0.55 : 1 }}
@@ -1353,7 +1353,6 @@ export function MovyPlayerSkin(props: {
           <button
             type="button"
             aria-label={props.isPlaying ? "Pause" : "Play"}
-            // Solid disc covers partner center chrome without a full-frame black mask.
             className="pointer-events-auto grid h-20 w-20 place-items-center rounded-full bg-[#100c09]/92 text-[#f6f1e8] active:scale-95"
             onClick={(e) => {
               e.stopPropagation()
