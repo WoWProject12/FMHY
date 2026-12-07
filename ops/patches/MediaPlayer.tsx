@@ -721,8 +721,14 @@ export function MediaPlayer({
         const originOk =
           event.origin === "https://www.vidy.st" ||
           event.origin === "https://vidy.st" ||
+          event.origin === "https://www.vidfast.pro" ||
+          event.origin === "https://vidfast.pro" ||
+          event.origin === "https://vidfast.vc" ||
+          event.origin === "https://www.vidfast.vc" ||
           event.origin === window.location.origin ||
-          /\/play\//i.test(String(source.url || ""))
+          /\/play\//i.test(String(source.url || "")) ||
+          /\/fast\//i.test(String(source.url || "")) ||
+          /vidfast\.(pro|vc|ac)/i.test(String(source.url || ""))
         if (!originOk) return
         const raw = event.data
         const msg =
@@ -734,6 +740,9 @@ export function MediaPlayer({
                   currentTime?: number
                   duration?: number
                   paused?: boolean
+                  playing?: boolean
+                  player_progress?: number
+                  player_duration?: number
                   ready?: boolean
                   providers?: string[]
                   sources?: Array<{
@@ -751,6 +760,9 @@ export function MediaPlayer({
                   currentTime?: number
                   duration?: number
                   paused?: boolean
+                  playing?: boolean
+                  player_progress?: number
+                  player_duration?: number
                   ready?: boolean
                   providers?: string[]
                   sources?: Array<{
@@ -761,10 +773,34 @@ export function MediaPlayer({
                   }>
                 }
               })
-        if (msg?.type !== "PLAYER_EVENT" || msg.data?.event !== "timeupdate") return
-        const currentTime = Number(msg.data?.currentTime) || 0
-        const duration = Number(msg.data?.duration) || 0
-        const paused = msg.data?.paused ?? true
+        // VidFast emits timeupdate/play/pause/seeked; our /fast bridge normalizes to timeupdate.
+        const evt = String(msg?.data?.event || "")
+        if (
+          msg?.type !== "PLAYER_EVENT" ||
+          !(
+            evt === "timeupdate" ||
+            evt === "play" ||
+            evt === "pause" ||
+            evt === "seeked" ||
+            evt === "playerstatus"
+          )
+        ) {
+          return
+        }
+        const currentTime =
+          Number(msg.data?.currentTime ?? msg.data?.player_progress) || 0
+        const duration =
+          Number(msg.data?.duration ?? msg.data?.player_duration) || 0
+        const paused =
+          typeof msg.data?.paused === "boolean"
+            ? msg.data.paused
+            : typeof msg.data?.playing === "boolean"
+              ? !msg.data.playing
+              : evt === "pause"
+                ? true
+                : evt === "play"
+                  ? false
+                  : true
         const ready = Boolean(msg.data?.ready) || currentTime > 0.15 || (!paused && duration > 1)
         if (duration > 0) setDuration(duration)
         setCurrentTime(currentTime)

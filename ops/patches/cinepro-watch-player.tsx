@@ -123,7 +123,7 @@ export function CineProWatchPlayer({
     embedMode = false,
     embedOptions,
 }: CineProWatchPlayerProps) {
-    // FORCE: Vidrift /play iframe + real Chillflix MediaPlayer/PlayerControls UI only.
+    // FORCE: VidFast /fast iframe + real Chillflix MediaPlayer/PlayerControls UI only.
     return (
         <BareVidyForcePlayer
             mediaType={mediaType}

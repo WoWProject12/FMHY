@@ -12,11 +12,31 @@ type BareVidyForcePlayerProps = {
   startAt?: number
 }
 
-/** Same-origin Vidrift document — chrome comes from Chillflix MediaPlayer, not this URL. */
-export function buildVidriftEmbedSrc(props: BareVidyForcePlayerProps): string {
+/**
+ * Lightflix-style VidFast embed (proven on lightflix.app MediaPlayer fallback).
+ *
+ * They do NOT same-origin-proxy VidFast. After native HLS retries fail they iframe:
+ *   https://www.vidfast.pro/movie|{tv}/…?autoplay=true&autoNext=true&theme=4f46e5&server=alfa
+ * VidFast chrome stays visible (themed); site chrome wraps the iframe.
+ *
+ * vidfast.ac has no DNS — use www.vidfast.pro (Lightflix) / vidfast.vc alias.
+ * Optional same-origin `/fast/` proxy remains available via VIDFAST_SAME_ORIGIN=1.
+ */
+export function buildVidfastEmbedSrc(props: BareVidyForcePlayerProps): string {
   const id = encodeURIComponent(String(props.mediaId))
+  const sameOrigin =
+    typeof process !== "undefined" &&
+    process.env.NEXT_PUBLIC_VIDFAST_SAME_ORIGIN === "1"
+
   const params = new URLSearchParams()
-  if (props.title) params.set("title", props.title)
+  // Match Lightflix query set (both casings — VidFast accepts autoplay + autoPlay).
+  params.set("autoplay", "true")
+  params.set("autoPlay", "true")
+  params.set("autoNext", "true")
+  params.set("theme", "8B5CF6")
+  params.set("server", "alfa")
+  params.set("title", "false")
+  params.set("poster", "false")
   const start =
     typeof props.startAt === "number" && Number.isFinite(props.startAt) && props.startAt > 0.5
       ? Math.floor(props.startAt)
@@ -29,22 +49,30 @@ export function buildVidriftEmbedSrc(props: BareVidyForcePlayerProps): string {
   if (props.mediaType === "tv") {
     const s = Math.max(1, Number(props.season) || 1)
     const e = Math.max(1, Number(props.episode) || 1)
-    return `/play/embed/tv/${id}/${s}/${e}${q}`
+    if (sameOrigin) return `/fast/tv/${id}/${s}/${e}${q}`
+    return `https://www.vidfast.pro/tv/${id}/${s}/${e}${q}`
   }
-  return `/play/embed/movie/${id}${q}`
+  if (sameOrigin) return `/fast/movie/${id}${q}`
+  return `https://www.vidfast.pro/movie/${id}${q}`
+}
+
+/** @deprecated Use buildVidfastEmbedSrc — kept as alias for older imports. */
+export function buildVidriftEmbedSrc(props: BareVidyForcePlayerProps): string {
+  return buildVidfastEmbedSrc(props)
 }
 
 /**
- * Vidrift video via /play iframe + OUR real MediaPlayer/PlayerControls chrome.
- * No handmade overlay — only Chillflix player UI components.
+ * VidFast via Lightflix-style direct iframe + Chillflix MediaPlayer shell.
  *
- * Do NOT hotpatch embed page chunks (or other dialogs) with
- * `location.replace('/play/embed/...')`. That replaces the whole Chillflix
- * document with raw Vidrift and triggers the generic error boundary. Only this
- * component (CineProWatchPlayer FORCE → MediaPlayer iframe) should load /play.
+ * Cross-origin VidFast owns in-frame transport (play/seek) so CDN Referer works.
+ * Movy shell still wraps the stage; set NEXT_PUBLIC_VIDFAST_SAME_ORIGIN=1 to use
+ * /fast proxy + videasyPlayerSurface (partner chrome stripped) instead.
  */
 export function BareVidyForcePlayer(props: BareVidyForcePlayerProps) {
-  const src = buildVidriftEmbedSrc(props)
+  const src = buildVidfastEmbedSrc(props)
+  const sameOrigin =
+    typeof process !== "undefined" &&
+    process.env.NEXT_PUBLIC_VIDFAST_SAME_ORIGIN === "1"
   const start =
     typeof props.startAt === "number" && Number.isFinite(props.startAt) && props.startAt > 0.5
       ? props.startAt
@@ -54,14 +82,13 @@ export function BareVidyForcePlayer(props: BareVidyForcePlayerProps) {
     <div className="relative h-full min-h-0 w-full bg-black">
       <MediaPlayer
         source={{
-          id: `cf-play-${props.mediaType}-${props.mediaId}`,
+          id: `cf-fast-${props.mediaType}-${props.mediaId}`,
           url: src,
           type: "embed",
           iframeEmbed: true,
-          // Same path as Videasy surface: real PlayerControls over partner iframe.
-          videasyPlayerSurface: true,
+          // Same-origin /fast can own transport; direct vidfast.pro cannot (CF/CDN).
+          videasyPlayerSurface: sameOrigin,
         }}
-        // Movy "NOW SHOWING" skin (Quality / Sources / Speed) — not the light cf-stage chrome.
         parentHostedEmbed
         resumeTime={start}
         forceAutoplay

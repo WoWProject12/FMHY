@@ -1,0 +1,651 @@
+#!/usr/bin/env node
+/**
+ * Same-origin VidFast embed proxy (WARP SOCKS).
+ * Upstream live domain is vidfast.vc (vidfast.ac has no DNS).
+ * Public path: /fast/
+ * nginx: /fast/ -> http://127.0.0.1:3042/
+ *
+ * Movie: /fast/movie/{tmdbId}?autoPlay=true
+ * TV:    /fast/tv/{tmdbId}/{s}/{e}?autoPlay=true
+ */
+import http from "node:http"
+import { request as httpsRequest } from "node:https"
+import { URL } from "node:url"
+import { createRequire } from "node:module"
+import fs from "node:fs"
+import path from "node:path"
+import { SocksProxyAgent } from "socks-proxy-agent"
+
+const require = createRequire(import.meta.url)
+const PORT = Number(process.env.VIDFAST_PROXY_PORT || 3042)
+const BIND = process.env.VIDFAST_PROXY_BIND || "127.0.0.1"
+const UPSTREAM = (process.env.VIDFAST_UPSTREAM || "https://vidfast.vc").replace(/\/$/, "")
+const SOCKS = process.env.VIDFAST_SOCKS || "socks5h://127.0.0.1:40000"
+const PREFIX = process.env.VIDFAST_PUBLIC_PREFIX || "/fast"
+const LEGACY_PREFIXES = ["/fast", "/vidfast-proxy"]
+const agent = new SocksProxyAgent(SOCKS)
+
+const CDN_ROOT = process.env.CHILLFLIX_CDN_ROOT || "/var/www/chillflix.pw/public/cdn"
+const ADCASH_MARKER =
+  process.env.ADCASH_LIB_MARKER || "/var/www/chillflix.pw/storage/adcash-lib-src.txt"
+
+/** @type {Map<string, { status: number, headers: Record<string, string>, body: Buffer, expires: number }>} */
+const responseCache = new Map()
+const EMBED_CACHE_TTL_MS = Number(process.env.VIDFAST_EMBED_CACHE_MS || 5 * 60 * 1000)
+const DISK_CACHE_DIR =
+  process.env.VIDFAST_DISK_CACHE || "/var/cache/chillflix-fast"
+const DISK_CACHE_TTL_MS = Number(
+  process.env.VIDFAST_DISK_CACHE_MS || 6 * 60 * 60 * 1000,
+)
+
+try {
+  fs.mkdirSync(DISK_CACHE_DIR, { recursive: true })
+} catch {
+  /* optional */
+}
+
+function diskKey(key) {
+  return path.join(
+    DISK_CACHE_DIR,
+    Buffer.from(key).toString("base64url").slice(0, 180) + ".json",
+  )
+}
+
+function diskCacheGet(key) {
+  try {
+    const raw = fs.readFileSync(diskKey(key), "utf8")
+    const parsed = JSON.parse(raw)
+    if (!parsed || Date.now() > Number(parsed.expires || 0)) return null
+    if (Number(parsed.status) >= 400) return null
+    return {
+      status: Number(parsed.status) || 200,
+      headers: { ...(parsed.headers || {}) },
+      body: Buffer.from(String(parsed.bodyB64 || ""), "base64"),
+    }
+  } catch {
+    return null
+  }
+}
+
+function diskCachePut(key, value, ttlMs) {
+  if (!value || value.status >= 400) return
+  try {
+    fs.writeFileSync(
+      diskKey(key),
+      JSON.stringify({
+        status: value.status,
+        headers: { ...(value.headers || {}) },
+        bodyB64: Buffer.from(value.body || []).toString("base64"),
+        expires: Date.now() + ttlMs,
+      }),
+    )
+  } catch {
+    /* optional */
+  }
+}
+
+function cacheGet(key) {
+  const hit = responseCache.get(key)
+  if (!hit) return null
+  if (Date.now() > hit.expires) {
+    responseCache.delete(key)
+    return null
+  }
+  return {
+    status: hit.status,
+    headers: { ...hit.headers },
+    body: Buffer.from(hit.body),
+  }
+}
+
+function cachePut(key, value, ttlMs) {
+  if (!value || value.status >= 400) return
+  if (responseCache.size > 200) {
+    const first = responseCache.keys().next().value
+    if (first) responseCache.delete(first)
+  }
+  responseCache.set(key, {
+    status: value.status,
+    headers: { ...(value.headers || {}) },
+    body: Buffer.from(value.body || []),
+    expires: Date.now() + ttlMs,
+  })
+  if (ttlMs >= EMBED_CACHE_TTL_MS) {
+    diskCachePut(key, value, Math.max(ttlMs, DISK_CACHE_TTL_MS))
+  }
+}
+
+const AD_HOST_RE =
+  /doubleclick|googlesyndication|googleadservices|exoclick|propellerads|popads\.net|adsterra|juicyads|clickadu|galaksion|hilltopads|monetag|pubfuture|tsyndicate|adnxs|imasdk\.googleapis|trafficjunky|adsco\.re|onclicka|richads|popcash|adskeeper|mgid|outbrain|taboola|umami\.vidfast/i
+
+const ALLOW_SCRIPT_RE =
+  /\/fast\/|\/vidfast-proxy\/|\/cdn\/|fonts\.googleapis|fonts\.gstatic|gstatic\.com\/cv\/js\/sender|cdn-cgi\/challenge-platform|acscdn\.com|adbpage\.com|_next\/static/i
+
+/** @type {{ lib: string, boot: string, zone: string, enabled: boolean, at: number }} */
+let adcashCache = {
+  lib: "/cdn/7tnkkq6x.js",
+  boot: "/cdn/3mbzf6w7.js",
+  zone: "12342562",
+  enabled: true,
+  at: 0,
+}
+
+function fileExistsPublic(webPath) {
+  try {
+    if (!webPath || !webPath.startsWith("/cdn/")) return false
+    return fs.existsSync(path.join("/var/www/chillflix.pw/public", webPath))
+  } catch {
+    return false
+  }
+}
+
+function newestCdnLib() {
+  try {
+    const boot = new Set(["3mbzf6w7.js", "popunder-boot.js", "monetag-antiblock-embed.js"])
+    const files = fs
+      .readdirSync(CDN_ROOT)
+      .filter((f) => f.endsWith(".js") && !f.includes(".bak") && !boot.has(f))
+      .map((f) => {
+        const full = path.join(CDN_ROOT, f)
+        const st = fs.statSync(full)
+        return { f, mtime: st.mtimeMs, size: st.size }
+      })
+      .filter((x) => x.size > 50_000)
+      .sort((a, b) => b.mtime - a.mtime)
+    if (files[0]) return `/cdn/${files[0].f}`
+  } catch {
+    /* ignore */
+  }
+  return "/cdn/7tnkkq6x.js"
+}
+
+function resolveAdcashConfig() {
+  if (Date.now() - adcashCache.at < 15_000) return adcashCache
+  let lib = process.env.ADCASH_LIB_SRC || ""
+  let boot = process.env.ADCASH_BOOT_SRC || "/cdn/3mbzf6w7.js"
+  let zone = process.env.ADCASH_ZONE || "12342562"
+  let enabled = process.env.ADCASH_ENABLED !== "0"
+  if (!lib) {
+    try {
+      lib = fs.readFileSync(ADCASH_MARKER, "utf8").trim()
+    } catch {
+      lib = ""
+    }
+  }
+  if (!fileExistsPublic(lib)) lib = newestCdnLib()
+  if (!fileExistsPublic(boot)) boot = "/cdn/3mbzf6w7.js"
+  adcashCache = { lib, boot, zone, enabled, at: Date.now() }
+  return adcashCache
+}
+
+function stripIncomingPrefix(pathname) {
+  let p = pathname || "/"
+  for (const pref of LEGACY_PREFIXES) {
+    if (p === pref) return "/"
+    if (p.startsWith(pref + "/")) return p.slice(pref.length) || "/"
+  }
+  return p
+}
+
+function buildHeadInject() {
+  const ads = resolveAdcashConfig()
+  const guard = `<script data-cf-fast-guard="1">(function(){
+try{document.title="Chillflix"}catch(e){}
+var re=${AD_HOST_RE};
+var PREFIX=${JSON.stringify(PREFIX)};
+var UPSTREAM_HOSTS=["vidfast.vc","www.vidfast.vc","vidfast.pro","vidfast.io","vidfast.ac","www.vidfast.ac"];
+function bad(u){try{u=String(u||"");if(!u||u==="about:blank")return!1;if(u.indexOf(PREFIX+"/")===0||u.indexOf("/cdn/")===0||u.indexOf("acscdn.com")!==-1||u.indexOf("adbpage.com")!==-1)return!1;return re.test(u)}catch(e){return!1}}
+var MEDIA_HOST_RE=/goldenkite\.top|warmsquare\.top|coolpine\.top|brightcdn|shadowwave|vidgod\.|bunnycdn|b-cdn\.net|cloudfront\.net|fastly|akamaized|hls\./i;
+function fixUrl(u){try{u=String(u||"");if(!u)return u;if(u.indexOf(PREFIX+"/")===0||u.indexOf("/cdn/")===0)return u;if(u.charAt(0)==="/"&&u.charAt(1)!=="/")return PREFIX+u;var x=new URL(u,location.href);if(UPSTREAM_HOSTS.indexOf(x.hostname)>=0)return PREFIX+x.pathname+x.search+x.hash;if(MEDIA_HOST_RE.test(x.hostname)||/\\.m3u8(?:$|\\?)/i.test(x.pathname)||/\\.ts(?:$|\\?)/i.test(x.pathname)||/\\.mp4(?:$|\\?)/i.test(x.pathname)){return PREFIX+"/_media/"+x.hostname+x.pathname+x.search+x.hash}return u}catch(e){return u}}
+try{var _open=window.open?window.open.bind(window):null;window.open=function(u,t,f){try{if(bad(u))return null}catch(e){}try{return _open?_open(u,t,f):null}catch(e2){return null}}}catch(e){}
+var F=window.fetch;window.fetch=function(i,n){try{if(typeof i==="string"){if(bad(i))return Promise.reject(new Error("ad-blocked"));i=fixUrl(i)}else if(i&&typeof i.url==="string"){if(bad(i.url))return Promise.reject(new Error("ad-blocked"));var u=fixUrl(i.url);if(u!==i.url)i=new Request(u,i)}}catch(e){}return F.apply(this,arguments)};
+var X=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){try{if(bad(u)){this.__cfBlocked=1;u="about:blank"}else{arguments[1]=fixUrl(u)}}catch(e){}return X.apply(this,arguments)};
+var A=Element.prototype.appendChild;Element.prototype.appendChild=function(n){if(n&&n.tagName==="SCRIPT"&&bad(n.src))return n;return A.apply(this,arguments)};
+var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if(n==="src"&&this.tagName==="SCRIPT"&&typeof v==="string"&&bad(v))return;if((n==="src"||n==="href")&&typeof v==="string")v=fixUrl(v);return sa.call(this,n,v)};
+try{
+  var desc=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,"src");
+  if(desc&&desc.set){
+    Object.defineProperty(HTMLMediaElement.prototype,"src",{
+      configurable:!0,enumerable:!0,
+      get:function(){return desc.get.call(this)},
+      set:function(v){desc.set.call(this,fixUrl(v))}
+    });
+  }
+}catch(e){}
+/* Resume: ?startAt= */
+(function(){
+  var t=0;
+  try{
+    var q=new URLSearchParams(location.search||"");
+    t=Number(q.get("startAt")||q.get("t")||q.get("continue")||0)||0;
+  }catch(e){}
+  if(!(t>0.5))return;
+  var tries=0;
+  var iv=setInterval(function(){
+    tries++;
+    var v=document.querySelector("video");
+    if(!v){if(tries>160)clearInterval(iv);return}
+    try{
+      if(v.readyState>=1&&isFinite(v.duration)&&v.duration>t){
+        v.currentTime=Math.min(t,Math.max(0,v.duration-0.5));
+        clearInterval(iv);
+      }else if(tries>160)clearInterval(iv);
+    }catch(e){if(tries>160)clearInterval(iv)}
+  },250);
+})();
+})();</script>`
+
+  let adcash = ""
+  if (ads.enabled && ads.lib && ads.boot) {
+    adcash =
+      `<script id="cf-xlib" type="text/javascript" data-cfasync="false" src="${ads.lib}"></script>` +
+      `<script id="cf-xboot" type="text/javascript" data-cfasync="false" src="${ads.boot}"></script>` +
+      `<script>window.__adcZone=${JSON.stringify(ads.zone)};</script>`
+  }
+  return guard + adcash
+}
+
+function buildOverlayInject() {
+  // Hide VidFast chrome; Chillflix Movy owns the UI. Drive video via cfplay.
+  return `<style data-cf-fast-shell="1">
+html.cf-framed [class*="controls"],html.cf-framed [class*="Controls"],
+html.cf-framed [class*="topbar"],html.cf-framed [class*="TopBar"],
+html.cf-framed [class*="bottom"],html.cf-framed [class*="BottomBar"],
+html.cf-framed [class*="progress"],html.cf-framed [class*="Progress"],
+html.cf-framed [class*="server"],html.cf-framed [class*="Server"],
+html.cf-framed [class*="settings"],html.cf-framed [class*="Settings"],
+html.cf-framed [class*="subtitle"],html.cf-framed [class*="Subtitle"],
+html.cf-framed [class*="volume"],html.cf-framed [class*="Volume"],
+html.cf-framed [class*="fullscreen"],html.cf-framed [class*="Fullscreen"],
+html.cf-framed [class*="cast"],html.cf-framed [class*="pip"],
+html.cf-framed [class*="title"],html.cf-framed [class*="Title"],
+html.cf-framed [class*="poster"],html.cf-framed [class*="Poster"],
+html.cf-framed [class*="loader"],html.cf-framed [class*="Loader"],
+html.cf-framed [class*="spinner"],html.cf-framed [class*="Spinner"],
+html.cf-framed [class*="overlay"]:not(video),
+html.cf-framed button,html.cf-framed [role="button"]{
+  /* keep overlay click-through for Movy; do not hide <video> */
+}
+html.cf-framed video{
+  position:fixed!important;inset:0!important;width:100%!important;height:100%!important;
+  object-fit:contain!important;z-index:2!important;opacity:1!important;visibility:visible!important;
+  background:#000!important;display:block!important;pointer-events:none!important
+}
+html.cf-framed body,html.cf-framed html{background:#000!important;overflow:hidden!important}
+</style>
+<script data-cf-fast-bridge="1">(function(){
+try{if(window.top!==window.self)document.documentElement.classList.add("cf-framed")}catch(e){try{document.documentElement.classList.add("cf-framed")}catch(e2){}}
+function vid(){return document.querySelector("video")}
+function unveil(){
+  try{
+    var v=vid();
+    if(!v)return;
+    try{v.removeAttribute("crossorigin")}catch(e){}
+    v.style.opacity="1"; v.style.visibility="visible"; v.style.zIndex="2";
+    v.style.pointerEvents="none";
+    try{if(v.paused)v.play().catch(function(){})}catch(e){}
+  }catch(e){}
+}
+unveil(); setInterval(unveil, 800);
+/* Normalize VidFast PLAYER_EVENT → Chillflix cfplay timeupdate shape */
+function mapEvent(raw){
+  try{
+    if(!raw||raw.type!=="PLAYER_EVENT"||!raw.data)return null;
+    var d=raw.data;
+    var paused = typeof d.paused==="boolean" ? d.paused : (typeof d.playing==="boolean" ? !d.playing : true);
+    var currentTime=Number(d.currentTime!=null?d.currentTime:d.player_progress)||0;
+    var duration=Number(d.duration!=null?d.duration:d.player_duration)||0;
+    var ready=!!d.ready || currentTime>0.15 || (!paused && duration>1);
+    return {
+      type:"PLAYER_EVENT",
+      data:{
+        event:"timeupdate",
+        currentTime:currentTime,
+        duration:duration,
+        paused:paused,
+        ready:ready,
+        sources:Array.isArray(d.sources)?d.sources:[],
+        providers:Array.isArray(d.providers)?d.providers:[]
+      }
+    };
+  }catch(e){return null}
+}
+var _pm=window.parent&&window.parent!==window?window.parent.postMessage.bind(window.parent):null;
+if(_pm){
+  window.parent.postMessage=function(data, origin, transfer){
+    try{
+      var mapped=mapEvent(data);
+      if(mapped) return _pm(mapped, origin, transfer);
+    }catch(e){}
+    return _pm(data, origin, transfer);
+  };
+}
+function postState(){
+  try{
+    if(window.top===window.self)return;
+    var v=vid();
+    var flowing=!!(v&&!v.paused&&(Number(v.currentTime)>0.2||Number(v.readyState)>=3));
+    parent.postMessage({
+      type:"PLAYER_EVENT",
+      data:{
+        event:"timeupdate",
+        currentTime:v?Number(v.currentTime)||0:0,
+        duration:v?Number(v.duration)||0:0,
+        paused:v?!!v.paused:true,
+        sources:[],
+        providers:[],
+        ready:flowing || !!(v&&v.readyState>=2&&Number(v.duration)>1)
+      }
+    },"*");
+  }catch(e){}
+}
+window.addEventListener("message",function(ev){
+  try{
+    var d=ev&&ev.data; if(!d)return;
+    /* cfplay from Chillflix Movy */
+    if(d.type==="cfplay"){
+      var v=vid();
+      if(d.action==="playPause"&&v){if(v.paused)v.play();else v.pause()}
+      else if(d.action==="play"&&v){v.play().catch(function(){})}
+      else if(d.action==="pause"&&v){v.pause()}
+      else if(d.action==="seek"&&v&&typeof d.time==="number"){try{v.currentTime=d.time}catch(e){}try{v.play()}catch(e2){}}
+      else if(d.action==="getState")postState();
+      return;
+    }
+    /* Native VidFast command envelope (if parent ever sends it) */
+    if(d.command){
+      var v2=vid(); if(!v2)return;
+      if(d.command==="play")v2.play().catch(function(){});
+      else if(d.command==="pause")v2.pause();
+      else if(d.command==="seek"){
+        var t=Number(d.time!=null?d.time:d.seekTo!=null?d.seekTo:d.currentTime);
+        if(Number.isFinite(t)){try{v2.currentTime=t}catch(e){}}
+      }
+    }
+  }catch(e){}
+});
+setInterval(postState,500);
+var n=0,t=setInterval(function(){n++;postState();if(n>120)clearInterval(t)},250);
+})();</script>`
+}
+
+function rewriteHtml(html) {
+  let s = html
+  s = s.replace(/<script\b[^>]*\bsrc=["']([^"']+)["'][^>]*>\s*<\/script>/gi, (full, src) => {
+    if (ALLOW_SCRIPT_RE.test(src) || src.startsWith("/") || src.startsWith(PREFIX)) return full
+    if (AD_HOST_RE.test(src)) return "<!-- cf-stripped-ad-script -->"
+    if (/^https?:\/\//i.test(src) && !/vidfast\./i.test(src)) {
+      return "<!-- cf-stripped-third-party-script -->"
+    }
+    return full
+  })
+  // Relative assets → /fast/
+  s = s.replace(/(src|href)=(["'])\/(?!cdn\/)/g, `$1=$2${PREFIX}/`)
+  s = s.replace(/https:\/\/(?:www\.)?vidfast\.(?:vc|pro|io|ac)\//gi, `${PREFIX}/`)
+  s = s.replace(/\s+crossorigin=(["'])anonymous\1/gi, "")
+  s = s.replace(/\s+crossorigin="anonymous"/gi, "")
+  s = s.replace(/\s+crossorigin='anonymous'/gi, "")
+  s = s.replace(/\s+crossorigin(?=[\s>])/gi, "")
+  s = s.replace(/<title>[^<]*<\/title>/i, "<title>Chillflix</title>")
+  s = s.replace(/VidFast/g, "Chillflix")
+  s = s.replace(/vidfast\.(?:vc|pro|io|ac)/gi, "chillflix.pw")
+
+  const inject = buildHeadInject()
+  if (s.includes("<head>")) s = s.replace("<head>", `<head>${inject}`)
+  else if (s.includes("<head ")) s = s.replace(/<head\b/, (m) => `${m}>${inject}<X-cf-head`)
+  else s = inject + s
+
+  const overlay = buildOverlayInject()
+  if (s.includes("</body>")) s = s.replace("</body>", `${overlay}</body>`)
+  else s += overlay
+  return s
+}
+
+function rewriteJs(js) {
+  let s = js
+  s = s.replace(/https:\/\/(?:www\.)?vidfast\.(?:vc|pro|io|ac)/gi, "")
+  // Keep root-relative Next/asset fetches on the proxy
+  s = s.replace(/(["'`])\/(_next\/)/g, `$1${PREFIX}/$2`)
+  return s
+}
+
+function upstreamRequest(reqPath, method, headers, body, timeoutMs = 30_000, absoluteUrl = null) {
+  const endpoint = absoluteUrl ? new URL(absoluteUrl) : new URL(reqPath, `${UPSTREAM}/`)
+  const isDoc =
+    !absoluteUrl &&
+    (/^\/movie\//.test(endpoint.pathname) || /^\/tv\//.test(endpoint.pathname))
+  const isMedia = !!absoluteUrl || /\.(?:m3u8|ts|m4s|mp4|vtt|srt)(?:$|\?)/i.test(endpoint.pathname)
+  return new Promise((resolve) => {
+    const req = httpsRequest(
+      endpoint,
+      {
+        method,
+        agent,
+        headers: {
+          "User-Agent":
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+          Accept: isDoc
+            ? "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8"
+            : headers.accept || "*/*",
+          "Accept-Language": "en-US,en;q=0.9",
+          // Avoid gzip mismatch / CF bot heuristics on empty Accept-Encoding
+          "Accept-Encoding": "identity",
+          Referer: `${UPSTREAM}/`,
+          Origin: UPSTREAM,
+          "sec-ch-ua":
+            '"Google Chrome";v="131", "Chromium";v="131", "Not_A Brand";v="24"',
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": '"Windows"',
+          "sec-fetch-dest": isDoc ? "document" : "empty",
+          "sec-fetch-mode": isDoc ? "navigate" : "cors",
+          "sec-fetch-site": isDoc ? "none" : "same-origin",
+          ...(isDoc ? { "Upgrade-Insecure-Requests": "1" } : {}),
+          ...(headers["content-type"] ? { "Content-Type": headers["content-type"] } : {}),
+          ...(headers.range ? { Range: headers.range } : {}),
+          ...(headers["if-range"] ? { "If-Range": headers["if-range"] } : {}),
+          ...(headers["rsc"] ? { RSC: headers["rsc"] } : {}),
+          ...(headers["next-router-state-tree"]
+            ? { "Next-Router-State-Tree": headers["next-router-state-tree"] }
+            : {}),
+          ...(headers["next-url"] ? { "Next-Url": headers["next-url"] } : {}),
+        },
+        timeout: timeoutMs,
+      },
+      (res) => {
+        const chunks = []
+        res.on("data", (c) => chunks.push(c))
+        res.on("end", () => {
+          resolve({
+            status: res.statusCode || 502,
+            headers: res.headers,
+            body: Buffer.concat(chunks),
+          })
+        })
+      },
+    )
+    req.on("timeout", () => {
+      req.destroy()
+      resolve({
+        status: 504,
+        headers: { "content-type": "text/plain" },
+        body: Buffer.from("upstream_timeout"),
+      })
+    })
+    req.on("error", (err) => {
+      resolve({
+        status: 502,
+        headers: { "content-type": "text/plain" },
+        body: Buffer.from(String(err && err.message ? err.message : err)),
+      })
+    })
+    if (body && body.length) req.write(body)
+    req.end()
+  })
+}
+
+const server = http.createServer(async (req, res) => {
+  try {
+    let rawUrl = req.url || "/"
+    const qIndex = rawUrl.indexOf("?")
+    const qs = qIndex >= 0 ? rawUrl.slice(qIndex) : ""
+    let pathOnly = qIndex >= 0 ? rawUrl.slice(0, qIndex) : rawUrl
+    pathOnly = stripIncomingPrefix(pathOnly)
+    if (!pathOnly.startsWith("/")) pathOnly = "/" + pathOnly
+
+    // /_media/<host>/<path> — stream CDN via SOCKS with VidFast Referer
+    let absoluteMedia = null
+    const mediaMatch = pathOnly.match(/^\/_media\/([^/]+)(\/.*)?$/)
+    if (mediaMatch) {
+      const host = mediaMatch[1]
+      const rest = mediaMatch[2] || "/"
+      absoluteMedia = `https://${host}${rest}${qs}`
+      pathOnly = rest
+    }
+    const path = absoluteMedia ? absoluteMedia : pathOnly + qs
+
+    const method = req.method || "GET"
+    const chunks = []
+    if (method !== "GET" && method !== "HEAD") {
+      for await (const c of req) chunks.push(c)
+    }
+    const body = chunks.length ? Buffer.concat(chunks) : undefined
+
+    const cacheKey = `${method}:${path}`
+    const isMovieTv =
+      !absoluteMedia &&
+      (/^\/movie\/[^/]+\/?$/.test(pathOnly) ||
+        /^\/tv\/[^/]+\/[^/]+\/[^/]+\/?$/.test(pathOnly))
+    const canCache =
+      method === "GET" &&
+      !absoluteMedia &&
+      (isMovieTv || pathOnly.startsWith("/_next/static/"))
+    let up = canCache ? cacheGet(cacheKey) : null
+    if (!up && canCache && isMovieTv) {
+      up = diskCacheGet(cacheKey)
+      if (up) cachePut(cacheKey, up, EMBED_CACHE_TTL_MS)
+    }
+    if (!up) {
+      up = await upstreamRequest(
+        absoluteMedia ? pathOnly + qs : pathOnly + qs,
+        method,
+        req.headers,
+        body,
+        absoluteMedia ? 45_000 : 30_000,
+        absoluteMedia,
+      )
+      if (canCache && up.status < 400) {
+        cachePut(
+          cacheKey,
+          up,
+          isMovieTv ? EMBED_CACHE_TTL_MS : 60 * 60 * 1000,
+        )
+      }
+    }
+
+    const ct = String(up.headers["content-type"] || "")
+    const outHeaders = {
+      "cache-control": "no-store",
+      "access-control-allow-origin": "*",
+    }
+    for (const h of [
+      "content-type",
+      "location",
+      "accept-ranges",
+      "content-range",
+      "content-length",
+    ]) {
+      if (up.headers[h]) outHeaders[h] = up.headers[h]
+    }
+
+    // Rewrite absolute Location back under /fast when upstream redirects to itself
+    if (outHeaders.location) {
+      try {
+        const loc = String(outHeaders.location)
+        if (/vidfast\.(vc|pro|io|ac)/i.test(loc)) {
+          const u = new URL(loc, UPSTREAM)
+          outHeaders.location = PREFIX + u.pathname + u.search + u.hash
+        } else if (loc.startsWith("/") && !loc.startsWith(PREFIX)) {
+          outHeaders.location = PREFIX + loc
+        }
+      } catch {
+        /* keep */
+      }
+    }
+
+    let out = up.body
+    const head = out.slice(0, 64).toString("utf8")
+    if (
+      ct.includes("text/html") ||
+      (isMovieTv && (head.includes("<!DOCTYPE") || head.includes("<html")))
+    ) {
+      out = Buffer.from(rewriteHtml(out.toString("utf8")), "utf8")
+      outHeaders["content-type"] = "text/html; charset=utf-8"
+      delete outHeaders["content-length"]
+    } else if (ct.includes("javascript") || pathOnly.endsWith(".js")) {
+      out = Buffer.from(rewriteJs(out.toString("utf8")), "utf8")
+      outHeaders["content-type"] = "application/javascript; charset=utf-8"
+      delete outHeaders["content-length"]
+    } else if (
+      absoluteMedia &&
+      (ct.includes("mpegurl") ||
+        ct.includes("m3u8") ||
+        pathOnly.includes(".m3u8") ||
+        head.trimStart().startsWith("#EXTM3U"))
+    ) {
+      // Rewrite playlist URIs onto /fast/_media/<host>/...
+      try {
+        const host = mediaMatch ? mediaMatch[1] : ""
+        let text = out.toString("utf8")
+        const toMedia = (raw, basePath) => {
+          const t = String(raw || "").trim()
+          if (!t) return t
+          if (t.includes("/_media/") || t.startsWith(PREFIX + "/")) return t
+          try {
+            let u
+            if (t.startsWith("http://") || t.startsWith("https://")) u = new URL(t)
+            else if (t.startsWith("//")) u = new URL("https:" + t)
+            else u = new URL(t, `https://${host}${basePath}`)
+            // Strip accidental /fast/_media/<host> prefix if present in pathname
+            let p = u.pathname
+            const dup = p.match(new RegExp(`^(?:${PREFIX})?/_media/[^/]+(/.*)$`))
+            if (dup) p = dup[1]
+            return `${PREFIX}/_media/${u.hostname}${p}${u.search}`
+          } catch {
+            return t
+          }
+        }
+        const basePath = pathOnly.replace(/[^/]+$/, "") || "/"
+        text = text.replace(/^(?!#)([^\r\n]+)/gm, (line) => {
+          const t = line.trim()
+          if (!t) return line
+          return toMedia(t, basePath)
+        })
+        text = text.replace(/URI="([^"]+)"/g, (_, uri) => `URI="${toMedia(uri, "/")}"`)
+        out = Buffer.from(text, "utf8")
+        outHeaders["content-type"] = "application/vnd.apple.mpegurl"
+        delete outHeaders["content-length"]
+      } catch {
+        /* keep body */
+      }
+    }
+
+    outHeaders["content-length"] = String(out.length)
+    // Allow framing from Chillflix
+    res.writeHead(up.status, outHeaders)
+    res.end(out)
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err)
+    res.writeHead(502, {
+      "content-type": "text/plain; charset=utf-8",
+      "cache-control": "no-store",
+    })
+    res.end("fast-proxy error: " + msg)
+  }
+})
+
+server.listen(PORT, BIND, () => {
+  const ads = resolveAdcashConfig()
+  console.log(
+    `[fast-proxy] ${BIND}:${PORT} prefix=${PREFIX} socks=${SOCKS} adcash=${ads.enabled ? ads.lib : "off"} upstream=${UPSTREAM}`,
+  )
+})

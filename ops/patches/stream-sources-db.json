@@ -355,10 +355,10 @@
     {
       "id": "vidfast",
       "name": "VidFast",
-      "enabled": false,
+      "enabled": true,
       "kind": "embed",
-      "movieTemplate": "https://vidfast.vc/movie/{tmdbId}?autoPlay=true",
-      "tvTemplate": "https://vidfast.vc/tv/{tmdbId}/{season}/{episode}?autoPlay=true",
+      "movieTemplate": "/fast/movie/{tmdbId}?autoPlay=true&title=false&poster=false",
+      "tvTemplate": "/fast/tv/{tmdbId}/{season}/{episode}?autoPlay=true&title=false&poster=false",
       "builtin": true
     },
     {
