@@ -696,6 +696,11 @@ export function MediaPlayer({
     /\/vidy-proxy\//i.test(source.url) ||
     /(?:^|\.)vidy\.st\//i.test(source.url)
 
+  const isBareVidyEmbed =
+    /\/vidy-proxy\//i.test(source.url) ||
+    /(?:^|\.)vidy\.st\//i.test(source.url)
+
+
   useEffect(() => {
     if (!source.videasyPlayerSurface) return
     const onMessage = (event: MessageEvent) => {
@@ -4860,6 +4865,62 @@ export function MediaPlayer({
     if (watchPartyGuest) return
     if (suppressDoubleClickRef.current) return
     toggleFullscreen()
+  }
+
+  // Bare Vidy: partner player only + auto-hiding Back (no Chillflix chrome).
+  if (isBareVidyEmbed) {
+    return (
+      <div
+        className="relative size-full overflow-hidden bg-black"
+        onMouseMove={(e) => {
+          const btn = e.currentTarget.querySelector("[data-cf-bare-back]") as HTMLElement | null
+          if (!btn) return
+          btn.style.opacity = "1"
+          btn.style.pointerEvents = "auto"
+          window.clearTimeout((btn as any).__cfHide)
+          ;(btn as any).__cfHide = window.setTimeout(() => {
+            btn.style.opacity = "0"
+            btn.style.pointerEvents = "none"
+          }, 2500)
+        }}
+      >
+        <iframe
+          key={source.id}
+          title="Playback"
+          src={source.url}
+          className="h-full w-full border-0 bg-black"
+          allowFullScreen
+          referrerPolicy="origin"
+          allow="accelerometer; autoplay *; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen *"
+          onLoad={(e) => {
+            setIsLoading(false)
+            setIsPlaying(true)
+            playbackReadyRef.current?.({ currentTime: 0, bufferedSeconds: 1 })
+            const root = e.currentTarget.parentElement as HTMLElement | null
+            const btn = root?.querySelector("[data-cf-bare-back]") as HTMLElement | null
+            if (!btn) return
+            window.clearTimeout((btn as any).__cfHide)
+            ;(btn as any).__cfHide = window.setTimeout(() => {
+              btn.style.opacity = "0"
+              btn.style.pointerEvents = "none"
+            }, 2500)
+          }}
+        />
+        <button
+          type="button"
+          data-cf-bare-back="1"
+          aria-label="Back"
+          onClick={() => {
+            if (window.history.length > 1) window.history.back()
+            else window.location.href = "/"
+          }}
+          className="absolute left-3 top-3 z-[10060] rounded-md bg-black/70 px-3 py-1.5 text-sm font-medium text-white shadow-lg backdrop-blur-sm transition-opacity duration-300 hover:bg-black/85"
+          style={{ opacity: 1 }}
+        >
+          Back
+        </button>
+      </div>
+    )
   }
 
   return (
