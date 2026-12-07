@@ -16,10 +16,11 @@ export function buildVidriftEmbedSrc(props: BareVidyForcePlayerProps): string {
   if (props.mediaType === "tv") {
     const s = Math.max(1, Number(props.season) || 1)
     const e = Math.max(1, Number(props.episode) || 1)
-    const base = `https://embed.vidrift.net/embed/tv/${id}/${s}/${e}`
+    // Same-origin proxy kills Vidrift popups/ads before playback.
+    const base = `/vidrift-proxy/embed/tv/${id}/${s}/${e}`
     return props.title ? `${base}?title=${encodeURIComponent(props.title)}` : base
   }
-  const base = `https://embed.vidrift.net/embed/movie/${id}`
+  const base = `/vidrift-proxy/embed/movie/${id}`
   return props.title ? `${base}?title=${encodeURIComponent(props.title)}` : base
 }
 
