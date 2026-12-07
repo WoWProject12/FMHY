@@ -1223,7 +1223,7 @@ export function MovyPlayerSkin(props: {
         }
         .movy-embed-host:has(iframe[src*="vidfast"])::after,
         .movy-embed-host:has(iframe[src*="/fast/"])::after{
-          content:"";position:absolute;left:0;right:0;bottom:0;height:5rem;z-index:70;
+          content:"";position:absolute;left:0;right:0;bottom:0;height:6.25rem;z-index:70;
           background:#100c09;pointer-events:none;
         }
         .movy-embed-host video{object-fit:contain!important;background:#000;position:absolute!important;inset:0!important;width:100%!important;height:100%!important}
