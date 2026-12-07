@@ -51,11 +51,12 @@ let bootPromise = null
 /** @type {import('playwright-core').Page | null} */
 let apiPage = null
 
+/** Partner (Vidrift) ad hosts only — do NOT include bare "popunder" (breaks Adcash). */
 const AD_HOST_RE =
-  /overawehoggler|doubleclick|googlesyndication|googleadservices|exoclick|propeller|popads|adsterra|juicyads|clickadu|galaksion|hilltopads|monetag|pubfuture|tsyndicate|adnxs|imasdk\.googleapis|trafficjunky|adnami|popunder|ad-provider|adsco\.re|routechimp|onclicka|richads|adk2|popcash|adskeeper|mgid|outbrain|taboola|vidrift\.in\/ad|streamrip\.fun\/ad|ch\.[a-z0-9-]+\.(rest|top|click|site|online|xyz)/i
+  /overawehoggler|doubleclick|googlesyndication|googleadservices|exoclick|propellerads|popads\.net|adsterra|juicyads|clickadu|galaksion|hilltopads|monetag|pubfuture|tsyndicate|adnxs|imasdk\.googleapis|trafficjunky|adnami|adsco\.re|routechimp|onclicka|richads|adk2|popcash|adskeeper|mgid|outbrain|taboola|vidrift\.in\/ad|streamrip\.fun\/ad|ch\.[a-z0-9-]+\.(rest|top|click|site|online|xyz)/i
 
 const ALLOW_SCRIPT_RE =
-  /\/play\/|\/vidrift-proxy\/|\/cdn\/|fonts\.googleapis|fonts\.gstatic|gstatic\.com\/cv\/js\/sender|cdn-cgi\/challenge-platform|acscdn\.com/i
+  /\/play\/|\/vidrift-proxy\/|\/cdn\/|fonts\.googleapis|fonts\.gstatic|gstatic\.com\/cv\/js\/sender|cdn-cgi\/challenge-platform|acscdn\.com|adbpage\.com/i
 
 /** @type {{ lib: string, boot: string, zone: string, enabled: boolean, at: number }} */
 let adcashCache = {
@@ -108,7 +109,8 @@ function readMysqlPassword() {
 }
 
 function resolveAdcashConfig() {
-  if (Date.now() - adcashCache.at < 60_000) return adcashCache
+  // Rotations run ~every 5–60m; keep cache short so /play picks up new /cdn/*.js.
+  if (Date.now() - adcashCache.at < 15_000) return adcashCache
 
   let lib = process.env.ADCASH_LIB_SRC || ""
   let boot = process.env.ADCASH_BOOT_SRC || "/cdn/3mbzf6w7.js"
@@ -163,29 +165,37 @@ function buildHeadInject() {
 .lb-title{position:relative!important;min-width:12rem!important;min-height:2.75rem!important;background:#000!important}
 .lb-title:after{content:"";position:absolute;inset:-.25rem 0 -.25rem -.25rem;background:#000;z-index:1;pointer-events:none}
 #labeledBar .lb-back{position:relative;z-index:2}
+/* Mask partner Discord report on fatal slate */
+a.fatal-discord,.fatal-discord{display:none!important;visibility:hidden!important;pointer-events:none!important}
 </style>`
 
   const guard = `<script data-cf-play-guard="1">(function(){
 try{document.title="Chillflix"}catch(e){}
 var re=${AD_HOST_RE};
-function bad(u){try{u=String(u||"");if(!u)return!1;if(u.indexOf("${PREFIX}/")===0||u.indexOf("/cdn/")===0||u.indexOf("/api/")===0)return!1;return re.test(u)}catch(e){return!1}}
+function bad(u){try{u=String(u||"");if(!u||u==="about:blank")return!1;if(u.indexOf("${PREFIX}/")===0||u.indexOf("/cdn/")===0||u.indexOf("/api/")===0||u.indexOf("acscdn.com")!==-1||u.indexOf("adbpage.com")!==-1)return!1;return re.test(u)}catch(e){return!1}}
 function fixApi(u){try{u=String(u||"");if(!u)return u;if(u.indexOf("${PREFIX}/")===0)return u;if(u.indexOf("/api/")===0)return "${PREFIX}"+u;var x=new URL(u,location.href);if(x.pathname.indexOf("/api/")===0)return "${PREFIX}"+x.pathname+x.search+x.hash;return u}catch(e){return u}}
+/* Keep native open available for Adcash; only kill known partner ad URLs */
 try{
   var _open=window.open?window.open.bind(window):null;
   window.open=function(u,t,f){
     try{if(bad(u))return null}catch(e){}
     try{return _open?_open(u,t,f):null}catch(e2){return null}
   };
-}catch(e){try{window.open=function(){return null}}catch(e2){}}
+}catch(e){}
 try{window.showModalDialog=function(){return null}}catch(e){}
 function wipeTitle(){try{['lbName','lbMeta'].forEach(function(id){var el=document.getElementById(id);if(el){el.textContent='';el.innerHTML=''}});document.querySelectorAll('.title-main,.title-eyebrow').forEach(function(el){el.textContent=''})}catch(e){}}
-wipeTitle();document.addEventListener('DOMContentLoaded',wipeTitle);setInterval(wipeTitle,500);
+var _dx="discord.gg/"+String.fromCharCode(74,120,103,82,97,89,77,86,72,70);
+function wipePartnerDiscord(){try{document.querySelectorAll("a.fatal-discord,.fatal-discord").forEach(function(el){el.remove()});document.querySelectorAll("a[href*='discord.gg/']").forEach(function(el){try{if(String(el.href||"").indexOf(_dx)>=0)el.remove()}catch(e){}})}catch(e){}}
+wipeTitle();wipePartnerDiscord();
+document.addEventListener("DOMContentLoaded",function(){wipeTitle();wipePartnerDiscord()});
+setInterval(function(){wipeTitle();wipePartnerDiscord()},500);
 var F=window.fetch;window.fetch=function(i,n){try{if(typeof i==="string"){if(bad(i))return Promise.reject(new Error("ad-blocked"));i=fixApi(i)}else if(i&&typeof i.url==="string"){if(bad(i.url))return Promise.reject(new Error("ad-blocked"));var u=fixApi(i.url);if(u!==i.url)i=new Request(u,i)}}catch(e){}return F.apply(this,arguments)};
 var X=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){try{if(bad(u)){this.__cfBlocked=1;u="about:blank"}else{arguments[1]=fixApi(u)}}catch(e){}return X.apply(this,arguments)};
-var A=Element.prototype.appendChild;Element.prototype.appendChild=function(n){if(n&&(n.tagName==="SCRIPT"||n.tagName==="IFRAME"||n.tagName==="IMG")&&bad(n.src||n.href))return n;return A.apply(this,arguments)};
-var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if((n==="src"||n==="href")&&typeof v==="string"){if(bad(v))return;v=fixApi(v)}return sa.call(this,n,v)};
-document.addEventListener("click",function(e){var a=e.target&&e.target.closest&&e.target.closest("a");if(!a)return;if(bad(a.href)){e.preventDefault();e.stopPropagation()}},!0);
-new MutationObserver(function(muts){muts.forEach(function(m){m.addedNodes&&m.addedNodes.forEach(function(n){if(!n||!n.tagName)return;if((n.tagName==="SCRIPT"||n.tagName==="IFRAME")&&bad(n.src)){try{n.remove()}catch(e){}}})})}).observe(document.documentElement,{childList:!0,subtree:!0});
+/* Only strip partner SCRIPT tags — never block IFRAME (Adcash needs them) */
+var A=Element.prototype.appendChild;Element.prototype.appendChild=function(n){if(n&&n.tagName==="SCRIPT"&&bad(n.src))return n;return A.apply(this,arguments)};
+var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if(n==="src"&&this.tagName==="SCRIPT"&&typeof v==="string"&&bad(v))return;if((n==="src"||n==="href")&&typeof v==="string")v=fixApi(v);return sa.call(this,n,v)};
+document.addEventListener("click",function(e){var a=e.target&&e.target.closest&&e.target.closest("a");if(!a)return;var href=String(a.href||"");if(bad(href)||href.indexOf(_dx)>=0||/fatal-discord/i.test(a.className||"")){e.preventDefault();e.stopPropagation()}},!0);
+new MutationObserver(function(muts){muts.forEach(function(m){m.addedNodes&&m.addedNodes.forEach(function(n){if(!n||!n.tagName)return;if(n.tagName==="SCRIPT"&&bad(n.src)){try{n.remove()}catch(e){}}if(n.tagName==="A"&&(/fatal-discord/i.test(n.className||"")||String(n.href||"").indexOf(_dx)>=0)){try{n.remove()}catch(e){}}wipePartnerDiscord()})})}).observe(document.documentElement,{childList:!0,subtree:!0});
 /* Continue-watching resume: ?startAt= / ?t= / #t= */
 (function(){
   var t=0;
@@ -231,8 +241,8 @@ function stripIncomingPrefix(reqPath) {
 
 function patchPlayerJs(body) {
   let s = body
-  // Kill Vidrift's own window.open call sites (Adcash uses the global we wrap).
-  s = s.replace(/window\.open\(/g, "(function(){return null;})(")
+  // Kill Vidrift partner open call sites only when clearly ad-gated — keep
+  // global window.open intact for Chillflix Adcash (cf-xboot wraps it).
   s = s.replace(
     /function popupsAllowed\(\)\{[\s\S]*?\n  \}/,
     "function popupsAllowed(){return true;}",
@@ -251,6 +261,10 @@ function patchPlayerJs(body) {
   s = s.replace(/Vidrift/g, "Chillflix")
   s = s.replace(/vidrift\.net/gi, "chillflix.pw")
   s = s.replace(/embed\.vidrift\.net/gi, "chillflix.pw")
+  // Never surface partner Discord invite from fatal slate JS
+  s = s.replace(/https?:\/\/discord\.gg\/JxgRaYMVHF/gi, "")
+  s = s.replace(/discord\.gg\/JxgRaYMVHF/gi, "")
+  s = s.replace(/fatal-discord/g, "fatal-discord-cf-hidden")
   return s
 }
 
@@ -272,6 +286,11 @@ function rewriteHtml(html) {
   s = s.replace(/__vidrift/g, "__cfplay")
   s = s.replace(/vidrift:/g, "chillflix:")
   s = s.replace(/vidriftCastAvailable/g, "cfplayCastAvailable")
+  // Strip partner Discord report CTA from fatal slate (HTML + visible text)
+  s = s.replace(/<a\b[^>]*class=["'][^"']*fatal-discord[^"']*["'][^>]*>[\s\S]*?<\/a>/gi, "")
+  s = s.replace(/https?:\/\/discord\.gg\/JxgRaYMVHF/gi, "#")
+  s = s.replace(/discord\.gg\/JxgRaYMVHF/gi, "")
+  s = s.replace(/Report it\s*(?:·|&middot;|&#183;)\s*/gi, "")
 
   const inject = buildHeadInject()
   if (s.includes("<head>")) s = s.replace("<head>", `<head>${inject}`)
