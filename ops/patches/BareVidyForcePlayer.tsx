@@ -43,11 +43,16 @@ export function buildVidfastEmbedSrc(
   params.set("autoNext", "true")
   params.set("theme", "8B5CF6")
   params.set("server", server)
+  // Hide as much VidFast chrome as their embed flags allow; parent also
+  // paints opaque top/bottom masks over anything that still leaks through.
   params.set("title", "false")
   params.set("poster", "false")
   params.set("hideServer", "true")
+  params.set("hideTitle", "true")
+  params.set("hidePoster", "true")
   params.set("fullscreenButton", "false")
   params.set("chromecast", "false")
+  params.set("controls", "false")
   const start =
     typeof props.startAt === "number" && Number.isFinite(props.startAt) && props.startAt > 0.5
       ? Math.floor(props.startAt)

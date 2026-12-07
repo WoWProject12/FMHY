@@ -5360,6 +5360,7 @@ export function MediaPlayer({
                       { type: "cfplay", action: "getState" },
                       "*",
                     )
+                    frame?.contentWindow?.postMessage({ command: "getStatus" }, "*")
                   } catch {
                     /* ignore */
                   }
@@ -5373,6 +5374,29 @@ export function MediaPlayer({
                 })
               }}
             />
+            {/* Direct VidFast is cross-origin — cannot CSS-inject. Mask their
+                title/control chrome with parent pads; center stays open for taps. */}
+            {source.videasyPlayerSurface && isVidfastDirectEmbed ? (
+              <>
+                <div
+                  aria-hidden
+                  data-cf-partner-mask="top"
+                  className="pointer-events-none absolute inset-x-0 top-0"
+                  style={{ zIndex: 6, height: "5.75rem", background: "#000" }}
+                />
+                <div
+                  aria-hidden
+                  data-cf-partner-mask="bottom"
+                  className="pointer-events-none absolute inset-x-0 bottom-0"
+                  style={{
+                    zIndex: 6,
+                    height: "6.25rem",
+                    background:
+                      "linear-gradient(to top, #000 40%, rgba(0,0,0,.95) 70%, transparent)",
+                  }}
+                />
+              </>
+            ) : null}
           </div>
         ) : (
           <video

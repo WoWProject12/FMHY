@@ -1369,8 +1369,10 @@ export function MovyPlayerSkin(props: {
       >
           <div
             className={`px-5 pb-[max(6px,env(safe-area-inset-bottom))] pt-2 md:px-8${
-              iframeEmbed
-                ? " bg-gradient-to-t from-[#100c09] via-[#100c09]/92 to-transparent"
+              // Always cover partner iframe chrome under Movy (direct VidFast
+              // cannot be CSS-injected; opaque pad hides their control bar).
+              iframeEmbed || props.parentHostedEmbed
+                ? " bg-gradient-to-t from-[#100c09] from-35% via-[#100c09]/95 to-transparent"
                 : ""
             }`}
           >

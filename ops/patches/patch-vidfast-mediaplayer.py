@@ -6,7 +6,7 @@ import pathlib
 import subprocess
 import time
 
-PCV = f"vfpev{time.strftime('%Y%m%dT%H%M%SZ')}"
+PCV = f"vfmsk{time.strftime('%Y%m%dT%H%M%SZ')}"
 FILES = [
     pathlib.Path(
         "/var/www/chillflix.pw/.next-embed48/static/chunks/9915-titlemask-20261207T021124Z-cd1e.js"
@@ -267,14 +267,10 @@ def patch(s: str) -> tuple[str, list[str]]:
             notes.append(label)
 
     # enabledProviderIds from seed
-    old_en = "enabledProviderIds:D.videasyPlayerSurface?[]:eq".replace("?[]:eq", "")  # noop guard
-    # live uses: enabledProviderIds:D.videasyPlayerSurface&&window.__cfPlayProviders...
-    # From clean: need check
     if (
         "enabledProviderIds:D.videasyPlayerSurface&&window.__cfPlayProviders" not in s
         and "enabledProviderIds:eU" in s
     ):
-        # Find PlayerControls enabledProviderIds near parentHostedEmbed
         target = "enabledProviderIds:eU,mobileControlsTopInset:eV"
         if target in s:
             s = s.replace(
@@ -283,6 +279,51 @@ def patch(s: str) -> tuple[str, list[str]]:
                 1,
             )
             notes.append("enabledProviderIds from seed")
+
+    # Mask VidFast chrome under Movy (parent pads — cross-origin cannot CSS-inject)
+    # Original: children:(0,n.jsx)("iframe",{...},D.id)}):
+    # New:      children:[(0,n.jsx)("iframe",{...},D.id), topMask, bottomMask]}):
+    if "data-cf-partner-mask" not in s:
+        marker = 'title:"Playback",src:D.url,'
+        start = s.find(marker)
+        end = s.find("},D.id)}):", start) if start >= 0 else -1
+        wrap_start = (
+            s.rfind('children:(0,n.jsx)("iframe",{', 0, start + 1) if start >= 0 else -1
+        )
+        if start > 0 and end > start and wrap_start >= 0:
+            iframe_inner = s[start:end]
+            # Inline styles — arbitrary Tailwind classes are not in the baked CSS bundle.
+            masks = (
+                'D.videasyPlayerSurface?(0,n.jsx)("div",{"aria-hidden":!0,"data-cf-partner-mask":"top",'
+                'className:"pointer-events-none absolute inset-x-0 top-0",'
+                'style:{zIndex:6,height:"5.75rem",background:"#000"}}):null,'
+                'D.videasyPlayerSurface?(0,n.jsx)("div",{"aria-hidden":!0,"data-cf-partner-mask":"bottom",'
+                'className:"pointer-events-none absolute inset-x-0 bottom-0",'
+                'style:{zIndex:6,height:"6.25rem",'
+                'background:"linear-gradient(to top,#000 40%,rgba(0,0,0,.95) 70%,transparent)"}}):null'
+            )
+            new = (
+                'children:[(0,n.jsx)("iframe",{'
+                + iframe_inner
+                + "},D.id),"
+                + masks
+                + "]}):"
+            )
+            s = s[:wrap_start] + new + s[end + len("},D.id)}):") :]
+            notes.append("partner chrome masks")
+
+    # Opaque Movy bottom pad so partner controls never show through
+    old_grad = (
+        'px-5 pb-[max(6px,env(safe-area-inset-bottom))] pt-2 md:px-8".concat(e6?'
+        '" bg-gradient-to-t from-[#100c09] via-[#100c09]/92 to-transparent":"")'
+    )
+    new_grad = (
+        'px-5 pb-[max(6px,env(safe-area-inset-bottom))] pt-2 md:px-8".concat('
+        '" bg-gradient-to-t from-[#100c09] from-35% via-[#100c09]/95 to-transparent")'
+    )
+    if old_grad in s:
+        s = s.replace(old_grad, new_grad, 1)
+        notes.append("movy bottom opaque pad")
 
     return s, notes
 

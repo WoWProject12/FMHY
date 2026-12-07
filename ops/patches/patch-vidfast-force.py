@@ -13,6 +13,13 @@ DIRECT_MOVIE = "https://www.vidfast.pro/movie/"
 DIRECT_TV = "https://www.vidfast.pro/tv/"
 
 
+HIDE_QS = (
+    "title=false&poster=false&hideServer=true&hideTitle=true&hidePoster=true"
+    "&fullscreenButton=false&chromecast=false&controls=false"
+)
+OLD_HIDE_QS = "title=false&poster=false&hideServer=true&fullscreenButton=false&chromecast=false"
+
+
 def patch_text(s: str) -> tuple[str, list[str]]:
     notes: list[str] = []
     for a, b, label in [
@@ -31,6 +38,9 @@ def patch_text(s: str) -> tuple[str, list[str]]:
     if "videasyPlayerSurface:!1" in s:
         s = s.replace("videasyPlayerSurface:!1", "videasyPlayerSurface:!0")
         notes.append("surface on")
+    if OLD_HIDE_QS in s and "hideTitle=true" not in s:
+        s = s.replace(OLD_HIDE_QS, HIDE_QS)
+        notes.append("extra hide flags")
     return s, notes
 
 
@@ -49,7 +59,13 @@ def main() -> None:
         p.write_text(ns, encoding="utf-8")
         changed.append(f"{p.name}: {', '.join(notes)}")
     # Don't overwrite pcv if mediaplayer patch runs after — append note only if needed
-    if not PCV_CONF.exists() or "vfsrc" not in PCV_CONF.read_text(encoding="utf-8", errors="replace"):
+    conf = (
+        PCV_CONF.read_text(encoding="utf-8", errors="replace")
+        if PCV_CONF.exists()
+        else ""
+    )
+    # Leave mediaplayer / PLAYER_EVENT pcv stamps alone.
+    if not any(tag in conf for tag in ("vfsrc", "vfsok", "vfspp", "vfpev", "vfmsk")):
         PCV_CONF.write_text(
             f"""# Managed vidfast.pro direct force
 sub_filter '.js"' '.js?pcv={PCV}"';
