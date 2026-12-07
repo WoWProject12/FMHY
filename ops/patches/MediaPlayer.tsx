@@ -704,6 +704,7 @@ export function MediaPlayer({
   const [partnerFrameSources, setPartnerFrameSources] = useState<
     Array<{ id: string; label: string; provider?: string }>
   >([])
+  const [partnerFrameProviders, setPartnerFrameProviders] = useState<string[]>([])
   const [partnerFrameSourceId, setPartnerFrameSourceId] = useState<string | undefined>()
   const [partnerPlaybackReady, setPartnerPlaybackReady] = useState(false)
   // Chillflix owns chrome over /play; do not treat as "iframe owns transport".
@@ -713,6 +714,7 @@ export function MediaPlayer({
     if (!source.videasyPlayerSurface) return
     setPartnerPlaybackReady(false)
     setPartnerFrameSources([])
+    setPartnerFrameProviders([])
     setPartnerFrameSourceId(undefined)
     const onMessage = (event: MessageEvent) => {
       try {
@@ -733,6 +735,7 @@ export function MediaPlayer({
                   duration?: number
                   paused?: boolean
                   ready?: boolean
+                  providers?: string[]
                   sources?: Array<{
                     index?: number
                     label?: string
@@ -749,6 +752,7 @@ export function MediaPlayer({
                   duration?: number
                   paused?: boolean
                   ready?: boolean
+                  providers?: string[]
                   sources?: Array<{
                     index?: number
                     label?: string
@@ -790,6 +794,10 @@ export function MediaPlayer({
             }
           }
         }
+        const providers = Array.isArray(msg.data?.providers)
+          ? msg.data!.providers!.map((p) => String(p || "").trim().toLowerCase()).filter(Boolean)
+          : []
+        if (providers.length) setPartnerFrameProviders(providers)
         const bridged = Array.isArray(msg.data?.sources) ? msg.data.sources : []
         if (bridged.length) {
           setPartnerFrameSources(
@@ -798,7 +806,7 @@ export function MediaPlayer({
               return {
                 id: `cfplay-${index}`,
                 label: String(s.label || `Server ${index + 1}`),
-                provider: s.provider ? String(s.provider) : undefined,
+                provider: s.provider ? String(s.provider).toLowerCase() : undefined,
               }
             }),
           )
@@ -808,6 +816,17 @@ export function MediaPlayer({
               ? Number(active.index)
               : bridged.indexOf(active)
             setPartnerFrameSourceId(`cfplay-${index}`)
+          }
+          // Ensure providers list includes every source's provider (Titan/Lyra/…).
+          const fromSources = bridged
+            .map((s) => String(s.provider || "").trim().toLowerCase())
+            .filter(Boolean)
+          if (fromSources.length) {
+            setPartnerFrameProviders((prev) => {
+              const merged = [...prev]
+              for (const p of fromSources) if (!merged.includes(p)) merged.push(p)
+              return merged.length ? merged : prev
+            })
           }
         }
       } catch { /* ignore */ }
@@ -5405,7 +5424,14 @@ export function MediaPlayer({
         onQualityChange={handleQualityChange}
         sources={
           source.videasyPlayerSurface && partnerFrameSources.length
-            ? partnerFrameSources
+            ? partnerFrameSources.map((s) => ({
+                id: s.id,
+                // Movy Source rows key off providerId; language rows use quality.
+                label: s.label,
+                quality: s.label,
+                provider: s.provider,
+                providerId: s.provider || s.id,
+              }))
             : sources
         }
         currentSourceId={
@@ -5422,6 +5448,11 @@ export function MediaPlayer({
             }
             return
           }
+          // Provider row id may be "titan" / "lyra" when no cfplay source matched yet.
+          if (source.videasyPlayerSurface && partnerFrameProviders.includes(String(id))) {
+            postToPlayFrame({ action: "switchProvider", provider: String(id) })
+            return
+          }
           void onSelectSource?.(id)
         }}
         onRequestProvider={
@@ -5433,7 +5464,7 @@ export function MediaPlayer({
         }
         sourcesLoadingMore={
           source.videasyPlayerSurface
-            ? partnerFrameSources.length === 0 && isLoading
+            ? partnerFrameSources.length === 0 && !partnerPlaybackReady
             : sourcesLoadingMore
         }
         sourceStatusMessage={
@@ -5474,8 +5505,18 @@ export function MediaPlayer({
         showRealProviderNames={
           source.videasyPlayerSurface ? true : showRealProviderNames
         }
-        hiddenProviderIds={hiddenProviderIds}
-        enabledProviderIds={enabledProviderIds}
+        hiddenProviderIds={
+          source.videasyPlayerSurface ? [] : hiddenProviderIds
+        }
+        enabledProviderIds={
+          source.videasyPlayerSurface
+            ? partnerFrameProviders.length
+              ? partnerFrameProviders
+              : partnerFrameSources
+                  .map((s) => s.provider || "")
+                  .filter(Boolean)
+            : enabledProviderIds
+        }
         mobileControlsTopInset={mobileControlsTopInset}
         parentHostedEmbed={parentHostedEmbed || Boolean(source.videasyPlayerSurface)}
         iframeEmbed={playerControlsIframeEmbed}

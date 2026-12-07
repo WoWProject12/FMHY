@@ -104,6 +104,12 @@ const REAL_SOURCE_NAMES: Record<string, string> = {
   vidzee: "VidZee",
   popr: "Popr",
   "02moviedownloader": "02MovieDownloader",
+  titan: "Titan",
+  lyra: "Lyra",
+  orion: "Orion",
+  nova: "Nova",
+  ember: "Ember",
+  atlas: "Atlas",
 }
 
 const LANG_COUNTRY: Record<string, string> = {
