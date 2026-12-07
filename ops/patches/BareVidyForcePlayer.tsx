@@ -24,17 +24,18 @@ const VIDFAST_SERVERS = [
 ] as const
 
 /**
- * Default: same-origin `/fast` so we can CSS-remove VidFast chrome (wipeChrome)
- * and drive <video> via cfplay. Escape hatch: NEXT_PUBLIC_VIDFAST_DIRECT=1 →
- * www.vidfast.pro (plays, but partner UI cannot be stripped cross-origin).
+ * Default: direct www.vidfast.pro (viewer IP).
+ * `/fast` can CSS-wipe partner chrome + cfplay, but WARP egress often gets
+ * VidFast 401/429 — so direct is the reliable default. Opt-in:
+ * NEXT_PUBLIC_VIDFAST_PROXY=1 → /fast.
  */
 export function buildVidfastEmbedSrc(
   props: BareVidyForcePlayerProps & { server?: string },
 ): string {
   const id = encodeURIComponent(String(props.mediaId))
-  const useDirect =
+  const useProxy =
     typeof process !== "undefined" &&
-    process.env.NEXT_PUBLIC_VIDFAST_DIRECT === "1"
+    process.env.NEXT_PUBLIC_VIDFAST_PROXY === "1"
   const server = (props.server || "alfa").toLowerCase()
 
   const params = new URLSearchParams()
@@ -63,11 +64,11 @@ export function buildVidfastEmbedSrc(
   if (props.mediaType === "tv") {
     const s = Math.max(1, Number(props.season) || 1)
     const e = Math.max(1, Number(props.episode) || 1)
-    if (useDirect) return `https://www.vidfast.pro/tv/${id}/${s}/${e}${q}`
-    return `/fast/tv/${id}/${s}/${e}${q}`
+    if (useProxy) return `/fast/tv/${id}/${s}/${e}${q}`
+    return `https://www.vidfast.pro/tv/${id}/${s}/${e}${q}`
   }
-  if (useDirect) return `https://www.vidfast.pro/movie/${id}${q}`
-  return `/fast/movie/${id}${q}`
+  if (useProxy) return `/fast/movie/${id}${q}`
+  return `https://www.vidfast.pro/movie/${id}${q}`
 }
 
 export function vidfastServerList() {
@@ -84,7 +85,7 @@ export function buildVidriftEmbedSrc(props: BareVidyForcePlayerProps): string {
 }
 
 /**
- * VidFast + Movy chrome. `/fast` by default (chrome wiped); DIRECT=1 → pro.
+ * VidFast + Movy chrome. Direct pro by default; /fast when PROXY=1.
  */
 export function BareVidyForcePlayer(props: BareVidyForcePlayerProps) {
   const src = buildVidfastEmbedSrc(props)

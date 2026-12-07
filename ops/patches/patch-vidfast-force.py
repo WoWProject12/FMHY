@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-"""Hotpatch live embed48 4809: FORCE iframe → /fast (wipeChrome + cfplay)."""
+"""Hotpatch live embed48 4809: FORCE iframe → www.vidfast.pro (viewer IP).
+
+/fast wipeChrome is ideal for hiding partner UI, but WARP egress to VidFast
+often returns 401/429 OOPS — keep direct pro as the live default.
+"""
 from __future__ import annotations
 
 import pathlib
 import time
 
 ROOT = pathlib.Path("/var/www/chillflix.pw/.next-embed48/static/chunks")
-PCV = f"vfwipe{time.strftime('%Y%m%dT%H%M%SZ')}"
+PCV = f"vfpro{time.strftime('%Y%m%dT%H%M%SZ')}"
 PCV_CONF = pathlib.Path("/etc/nginx/snippets/chillflix-player-pcv.conf")
 
-FAST_MOVIE = "/fast/movie/"
-FAST_TV = "/fast/tv/"
 DIRECT_MOVIE = "https://www.vidfast.pro/movie/"
 DIRECT_TV = "https://www.vidfast.pro/tv/"
 
@@ -24,14 +26,12 @@ OLD_HIDE_QS = "title=false&poster=false&hideServer=true&fullscreenButton=false&c
 def patch_text(s: str) -> tuple[str, list[str]]:
     notes: list[str] = []
     for a, b, label in [
-        (DIRECT_MOVIE, FAST_MOVIE, "pro→fast movie"),
-        (DIRECT_TV, FAST_TV, "pro→fast tv"),
-        ("https://vidfast.vc/movie/", FAST_MOVIE, "vc→fast movie"),
-        ("https://vidfast.vc/tv/", FAST_TV, "vc→fast tv"),
-        ("https://www.vidfast.vc/movie/", FAST_MOVIE, "www-vc→fast movie"),
-        ("https://www.vidfast.vc/tv/", FAST_TV, "www-vc→fast tv"),
-        ("/play/embed/movie/", FAST_MOVIE, "play→fast movie"),
-        ("/play/embed/tv/", FAST_TV, "play→fast tv"),
+        ("/fast/movie/", DIRECT_MOVIE, "fast→pro movie"),
+        ("/fast/tv/", DIRECT_TV, "fast→pro tv"),
+        ("/play/embed/movie/", DIRECT_MOVIE, "play→pro movie"),
+        ("/play/embed/tv/", DIRECT_TV, "play→pro tv"),
+        ("https://vidfast.vc/movie/", DIRECT_MOVIE, "vc→pro movie"),
+        ("https://vidfast.vc/tv/", DIRECT_TV, "vc→pro tv"),
     ]:
         if a in s:
             s2 = s.replace(a, b)
@@ -61,14 +61,8 @@ def main() -> None:
             bak.write_text(s, encoding="utf-8")
         p.write_text(ns, encoding="utf-8")
         changed.append(f"{p.name}: {', '.join(notes)}")
-    conf = (
-        PCV_CONF.read_text(encoding="utf-8", errors="replace")
-        if PCV_CONF.exists()
-        else ""
-    )
-    # Always bump pcv so clients pick up 4809 + 9915 together.
     PCV_CONF.write_text(
-        f"""# Managed /fast wipeChrome force
+        f"""# Managed vidfast.pro direct (avoid /fast WARP 401)
 sub_filter '.js"' '.js?pcv={PCV}"';
 sub_filter ".js'" ".js?pcv={PCV}'";
 sub_filter '.css"' '.css?pcv={PCV}"';
@@ -77,8 +71,6 @@ sub_filter ".css'" ".css?pcv={PCV}'";
         encoding="utf-8",
     )
     changed.append(f"pcv={PCV}")
-    # silence unused
-    _ = conf
     print("\n".join(changed) if changed else "no 4809 changes")
 
 
