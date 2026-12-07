@@ -46,8 +46,12 @@ function cookieHeader() {
   return [...upstreamCookies.entries()].map(([k, v]) => `${k}=${v}`).join("; ")
 }
 
-/** Only VidFast session cookies — never Chillflix cf_clearance / host cookies. */
-const VF_COOKIE_RE = /^(GL_|vf_|vidfast|VF_)/i
+/**
+ * Cookies safe to forward upstream.
+ * Keep VidFast session (GL_*) and Cloudflare clearance — dropping cf_clearance
+ * caused APA91/vm-key 401s when the HTML challenge had already been solved.
+ */
+const VF_COOKIE_RE = /^(GL_|vf_|vidfast|VF_|cf_clearance|__cf)/i
 
 function parseClientVfCookies(cookieHeaderValue) {
   /** @type {Map<string, string>} */
@@ -67,7 +71,7 @@ function rememberClientCookies(cookieHeaderValue) {
   for (const [name, val] of parseClientVfCookies(cookieHeaderValue)) {
     upstreamCookies.set(name, val)
   }
-  // Drop poisoned non-VidFast cookies previously merged into the jar.
+  // Drop host-only Chillflix cookies that poison the upstream jar.
   for (const name of [...upstreamCookies.keys()]) {
     if (!VF_COOKIE_RE.test(name)) upstreamCookies.delete(name)
   }
@@ -197,7 +201,7 @@ function cachePut(key, value, ttlMs) {
 }
 
 const AD_HOST_RE =
-  /doubleclick|googlesyndication|googleadservices|exoclick|propellerads|popads\.net|adsterra|juicyads|clickadu|galaksion|hilltopads|monetag|pubfuture|tsyndicate|adnxs|imasdk\.googleapis|trafficjunky|adsco\.re|onclicka|richads|popcash|adskeeper|mgid|outbrain|taboola|umami\.vidfast/i
+  /doubleclick|googlesyndication|googleadservices|googletagservices|googletagmanager|pagead2\.|exoclick|propellerads|popads\.net|adsterra|juicyads|clickadu|galaksion|hilltopads|monetag|pubfuture|tsyndicate|adnxs|imasdk\.googleapis|securepubads|pagead|adservice\.google|trafficjunky|adsco\.re|onclicka|richads|popcash|adskeeper|mgid|outbrain|taboola|umami\.vidfast|ad\.mail\.ru|yandex\.ru\/ads|adnxs|adform\.net|openx\.net|rubiconproject|pubmatic|criteo|smartadserver|moatads|scorecardresearch|quantserve|hotjar|fullstory|s\.ad[sx]|popunder|push-notification|pushads|ad-delivery|adserver|advertising|adsystem|adcolony|unityads|vungle|applovin|ironsource|chartboost/i
 
 const ALLOW_SCRIPT_RE =
   /\/fast\/|\/vidfast-proxy\/|\/cdn\/|fonts\.googleapis|fonts\.gstatic|gstatic\.com\/cv\/js\/sender|cdn-cgi\/challenge-platform|acscdn\.com|adbpage\.com|_next\/static/i
@@ -298,10 +302,13 @@ var MEDIA_HOST_RE=/goldenkite\.top|warmsquare\.top|coolpine\.top|brightcdn|shado
 function needsPrefix(p){try{p=String(p||"");if(!p||p.indexOf(PREFIX+"/")===0||p.indexOf("/cdn/")===0)return!1;return /^\\/(APA91|_protection|_next|_media)(\\/|$)/i.test(p)||/\\/vm-key/i.test(p)}catch(e){return!1}}
 function fixUrl(u){try{u=String(u||"");if(!u)return u;if(u.indexOf(PREFIX+"/")===0||u.indexOf("/cdn/")===0)return u;if(u.charAt(0)==="/"&&u.charAt(1)!=="/")return PREFIX+u;var x=new URL(u,location.href);if(x.pathname.indexOf(PREFIX+"/")===0||x.pathname.indexOf("/cdn/")===0)return x.pathname+x.search+x.hash;if(UPSTREAM_HOSTS.indexOf(x.hostname)>=0)return PREFIX+x.pathname+x.search+x.hash;if(x.origin===location.origin&&needsPrefix(x.pathname))return PREFIX+x.pathname+x.search+x.hash;if(MEDIA_HOST_RE.test(x.hostname)){return PREFIX+"/_media/"+x.hostname+x.pathname+x.search+x.hash}if(x.origin!==location.origin&&(/\\.m3u8(?:$|\\?)/i.test(x.pathname)||/\\.ts(?:$|\\?)/i.test(x.pathname)||/\\.mp4(?:$|\\?)/i.test(x.pathname))){return PREFIX+"/_media/"+x.hostname+x.pathname+x.search+x.hash}return u}catch(e){return u}}
 try{var _open=window.open?window.open.bind(window):null;window.open=function(u,t,f){try{if(bad(u))return null}catch(e){}try{return _open?_open(u,t,f):null}catch(e2){return null}}}catch(e){}
+try{document.addEventListener("click",function(ev){try{var a=ev.target&&ev.target.closest&&ev.target.closest("a[target=_blank],a[href]");if(!a)return;var href=a.getAttribute("href")||"";if(bad(href)||/pop|click|offer|redirect/i.test(href)){ev.preventDefault();ev.stopPropagation()}}catch(e){}},true)}catch(e){}
 var F=window.fetch;window.fetch=function(i,n){try{if(typeof i==="string"){if(bad(i))return Promise.reject(new Error("ad-blocked"));arguments[0]=fixUrl(i)}else if(i&&typeof i.href==="string"&&typeof i.pathname==="string"&&!i.headers){if(bad(i.href))return Promise.reject(new Error("ad-blocked"));var hu=fixUrl(i.href);if(hu!==i.href)arguments[0]=hu}else if(i&&typeof i.url==="string"){if(bad(i.url))return Promise.reject(new Error("ad-blocked"));var u=fixUrl(i.url);if(u!==i.url)arguments[0]=new Request(u,i)}}catch(e){}return F.apply(this,arguments)};
 var X=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){try{if(bad(u)){this.__cfBlocked=1;arguments[1]="about:blank"}else{arguments[1]=fixUrl(u)}}catch(e){}return X.apply(this,arguments)};
-var A=Element.prototype.appendChild;Element.prototype.appendChild=function(n){if(n&&n.tagName==="SCRIPT"&&bad(n.src))return n;return A.apply(this,arguments)};
-var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if(n==="src"&&this.tagName==="SCRIPT"&&typeof v==="string"&&bad(v))return;if((n==="src"||n==="href")&&typeof v==="string")v=fixUrl(v);return sa.call(this,n,v)};
+var A=Element.prototype.appendChild;Element.prototype.appendChild=function(n){if(n&&((n.tagName==="SCRIPT"&&bad(n.src))||(n.tagName==="IFRAME"&&bad(n.src))||(n.tagName==="IMG"&&bad(n.src))))return n;return A.apply(this,arguments)};
+var IB=Element.prototype.insertBefore;Element.prototype.insertBefore=function(n,ref){if(n&&((n.tagName==="SCRIPT"&&bad(n.src))||(n.tagName==="IFRAME"&&bad(n.src))))return n;return IB.apply(this,arguments)};
+var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if((n==="src"||n==="href")&&typeof v==="string"&&bad(v)&&(this.tagName==="SCRIPT"||this.tagName==="IFRAME"||this.tagName==="A"||this.tagName==="IMG"))return;if((n==="src"||n==="href")&&typeof v==="string")v=fixUrl(v);return sa.call(this,n,v)};
+try{new MutationObserver(function(muts){for(var i=0;i<muts.length;i++){var ns=muts[i].addedNodes;for(var j=0;j<ns.length;j++){var n=ns[j];if(!n||n.nodeType!==1)continue;if((n.tagName==="SCRIPT"||n.tagName==="IFRAME")&&bad(n.src||n.getAttribute&&n.getAttribute("src"))){try{n.remove()}catch(e){}}if(n.querySelectorAll){var kids=n.querySelectorAll("script[src],iframe[src]");for(var k=0;k<kids.length;k++){if(bad(kids[k].src))try{kids[k].remove()}catch(e){}}}}}}).observe(document.documentElement,{childList:!0,subtree:!0})}catch(e){}
 try{
   var desc=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,"src");
   if(desc&&desc.set){
@@ -666,6 +673,17 @@ function rewriteHtml(html) {
     if (/^https?:\/\//i.test(src) && !/vidfast\./i.test(src)) {
       return "<!-- cf-stripped-third-party-script -->"
     }
+    return full
+  })
+  // Strip ad iframes / beacons from the initial document
+  s = s.replace(/<iframe\b[^>]*\bsrc=["']([^"']+)["'][^>]*>\s*<\/iframe>/gi, (full, src) => {
+    if (AD_HOST_RE.test(src) || (/^https?:\/\//i.test(src) && !/vidfast\./i.test(src) && !src.includes("/fast/"))) {
+      return "<!-- cf-stripped-ad-iframe -->"
+    }
+    return full
+  })
+  s = s.replace(/<img\b[^>]*\bsrc=["']([^"']+)["'][^>]*>/gi, (full, src) => {
+    if (AD_HOST_RE.test(src)) return "<!-- cf-stripped-ad-pixel -->"
     return full
   })
   // Relative assets → /fast/
