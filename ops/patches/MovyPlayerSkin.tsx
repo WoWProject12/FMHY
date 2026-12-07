@@ -1215,12 +1215,30 @@ export function MovyPlayerSkin(props: {
           position:absolute!important;inset:0!important;width:100%!important;height:100%!important;border:0!important;
           max-width:none!important;max-height:none!important;object-fit:contain;
         }
-        /* Direct VidFast: true full-bleed — no crop pads over the picture.
-           Movy bottom chrome (bg-black) covers partner bar; center pe-auto. */
+        /* Direct VidFast: picture ends just above Movy timeline (not under/below it). */
         .movy-embed-host iframe[src*="vidfast"],
         .movy-embed-host iframe[src*="/fast/"]{
-          inset:0!important;width:100%!important;height:100%!important;
+          inset:0!important;width:100%!important;height:auto!important;
+          top:0!important;left:0!important;right:0!important;
+          bottom:calc(4.75rem + env(safe-area-inset-bottom,0px))!important;
           pointer-events:auto!important;
+        }
+        .movy-embed-host:fullscreen iframe[src*="vidfast"],
+        .movy-embed-host:fullscreen iframe[src*="/fast/"],
+        .movy-embed-host:-webkit-full-screen iframe[src*="vidfast"],
+        .movy-embed-host:-webkit-full-screen iframe[src*="/fast/"],
+        :fullscreen .movy-embed-host iframe[src*="vidfast"],
+        :fullscreen .movy-embed-host iframe[src*="/fast/"],
+        :-webkit-full-screen .movy-embed-host iframe[src*="vidfast"],
+        :-webkit-full-screen .movy-embed-host iframe[src*="/fast/"]{
+          bottom:calc(4.75rem + env(safe-area-inset-bottom,0px))!important;
+        }
+        /* Blackout partner chrome in the strip just above the timeline only. */
+        .movy-embed-host:has(iframe[src*="vidfast"])::after,
+        .movy-embed-host:has(iframe[src*="/fast/"])::after{
+          content:"";position:absolute;left:0;right:0;z-index:75;
+          bottom:calc(4.75rem + env(safe-area-inset-bottom,0px));
+          height:2.75rem;background:#000;pointer-events:auto;
         }
         .movy-embed-host video{object-fit:contain!important;background:#000;position:absolute!important;inset:0!important;width:100%!important;height:100%!important}
         .movy-embed-host video::-webkit-media-controls,
@@ -1388,7 +1406,7 @@ export function MovyPlayerSkin(props: {
         }
       >
           <div
-            className={`px-5 pb-[max(6px,env(safe-area-inset-bottom))] pt-2 md:px-8${
+            className={`px-5 pb-[max(10px,env(safe-area-inset-bottom))] pt-2 md:px-8${
               iframeEmbed || props.parentHostedEmbed
                 ? " bg-black"
                 : ""
