@@ -1238,6 +1238,17 @@ export function MovyPlayerSkin(props: {
         .movy-embed-host:has(iframe[src*="/fast/"]) [class*="inset-x-0"][class*="bottom-0"]{
           z-index:30!important;pointer-events:auto!important;background:#000!important;
         }
+        /* Hide Movy −10/play/+10 only — partner keeps its own center controls. */
+        .movy-embed-host:has(iframe[src*="vidfast"]) [aria-label="Back 10 seconds"],
+        .movy-embed-host:has(iframe[src*="/fast/"]) [aria-label="Back 10 seconds"],
+        .movy-embed-host:has(iframe[src*="vidfast"]) [aria-label="Forward 10 seconds"],
+        .movy-embed-host:has(iframe[src*="/fast/"]) [aria-label="Forward 10 seconds"],
+        .movy-embed-host:has(iframe[src*="vidfast"]) [aria-label="Play"],
+        .movy-embed-host:has(iframe[src*="/fast/"]) [aria-label="Play"],
+        .movy-embed-host:has(iframe[src*="vidfast"]) [aria-label="Pause"],
+        .movy-embed-host:has(iframe[src*="/fast/"]) [aria-label="Pause"]{
+          display:none!important;
+        }
         .movy-embed-host video{object-fit:contain!important;background:#000;position:absolute!important;inset:0!important;width:100%!important;height:100%!important}
         .movy-embed-host video::-webkit-media-controls,
         .movy-embed-host video::-webkit-media-controls-enclosure,

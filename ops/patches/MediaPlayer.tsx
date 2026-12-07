@@ -5599,9 +5599,8 @@ export function MediaPlayer({
         isLoading={isLoading}
         hideTransportControls={
           source.videasyPlayerSurface
-            ? // Always show Movy play/pause over partner embeds (direct needs the
-              // unload/resume toggle; /fast uses cfplay). Don't wait on ready.
-              false
+            ? // Partner owns −10/pause/+10 in the iframe — never stack Movy center.
+              true
             : Boolean(sources?.length) &&
               !(duration > 0.05 || currentTime > 0.5) &&
               (Boolean(sourcesLoadingMore) ||
