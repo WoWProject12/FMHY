@@ -4197,13 +4197,12 @@ export function MediaPlayer({
     if (controlsTimeoutRef.current) {
       clearTimeout(controlsTimeoutRef.current)
     }
-    // Partner embed: keep Movy chrome up — it is the only usable UI (iframe is
-    // pe-none / cross-origin), and hiding it leaves a barren fullscreen.
-    if (source.videasyPlayerSurface) return
+    // Partner: hide Movy bottom chrome on the same idle window as VidFast's
+    // center play/pause (≈3s). Stay up while a sheet/menu is open.
     if (!menuOpenRef.current) {
       controlsTimeoutRef.current = window.setTimeout(
         () => setShowControls(false),
-        3000
+        source.videasyPlayerSurface ? 2800 : 3000,
       )
     }
   }, [source.videasyPlayerSurface])
@@ -4555,10 +4554,7 @@ export function MediaPlayer({
 
   // Keep chrome (esp. settings) reachable during reconnect / cold load — do not
   // auto-hide controls while a status message is up or startup is still pending.
-  // Partner /play surface: hide chrome until the stream is ready so we don't flash
-  // play/seek/settings over "Loading Orion" / "Starting playback…".
-  // Direct VidFast: always keep Movy chrome (Sources + play) reachable — inbound
-  // transport is stubbed and we own pause via iframe unload/resume.
+  // Partner: hide chrome until ready, then idle-hide with VidFast (not always-on).
   const partnerChromePending =
     Boolean(source.videasyPlayerSurface) &&
     !isVidfastDirectEmbed &&
@@ -4573,8 +4569,7 @@ export function MediaPlayer({
     (isLoading && !hasPlayedOnce && !source.videasyPlayerSurface)
 
   const controlsOverlayVisible =
-    Boolean(source.videasyPlayerSurface) ||
-    (!partnerChromePending && (showControls || !isPlaying || keepChromeVisible))
+    !partnerChromePending && (showControls || !isPlaying || keepChromeVisible)
 
   useEffect(() => {
     needsPlaybackTimeUiRef.current = controlsOverlayVisible
@@ -5489,7 +5484,11 @@ export function MediaPlayer({
   return (
     <div
       ref={containerRef}
-      className={`group relative size-full overflow-hidden bg-black${parentHostedEmbed || source.videasyPlayerSurface ? " movy-embed-host" : ""}`}
+      className={`group relative size-full overflow-hidden bg-black${
+        parentHostedEmbed || source.videasyPlayerSurface ? " movy-embed-host" : ""
+      }${
+        source.videasyPlayerSurface && controlsOverlayVisible ? " movy-chrome-on" : ""
+      }`}
       onPointerDown={watchPartyGuest ? undefined : handlePointerDown}
       onMouseMove={handleMouseMove}
       onMouseLeave={(event) => {
@@ -5501,7 +5500,7 @@ export function MediaPlayer({
           return
         }
 
-        if (!source.videasyPlayerSurface) setShowControls(false)
+        setShowControls(false)
       }}
       onDoubleClick={watchPartyGuest ? undefined : handleContainerDoubleClick}
     >
@@ -5579,25 +5578,11 @@ export function MediaPlayer({
           />
         )}
 
-        {selectedSubtitle &&
-        selectedSubtitle.src &&
-        (!isIframeEmbed || source.videasyPlayerSurface) ? (
+        {/* Local <video> CC stays inside the transform box. */}
+        {selectedSubtitle && selectedSubtitle.src && !isIframeEmbed ? (
           <CustomSubtitles
             url={selectedSubtitle.src}
-            videoRef={source.videasyPlayerSurface ? undefined : videoRef}
-            getCurrentTime={
-              source.videasyPlayerSurface
-                ? () => {
-                    try {
-                      const w = window as Window & { __cfPlayTime?: number }
-                      if (typeof w.__cfPlayTime === "number") return w.__cfPlayTime
-                    } catch {
-                      /* ignore */
-                    }
-                    return currentTimeRef.current
-                  }
-                : undefined
-            }
+            videoRef={videoRef}
             delaySec={subtitleStyle.delaySec}
             fontScale={subtitleStyle.fontScale}
             backgroundOpacity={subtitleStyle.backgroundOpacity}
@@ -5605,6 +5590,35 @@ export function MediaPlayer({
           />
         ) : null}
       </div>
+
+      {/* Partner CC outside transform — above iframe/::after, works in fullscreen. */}
+      {selectedSubtitle && selectedSubtitle.src && source.videasyPlayerSurface ? (
+        <div
+          className={
+            isFullscreen
+              ? "pointer-events-none fixed inset-0 z-[2147483010]"
+              : "pointer-events-none absolute inset-0 z-[70]"
+          }
+          data-cf-partner-cc="1"
+        >
+          <CustomSubtitles
+            url={selectedSubtitle.src}
+            getCurrentTime={() => {
+              try {
+                const w = window as Window & { __cfPlayTime?: number }
+                if (typeof w.__cfPlayTime === "number") return w.__cfPlayTime
+              } catch {
+                /* ignore */
+              }
+              return currentTimeRef.current
+            }}
+            delaySec={subtitleStyle.delaySec}
+            fontScale={subtitleStyle.fontScale}
+            backgroundOpacity={subtitleStyle.backgroundOpacity}
+            onLoadError={handleSubtitleLoadError}
+          />
+        </div>
+      ) : null}
 
       {/*
         Blank <video> looks like a grey screen while we resolve/switch providers.
