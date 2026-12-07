@@ -37,3 +37,8 @@ Schema.org `embedUrl` for **embedding Lightflix itself** (sandbox detection: “
 | Chillflix `/fast` same-origin proxy | Needs CDN `/_media` + CF-safe fetch | Yes — hide partner chrome, drive `<video>` |
 
 **Ship Lightflix-style direct embed for playback first**; keep `/fast` proxy as optional same-origin path.
+
+
+## Chillflix default (post-feedback)
+
+User asked to **mask** VidFast controls under Movy. Cross-origin cannot inject CSS, so FORCE defaults to same-origin `/fast` with hide-chrome inject + `videasyPlayerSurface`. `NEXT_PUBLIC_VIDFAST_DIRECT=1` restores Lightflix-visible partner chrome.

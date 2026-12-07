@@ -246,47 +246,87 @@ try{
 }
 
 function buildOverlayInject() {
-  // Hide VidFast chrome; Chillflix Movy owns the UI. Drive video via cfplay.
+  // Hide ALL VidFast chrome — Movy is the only UI. Video stays full-bleed.
   return `<style data-cf-fast-shell="1">
+html.cf-framed,html.cf-framed body{background:#000!important;overflow:hidden!important;margin:0!important;padding:0!important}
+/* Nuke partner chrome (VidFast control bar, menus, posters, loaders). */
 html.cf-framed [class*="controls"],html.cf-framed [class*="Controls"],
+html.cf-framed [class*="control-bar"],html.cf-framed [class*="ControlBar"],
 html.cf-framed [class*="topbar"],html.cf-framed [class*="TopBar"],
-html.cf-framed [class*="bottom"],html.cf-framed [class*="BottomBar"],
+html.cf-framed [class*="top-bar"],html.cf-framed [class*="bottom"],
+html.cf-framed [class*="BottomBar"],html.cf-framed [class*="bottom-bar"],
 html.cf-framed [class*="progress"],html.cf-framed [class*="Progress"],
+html.cf-framed [class*="seek"],html.cf-framed [class*="Seek"],
+html.cf-framed [class*="timeline"],html.cf-framed [class*="Timeline"],
 html.cf-framed [class*="server"],html.cf-framed [class*="Server"],
 html.cf-framed [class*="settings"],html.cf-framed [class*="Settings"],
 html.cf-framed [class*="subtitle"],html.cf-framed [class*="Subtitle"],
+html.cf-framed [class*="caption"],html.cf-framed [class*="Caption"],
 html.cf-framed [class*="volume"],html.cf-framed [class*="Volume"],
 html.cf-framed [class*="fullscreen"],html.cf-framed [class*="Fullscreen"],
-html.cf-framed [class*="cast"],html.cf-framed [class*="pip"],
+html.cf-framed [class*="cast"],html.cf-framed [class*="pip"],html.cf-framed [class*="PiP"],
 html.cf-framed [class*="title"],html.cf-framed [class*="Title"],
 html.cf-framed [class*="poster"],html.cf-framed [class*="Poster"],
 html.cf-framed [class*="loader"],html.cf-framed [class*="Loader"],
 html.cf-framed [class*="spinner"],html.cf-framed [class*="Spinner"],
+html.cf-framed [class*="menu"],html.cf-framed [class*="Menu"],
+html.cf-framed [class*="toolbar"],html.cf-framed [class*="Toolbar"],
 html.cf-framed [class*="overlay"]:not(video),
-html.cf-framed button,html.cf-framed [role="button"]{
-  /* keep overlay click-through for Movy; do not hide <video> */
+html.cf-framed button,html.cf-framed [role="button"],
+html.cf-framed input,html.cf-framed select,
+html.cf-framed nav,html.cf-framed header,html.cf-framed footer{
+  display:none!important;visibility:hidden!important;opacity:0!important;
+  pointer-events:none!important
 }
 html.cf-framed video{
   position:fixed!important;inset:0!important;width:100%!important;height:100%!important;
-  object-fit:contain!important;z-index:2!important;opacity:1!important;visibility:visible!important;
-  background:#000!important;display:block!important;pointer-events:none!important
+  object-fit:contain!important;z-index:2147483000!important;opacity:1!important;
+  visibility:visible!important;display:block!important;pointer-events:none!important;
+  background:#000!important;max-height:none!important
 }
-html.cf-framed body,html.cf-framed html{background:#000!important;overflow:hidden!important}
 </style>
 <script data-cf-fast-bridge="1">(function(){
 try{if(window.top!==window.self)document.documentElement.classList.add("cf-framed")}catch(e){try{document.documentElement.classList.add("cf-framed")}catch(e2){}}
 function vid(){return document.querySelector("video")}
+function wipeChrome(){
+  try{
+    var kill=/control|progress|seek|timeline|server|setting|subtitle|caption|volume|fullscreen|cast|pip|poster|loader|spinner|menu|toolbar|topbar|bottom|title|overlay|button/i;
+    var nodes=document.querySelectorAll("button,[role=button],input,select,nav,header,footer,svg");
+    for(var i=0;i<nodes.length;i++){
+      var el=nodes[i];
+      if(el.closest&&el.closest("video"))continue;
+      try{el.style.setProperty("display","none","important");el.style.setProperty("pointer-events","none","important")}catch(e){}
+    }
+    var all=document.querySelectorAll("div,section,aside,span");
+    for(var j=0;j<all.length&&j<800;j++){
+      var n=all[j];
+      if(!n||n.tagName==="VIDEO"||(n.querySelector&&n.querySelector("video")))continue;
+      var cls=(n.className&&String(n.className))||"";
+      var id=n.id||"";
+      if(kill.test(cls)||kill.test(id)){
+        try{n.style.setProperty("display","none","important");n.style.setProperty("visibility","hidden","important");n.style.setProperty("pointer-events","none","important")}catch(e){}
+      }
+    }
+  }catch(e){}
+}
 function unveil(){
   try{
+    wipeChrome();
     var v=vid();
     if(!v)return;
     try{v.removeAttribute("crossorigin")}catch(e){}
-    v.style.opacity="1"; v.style.visibility="visible"; v.style.zIndex="2";
-    v.style.pointerEvents="none";
+    v.style.setProperty("opacity","1","important");
+    v.style.setProperty("visibility","visible","important");
+    v.style.setProperty("z-index","2147483000","important");
+    v.style.setProperty("pointer-events","none","important");
+    v.style.setProperty("display","block","important");
     try{if(v.paused)v.play().catch(function(){})}catch(e){}
   }catch(e){}
 }
-unveil(); setInterval(unveil, 800);
+unveil(); setInterval(unveil, 500);
+try{
+  new MutationObserver(function(){wipeChrome()}).observe(document.documentElement,{childList:!0,subtree:!0});
+}catch(e){}
 /* Normalize VidFast PLAYER_EVENT → Chillflix cfplay timeupdate shape */
 function mapEvent(raw){
   try{

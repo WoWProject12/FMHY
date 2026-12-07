@@ -13,23 +13,22 @@ type BareVidyForcePlayerProps = {
 }
 
 /**
- * Lightflix-style VidFast embed (proven on lightflix.app MediaPlayer fallback).
+ * Same-origin VidFast via /fast — so we can CSS-mask partner controls.
  *
- * They do NOT same-origin-proxy VidFast. After native HLS retries fail they iframe:
- *   https://www.vidfast.pro/movie|{tv}/…?autoplay=true&autoNext=true&theme=4f46e5&server=alfa
- * VidFast chrome stays visible (themed); site chrome wraps the iframe.
+ * Lightflix leaves VidFast chrome visible in a cross-origin iframe. Chillflix
+ * wants Movy only: /fast proxies vidfast.vc, injects hide-chrome CSS, and
+ * Movy drives play/seek over postMessage (videasyPlayerSurface).
  *
- * vidfast.ac has no DNS — use www.vidfast.pro (Lightflix) / vidfast.vc alias.
- * Optional same-origin `/fast/` proxy remains available via VIDFAST_SAME_ORIGIN=1.
+ * Escape hatch: NEXT_PUBLIC_VIDFAST_DIRECT=1 → bare www.vidfast.pro iframe
+ * (Lightflix-style; their controls show).
  */
 export function buildVidfastEmbedSrc(props: BareVidyForcePlayerProps): string {
   const id = encodeURIComponent(String(props.mediaId))
-  const sameOrigin =
+  const direct =
     typeof process !== "undefined" &&
-    process.env.NEXT_PUBLIC_VIDFAST_SAME_ORIGIN === "1"
+    process.env.NEXT_PUBLIC_VIDFAST_DIRECT === "1"
 
   const params = new URLSearchParams()
-  // Match Lightflix query set (both casings — VidFast accepts autoplay + autoPlay).
   params.set("autoplay", "true")
   params.set("autoPlay", "true")
   params.set("autoNext", "true")
@@ -37,6 +36,10 @@ export function buildVidfastEmbedSrc(props: BareVidyForcePlayerProps): string {
   params.set("server", "alfa")
   params.set("title", "false")
   params.set("poster", "false")
+  // Extra hide hints (VidFast still draws a bar — /fast CSS finishes the job).
+  params.set("hideServer", "true")
+  params.set("fullscreenButton", "false")
+  params.set("chromecast", "false")
   const start =
     typeof props.startAt === "number" && Number.isFinite(props.startAt) && props.startAt > 0.5
       ? Math.floor(props.startAt)
@@ -49,11 +52,11 @@ export function buildVidfastEmbedSrc(props: BareVidyForcePlayerProps): string {
   if (props.mediaType === "tv") {
     const s = Math.max(1, Number(props.season) || 1)
     const e = Math.max(1, Number(props.episode) || 1)
-    if (sameOrigin) return `/fast/tv/${id}/${s}/${e}${q}`
-    return `https://www.vidfast.pro/tv/${id}/${s}/${e}${q}`
+    if (direct) return `https://www.vidfast.pro/tv/${id}/${s}/${e}${q}`
+    return `/fast/tv/${id}/${s}/${e}${q}`
   }
-  if (sameOrigin) return `/fast/movie/${id}${q}`
-  return `https://www.vidfast.pro/movie/${id}${q}`
+  if (direct) return `https://www.vidfast.pro/movie/${id}${q}`
+  return `/fast/movie/${id}${q}`
 }
 
 /** @deprecated Use buildVidfastEmbedSrc — kept as alias for older imports. */
@@ -62,17 +65,14 @@ export function buildVidriftEmbedSrc(props: BareVidyForcePlayerProps): string {
 }
 
 /**
- * VidFast via Lightflix-style direct iframe + Chillflix MediaPlayer shell.
- *
- * Cross-origin VidFast owns in-frame transport (play/seek) so CDN Referer works.
- * Movy shell still wraps the stage; set NEXT_PUBLIC_VIDFAST_SAME_ORIGIN=1 to use
- * /fast proxy + videasyPlayerSurface (partner chrome stripped) instead.
+ * VidFast video via /fast iframe + Chillflix Movy chrome only.
+ * Partner control bar is CSS-masked in-frame; iframe is pointer-events-none.
  */
 export function BareVidyForcePlayer(props: BareVidyForcePlayerProps) {
   const src = buildVidfastEmbedSrc(props)
-  const sameOrigin =
+  const direct =
     typeof process !== "undefined" &&
-    process.env.NEXT_PUBLIC_VIDFAST_SAME_ORIGIN === "1"
+    process.env.NEXT_PUBLIC_VIDFAST_DIRECT === "1"
   const start =
     typeof props.startAt === "number" && Number.isFinite(props.startAt) && props.startAt > 0.5
       ? props.startAt
@@ -86,8 +86,8 @@ export function BareVidyForcePlayer(props: BareVidyForcePlayerProps) {
           url: src,
           type: "embed",
           iframeEmbed: true,
-          // Same-origin /fast can own transport; direct vidfast.pro cannot (CF/CDN).
-          videasyPlayerSurface: sameOrigin,
+          // Same-origin /fast: Movy owns transport; partner chrome hidden.
+          videasyPlayerSurface: !direct,
         }}
         parentHostedEmbed
         resumeTime={start}
