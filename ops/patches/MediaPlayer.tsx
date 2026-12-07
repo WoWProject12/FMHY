@@ -1346,6 +1346,19 @@ export function MediaPlayer({
       } else {
         setCurrentQuality(-1)
       }
+    } else if (
+      source.videasyPlayerSurface &&
+      (/vidfast\.(pro|vc|ac)/i.test(String(source.url || "")) ||
+        /\/fast\//i.test(String(source.url || "")))
+    ) {
+      // Partner iframe has no local HLS — seed Movy Quality incl. 2160p.
+      setQualities([
+        { index: 0, height: 2160, label: "2160p" },
+        { index: 1, height: 1080, label: "1080p" },
+        { index: 2, height: 720, label: "720p" },
+        { index: 3, height: 480, label: "480p" },
+      ])
+      setCurrentQuality(-1)
     } else {
       // Seed provisional rungs so Quality is never empty before MANIFEST_PARSED.
       // A lone 2160 seed collapsed Rive (Brand New Day) to 4K-only / empty sheet.
@@ -4940,6 +4953,54 @@ export function MediaPlayer({
   }
 
   const handleQualityChange = (level: number) => {
+    // VidFast iframe: no local HLS — update Movy badge and ask partner to switch.
+    if (source.videasyPlayerSurface) {
+      let height = 0
+      if (level === -2160) height = 2160
+      else if (level < 0) height = 0
+      else {
+        const row = qualities.find((q) => q.index === level)
+        height = row?.height || 0
+      }
+      const nextIndex =
+        level === -2160
+          ? qualities.find((q) => (q.height || 0) >= 2160)?.index ?? 0
+          : level
+      manualQualityRef.current = nextIndex
+      setCurrentQuality(nextIndex)
+      try {
+        const frame = containerRef.current?.querySelector("iframe") as
+          | HTMLIFrameElement
+          | null
+          | undefined
+        const label =
+          height >= 2160
+            ? "2160p"
+            : height >= 1080
+              ? "1080p"
+              : height >= 720
+                ? "720p"
+                : height >= 480
+                  ? "480p"
+                  : "auto"
+        frame?.contentWindow?.postMessage(
+          { type: "cfplay", action: "setQuality", height, quality: label },
+          "*",
+        )
+        frame?.contentWindow?.postMessage(
+          { command: "setQuality", quality: label, height },
+          "*",
+        )
+        frame?.contentWindow?.postMessage(
+          { command: "quality", quality: label, height },
+          "*",
+        )
+      } catch {
+        /* ignore */
+      }
+      return
+    }
+
     if (applyInStreamQuality(level)) return
 
     const providerQualities = providerQualitiesRef.current

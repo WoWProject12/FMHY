@@ -46,7 +46,7 @@ type AudioTrack = { id: string; label: string }
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2]
 const FAV_KEY = "vuflix_movy_fav_servers"
 const QUALITY_PRESETS = [
-  { title: "4K", sub: "Ultra HD", minH: 2160 },
+  { title: "4K", sub: "2160p", minH: 2160 },
   { title: "1080p", sub: "Full HD", minH: 1080 },
   { title: "720p", sub: "HD", minH: 720 },
   { title: "480p", sub: "", minH: 480 },
@@ -1135,6 +1135,19 @@ export function MovyPlayerSkin(props: {
       )
     }
     if (fromLadder.length) return fromLadder
+    // VidFast / partner embeds: always offer the full ladder incl. 2160p.
+    const partnerSurface = (props.sources || []).some(
+      (s) =>
+        String(s.id || "").startsWith("cfplay-") ||
+        /^(alfa|bravo|charlie|delta|echo|fox|golf|hotel)$/i.test(
+          String(s.providerId || s.provider || "")
+        )
+    )
+    if (partnerSurface) {
+      return rows.filter((r) =>
+        ["4K", "1080p", "720p", "480p"].includes(r.title)
+      )
+    }
     return rows.filter((r) => r.title === "1080p" || r.title === "720p")
   }, [props.qualities, props.sources, props.currentSourceId])
 
