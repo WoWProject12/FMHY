@@ -46,7 +46,7 @@ type AudioTrack = { id: string; label: string }
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2]
 const FAV_KEY = "vuflix_movy_fav_servers"
 const QUALITY_PRESETS = [
-  { title: "4K", sub: "2160p", minH: 2160 },
+  { title: "2160p", sub: "Ultra HD", minH: 2160 },
   { title: "1080p", sub: "Full HD", minH: 1080 },
   { title: "720p", sub: "HD", minH: 720 },
   { title: "480p", sub: "", minH: 480 },
@@ -997,7 +997,7 @@ export function MovyPlayerSkin(props: {
         ? "Auto"
         : "—"
       : currentH >= 2160
-        ? "4K"
+        ? "2160p"
         : currentH >= 1080
           ? "1080p"
           : currentH >= 720
@@ -1057,7 +1057,7 @@ export function MovyPlayerSkin(props: {
     // Athena/Atlantic: HD-only sheet. Never invent 4K Ultra HD from tag/ladder.
     const isAthenaUi = providerKey === "athena" || labelLooksAthena
     let available = isAthenaUi
-      ? fromLadder.filter((row) => row.title !== "4K")
+      ? fromLadder.filter((row) => row.title !== "2160p")
       : fromLadder
     if (isAthenaUi) {
       if (available.length) return available
@@ -1078,9 +1078,9 @@ export function MovyPlayerSkin(props: {
     if (
       sourceIs4k &&
       providerKey !== "cinejoy" &&
-      !available.some((r) => r.title === "4K")
+      !available.some((r) => r.title === "2160p")
     ) {
-      const fourK = rows.find((r) => r.title === "4K")
+      const fourK = rows.find((r) => r.title === "2160p")
       if (fourK) available = [fourK, ...available]
     }
     if (available.length) return available
@@ -1093,7 +1093,7 @@ export function MovyPlayerSkin(props: {
       providerKey === "vidmoly"
     ) {
       const ladder = rows.filter((r) =>
-        ["4K", "1080p", "720p", "480p"].includes(r.title)
+        ["2160p", "1080p", "720p", "480p"].includes(r.title)
       )
       if (/2160|4\s*k|uhd/.test(tag)) return ladder
       if (/1080|fhd/.test(tag)) {
@@ -1109,11 +1109,11 @@ export function MovyPlayerSkin(props: {
       )
     }
     if (sourceIs4k && providerKey !== "cinejoy") {
-      return rows.filter((r) => r.title === "4K")
+      return rows.filter((r) => r.title === "2160p")
     }
     // Single progressive file (HollyMovieHD / Pixeldrain MP4): use the source tag
     // even when HLS levels never populate props.qualities.
-    if (/2160|4\s*k|uhd/.test(tag)) return rows.filter((r) => r.title === "4K")
+    if (/2160|4\s*k|uhd/.test(tag)) return rows.filter((r) => r.title === "2160p")
     if (/1080|fhd/.test(tag)) return rows.filter((r) => r.title === "1080p")
     if (/720/.test(tag) || tag === "hd") return rows.filter((r) => r.title === "720p")
     if (/480|360|sd/.test(tag)) return rows.filter((r) => r.title === "480p")
@@ -1124,7 +1124,7 @@ export function MovyPlayerSkin(props: {
     // One synthetic rung already in props.qualities.
     if ((props.qualities || []).length === 1) {
       const h = props.qualities![0].height || 0
-      if (h >= 2160) return rows.filter((r) => r.title === "4K")
+      if (h >= 2160) return rows.filter((r) => r.title === "2160p")
       if (h >= 1080) return rows.filter((r) => r.title === "1080p")
       if (h >= 720) return rows.filter((r) => r.title === "720p")
       if (h >= 480) return rows.filter((r) => r.title === "480p")
@@ -1142,7 +1142,7 @@ export function MovyPlayerSkin(props: {
       // default-highlight a flaky 1080p rung before MANIFEST_PARSED.
       if (providerKey === "rivestream") {
         return rows.filter((r) =>
-          r.title === "4K" ||
+          r.title === "2160p" ||
           r.title === "1080p" ||
           r.title === "720p" ||
           r.title === "480p"
@@ -1163,14 +1163,14 @@ export function MovyPlayerSkin(props: {
     )
     if (partnerSurface) {
       return rows.filter((r) =>
-        ["4K", "1080p", "720p", "480p"].includes(r.title)
+        ["2160p", "1080p", "720p", "480p"].includes(r.title)
       )
     }
     return rows.filter((r) => r.title === "1080p" || r.title === "720p")
   }, [props.qualities, props.sources, props.currentSourceId])
 
   const activePreset = useMemo(() => {
-    if (currentH >= 2160) return "4K"
+    if (currentH >= 2160) return "2160p"
     if (currentH >= 1080) return "1080p"
     if (currentH >= 720) return "720p"
     if (currentH >= 480) return "480p"
@@ -1186,14 +1186,14 @@ export function MovyPlayerSkin(props: {
     // Rivestream: 1080p often stalls; highlight 4K when the sheet offers it.
     if (
       pKey === "rivestream" &&
-      availablePresets.some((r) => r.title === "4K")
+      availablePresets.some((r) => r.title === "2160p")
     ) {
-      return "4K"
+      return "2160p"
     }
     // Auto / unknown: prefer Full HD row, never the first preset (often 4K).
     if (availablePresets.some((r) => r.title === "1080p")) return "1080p"
     return (
-      availablePresets.find((r) => r.title !== "4K")?.title ||
+      availablePresets.find((r) => r.title !== "2160p")?.title ||
       availablePresets[0]?.title ||
       ""
     )
@@ -1837,7 +1837,7 @@ export function MovyPlayerSkin(props: {
                             type="button"
                             onClick={() => {
                               let level = pickLevel(props.qualities, row.minH, row.nextMin)
-                              if (level === null && row.title === "4K") {
+                              if (level === null && row.title === "2160p") {
                                 const synth = props.qualities.find(
                                   (q) => q.index === -2160 || (q.height || 0) >= 2160
                                 )

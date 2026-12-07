@@ -4994,6 +4994,14 @@ export function MediaPlayer({
           { command: "setQuality", quality: label, height },
           "*",
         )
+        frame?.contentWindow?.postMessage(
+          { method: "setQuality", quality: label, height },
+          "*",
+        )
+        frame?.contentWindow?.postMessage(
+          { player: true, action: "setQuality", value: label, height },
+          "*",
+        )
         // Same-origin /fast: set HLS currentLevel by height when reachable.
         try {
           const w = frame?.contentWindow as
@@ -5026,7 +5034,25 @@ export function MediaPlayer({
             }
           }
         } catch {
-          /* cross-origin direct embed — cfplay/proxy path only */
+          /* cross-origin direct embed — remount with quality hint below */
+        }
+        // Direct VidFast has no setQuality API — remount with quality + startAt
+        // so the badge sticks and partner can honor an optional quality param.
+        if (isVidfastDirectEmbed && frame?.src) {
+          try {
+            const u = new URL(frame.src, window.location.origin)
+            if (height > 0) u.searchParams.set("quality", label)
+            else u.searchParams.delete("quality")
+            if (currentTime > 0.5) {
+              u.searchParams.set("startAt", String(Math.floor(currentTime)))
+            }
+            u.searchParams.set("autoPlay", "true")
+            frame.src = u.toString()
+            setPartnerPlaybackReady(false)
+            setIsLoading(true)
+          } catch {
+            /* ignore */
+          }
         }
       } catch {
         /* ignore */
@@ -5854,11 +5880,16 @@ export function MediaPlayer({
         }
         enabledProviderIds={
           source.videasyPlayerSurface
-            ? partnerFrameProviders.length
-              ? partnerFrameProviders
-              : partnerFrameSources
-                  .map((s) => s.provider || "")
-                  .filter(Boolean)
+            ? [
+                "alfa",
+                "bravo",
+                "charlie",
+                "delta",
+                "echo",
+                "fox",
+                "golf",
+                "hotel",
+              ]
             : enabledProviderIds
         }
         mobileControlsTopInset={mobileControlsTopInset}
