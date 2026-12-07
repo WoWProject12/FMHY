@@ -1246,13 +1246,25 @@ export function MovyPlayerSkin(props: {
           position:absolute!important;inset:0!important;width:100%!important;height:100%!important;border:0!important;
           max-width:none!important;max-height:none!important;object-fit:contain;
         }
-        /* Partner frame: zoom past their internal letterbox so the picture
-           climbs the Chillflix viewport (their <video> is contain inside). */
+        /* Partner frame: zoom past their internal letterbox, truly centered.
+           When Movy chrome is hidden, pe-none so taps/moves hit our host and
+           wake bottom commands (cross-origin iframe otherwise eats them). */
         .movy-embed-host iframe[src*="vidfast"],
         .movy-embed-host iframe[src*="/fast/"]{
-          inset:auto!important;left:-8%!important;width:116%!important;
-          top:-18%!important;height:136%!important;
-          pointer-events:auto!important;z-index:1!important;
+          inset:auto!important;left:50%!important;top:50%!important;
+          width:116%!important;height:136%!important;
+          transform:translate(-50%,-50%)!important;
+          pointer-events:none!important;z-index:1!important;
+        }
+        .movy-embed-host.movy-chrome-on iframe[src*="vidfast"],
+        .movy-embed-host.movy-chrome-on iframe[src*="/fast/"]{
+          pointer-events:auto!important;
+        }
+        /* Full-bleed catcher while chrome is down — events land on host. */
+        .movy-embed-host:not(.movy-chrome-on):has(iframe[src*="vidfast"])::before,
+        .movy-embed-host:not(.movy-chrome-on):has(iframe[src*="/fast/"])::before{
+          content:"";position:absolute;inset:0;z-index:12;
+          background:transparent;pointer-events:auto;
         }
         /* Scrubber-only mask. */
         .movy-embed-host:has(iframe[src*="vidfast"])::after,

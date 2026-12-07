@@ -5591,6 +5591,23 @@ export function MediaPlayer({
         ) : null}
       </div>
 
+      {/* When chrome is down, iframe is pe-none — this catcher wakes Movy on
+          any tap/move over the picture (timeline already had pe-auto). */}
+      {source.videasyPlayerSurface && !controlsOverlayVisible ? (
+        <div
+          aria-hidden
+          data-cf-partner-wake="1"
+          className="absolute inset-0 z-[12]"
+          onPointerDown={() => {
+            setShowControls(true)
+            handleMouseMove()
+          }}
+          onPointerMove={() => {
+            handleMouseMove()
+          }}
+        />
+      ) : null}
+
       {/* Partner CC outside transform — above iframe/::after, works in fullscreen. */}
       {selectedSubtitle && selectedSubtitle.src && source.videasyPlayerSurface ? (
         <div
