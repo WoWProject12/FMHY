@@ -340,23 +340,23 @@ def patch(s: str) -> tuple[str, list[str]]:
     for label, old_c, new_c in [
         (
             "back10",
-            'aria-label:"Back 10 seconds",className:"text-[15px]',
-            'aria-label:"Back 10 seconds",className:"pointer-events-auto grid h-14 w-14 place-items-center rounded-full bg-[#100c09]/90 text-[15px]',
+            '"aria-label":"Back 10 seconds",className:"text-[15px]',
+            '"aria-label":"Back 10 seconds",className:"pointer-events-auto grid h-14 w-14 place-items-center rounded-full bg-[#100c09]/90 text-[15px]',
         ),
         (
             "back10b",
-            'aria-label:"Back 10 seconds",className:"pointer-events-auto text-[15px]',
-            'aria-label:"Back 10 seconds",className:"pointer-events-auto grid h-14 w-14 place-items-center rounded-full bg-[#100c09]/90 text-[15px]',
+            '"aria-label":"Back 10 seconds",className:"pointer-events-auto text-[15px]',
+            '"aria-label":"Back 10 seconds",className:"pointer-events-auto grid h-14 w-14 place-items-center rounded-full bg-[#100c09]/90 text-[15px]',
         ),
         (
             "fwd10",
-            'aria-label:"Forward 10 seconds",className:"text-[15px]',
-            'aria-label:"Forward 10 seconds",className:"pointer-events-auto grid h-14 w-14 place-items-center rounded-full bg-[#100c09]/90 text-[15px]',
+            '"aria-label":"Forward 10 seconds",className:"text-[15px]',
+            '"aria-label":"Forward 10 seconds",className:"pointer-events-auto grid h-14 w-14 place-items-center rounded-full bg-[#100c09]/90 text-[15px]',
         ),
         (
             "fwd10b",
-            'aria-label:"Forward 10 seconds",className:"pointer-events-auto text-[15px]',
-            'aria-label:"Forward 10 seconds",className:"pointer-events-auto grid h-14 w-14 place-items-center rounded-full bg-[#100c09]/90 text-[15px]',
+            '"aria-label":"Forward 10 seconds",className:"pointer-events-auto text-[15px]',
+            '"aria-label":"Forward 10 seconds",className:"pointer-events-auto grid h-14 w-14 place-items-center rounded-full bg-[#100c09]/90 text-[15px]',
         ),
     ]:
         if old_c in s and new_c not in s:
