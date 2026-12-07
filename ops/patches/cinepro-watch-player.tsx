@@ -123,7 +123,7 @@ export function CineProWatchPlayer({
     embedMode = false,
     embedOptions,
 }: CineProWatchPlayerProps) {
-    // FORCE: Chillflix player disabled — bare Vidrift embed only (no sandbox).
+    // FORCE: Chillflix player disabled — bare /play embed only (no sandbox).
     return (
         <BareVidyForcePlayer
             mediaType={mediaType}
@@ -131,6 +131,7 @@ export function CineProWatchPlayer({
             season={season}
             episode={episode}
             title={watchMeta?.title}
+            startAt={embedOptions?.startAt}
         />
     )
 

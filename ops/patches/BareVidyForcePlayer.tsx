@@ -8,27 +8,35 @@ type BareVidyForcePlayerProps = {
   season?: number | string
   episode?: number | string
   title?: string
+  /** Continue-watching / ?startAt= seconds */
+  startAt?: number
 }
 
-/** Public Vidrift embed URL — no Chillflix player. */
+/** Public same-origin play URL — branded /play, not vidrift. */
 export function buildVidriftEmbedSrc(props: BareVidyForcePlayerProps): string {
   const id = encodeURIComponent(String(props.mediaId))
+  const params = new URLSearchParams()
+  if (props.title) params.set("title", props.title)
+  const start =
+    typeof props.startAt === "number" && Number.isFinite(props.startAt) && props.startAt > 0.5
+      ? Math.floor(props.startAt)
+      : 0
+  if (start > 0) params.set("startAt", String(start))
+
+  const qs = params.toString()
+  const q = qs ? `?${qs}` : ""
+
   if (props.mediaType === "tv") {
     const s = Math.max(1, Number(props.season) || 1)
     const e = Math.max(1, Number(props.episode) || 1)
-    // Same-origin proxy kills Vidrift popups/ads before playback.
-    const base = `/vidrift-proxy/embed/tv/${id}/${s}/${e}`
-    return props.title ? `${base}?title=${encodeURIComponent(props.title)}` : base
+    return `/play/embed/tv/${id}/${s}/${e}${q}`
   }
-  const base = `/vidrift-proxy/embed/movie/${id}`
-  return props.title ? `${base}?title=${encodeURIComponent(props.title)}` : base
+  return `/play/embed/movie/${id}${q}`
 }
 
 /**
- * Vidrift refuses Chillflix iframes ("Remove sandboxing…").
- * Prefer nginx 302 on /movie|/tv|/embed/movie|/embed/tv.
- * This component is a client fallback: navigate THIS frame immediately
- * (location.replace), no iframe, no loading UI.
+ * Prefer nginx 302 on /movie|/tv|/embed/movie|/embed/tv → /play/...
+ * Client fallback: navigate THIS frame immediately (location.replace).
  */
 export function BareVidyForcePlayer(props: BareVidyForcePlayerProps) {
   const src = buildVidriftEmbedSrc(props)

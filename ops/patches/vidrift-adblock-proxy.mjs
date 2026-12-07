@@ -1,13 +1,17 @@
 #!/usr/bin/env node
 /**
  * Same-origin Vidrift embed proxy (WARP SOCKS + Chromium for /api).
- * Strips partner ad/popunder scripts and stubs window.open.
- * nginx: /vidrift-proxy/ -> http://127.0.0.1:3041/
+ * Strips partner ads, injects Chillflix Adcash, masks brand as chillflix.pw.
+ * Public path: /play/  (legacy alias: /vidrift-proxy/)
+ * nginx: /play/ -> http://127.0.0.1:3041/
  */
 import http from "node:http"
 import { request as httpsRequest } from "node:https"
 import { URL } from "node:url"
 import { createRequire } from "node:module"
+import { execFileSync } from "node:child_process"
+import fs from "node:fs"
+import path from "node:path"
 import { SocksProxyAgent } from "socks-proxy-agent"
 
 const require = createRequire(import.meta.url)
@@ -15,11 +19,16 @@ const PORT = Number(process.env.VIDRIFT_PROXY_PORT || 3041)
 const BIND = process.env.VIDRIFT_PROXY_BIND || "127.0.0.1"
 const UPSTREAM = "https://embed.vidrift.net"
 const SOCKS = process.env.VIDRIFT_SOCKS || "socks5h://127.0.0.1:40000"
-const PREFIX = "/vidrift-proxy"
+/** Browser-facing prefix — keep chillflix.pw in inspect, not "vidrift". */
+const PREFIX = process.env.VIDRIFT_PUBLIC_PREFIX || "/play"
+const LEGACY_PREFIXES = ["/vidrift-proxy", "/play"]
 const CHROME =
   process.env.CHROMIUM_PATH ||
   process.env.PUPPETEER_EXECUTABLE_PATH ||
   "/usr/bin/chromium-browser"
+const CDN_ROOT = process.env.CHILLFLIX_CDN_ROOT || "/var/www/chillflix.pw/public/cdn"
+const ADCASH_MARKER =
+  process.env.ADCASH_LIB_MARKER || "/var/www/chillflix.pw/storage/adcash-lib-src.txt"
 const agent = new SocksProxyAgent(SOCKS)
 
 let chromiumMod = null
@@ -46,34 +55,183 @@ const AD_HOST_RE =
   /overawehoggler|doubleclick|googlesyndication|googleadservices|exoclick|propeller|popads|adsterra|juicyads|clickadu|galaksion|hilltopads|monetag|pubfuture|tsyndicate|adnxs|imasdk\.googleapis|trafficjunky|adnami|popunder|ad-provider|adsco\.re|routechimp|onclicka|richads|adk2|popcash|adskeeper|mgid|outbrain|taboola|vidrift\.in\/ad|streamrip\.fun\/ad|ch\.[a-z0-9-]+\.(rest|top|click|site|online|xyz)/i
 
 const ALLOW_SCRIPT_RE =
-  /\/vidrift-proxy\/|fonts\.googleapis|fonts\.gstatic|gstatic\.com\/cv\/js\/sender|cdn-cgi\/challenge-platform/i
+  /\/play\/|\/vidrift-proxy\/|\/cdn\/|fonts\.googleapis|fonts\.gstatic|gstatic\.com\/cv\/js\/sender|cdn-cgi\/challenge-platform|acscdn\.com/i
 
-const TITLE_MASK_CSS = `<style data-cf-vidrift-title-mask="1">
+/** @type {{ lib: string, boot: string, zone: string, enabled: boolean, at: number }} */
+let adcashCache = {
+  lib: "/cdn/7tnkkq6x.js",
+  boot: "/cdn/3mbzf6w7.js",
+  zone: "12342562",
+  enabled: true,
+  at: 0,
+}
+
+function fileExistsPublic(webPath) {
+  try {
+    if (!webPath || !webPath.startsWith("/cdn/")) return false
+    return fs.existsSync(path.join("/var/www/chillflix.pw/public", webPath))
+  } catch {
+    return false
+  }
+}
+
+function newestCdnLib() {
+  try {
+    const boot = new Set(["3mbzf6w7.js", "popunder-boot.js", "monetag-antiblock-embed.js"])
+    const files = fs
+      .readdirSync(CDN_ROOT)
+      .filter((f) => f.endsWith(".js") && !f.includes(".bak") && !boot.has(f))
+      .map((f) => {
+        const full = path.join(CDN_ROOT, f)
+        const st = fs.statSync(full)
+        return { f, mtime: st.mtimeMs, size: st.size }
+      })
+      .filter((x) => x.size > 50_000)
+      .sort((a, b) => b.mtime - a.mtime)
+    if (files[0]) return `/cdn/${files[0].f}`
+  } catch {
+    /* ignore */
+  }
+  return "/cdn/7tnkkq6x.js"
+}
+
+function readMysqlPassword() {
+  if (process.env.MYSQL_PASSWORD) return process.env.MYSQL_PASSWORD
+  try {
+    const env = fs.readFileSync("/var/www/chillflix.pw/.env.local", "utf8")
+    const m = env.match(/^MYSQL_PASSWORD=(.*)$/m)
+    if (m) return m[1].trim().replace(/^["']|["']$/g, "")
+  } catch {
+    /* ignore */
+  }
+  return ""
+}
+
+function resolveAdcashConfig() {
+  if (Date.now() - adcashCache.at < 60_000) return adcashCache
+
+  let lib = process.env.ADCASH_LIB_SRC || ""
+  let boot = process.env.ADCASH_BOOT_SRC || "/cdn/3mbzf6w7.js"
+  let zone = process.env.ADCASH_ZONE || "12342562"
+  let enabled = process.env.ADCASH_ENABLED !== "0"
+
+  try {
+    const pw = readMysqlPassword()
+    if (pw) {
+      const raw = execFileSync(
+        "mysql",
+        [
+          "-uchillflix",
+          `-p${pw}`,
+          "chillflix",
+          "-N",
+          "-e",
+          "SELECT setting_value FROM site_settings WHERE setting_key='embed_ads_config' LIMIT 1",
+        ],
+        { encoding: "utf8", timeout: 2500, stdio: ["ignore", "pipe", "ignore"] },
+      ).trim()
+      if (raw) {
+        const cfg = JSON.parse(raw)
+        if (typeof cfg.adcashEnabled === "boolean") enabled = cfg.adcashEnabled
+        if (cfg.adcashZone) zone = String(cfg.adcashZone).replace(/\D/g, "") || zone
+        if (cfg.adcashLibSrc) lib = String(cfg.adcashLibSrc).trim()
+        if (cfg.adcashBootSrc) boot = String(cfg.adcashBootSrc).trim()
+      }
+    }
+  } catch {
+    /* fall through */
+  }
+
+  if (!lib) {
+    try {
+      lib = fs.readFileSync(ADCASH_MARKER, "utf8").trim()
+    } catch {
+      lib = ""
+    }
+  }
+  if (!fileExistsPublic(lib)) lib = newestCdnLib()
+  if (!fileExistsPublic(boot)) boot = "/cdn/3mbzf6w7.js"
+
+  adcashCache = { lib, boot, zone, enabled, at: Date.now() }
+  return adcashCache
+}
+
+function buildHeadInject() {
+  const ads = resolveAdcashConfig()
+  const titleMask = `<style data-cf-title-mask="1">
 #lbName,.lb-name,#lbMeta,.lb-meta,.lb-title,.title-main,.title-eyebrow,.top-bar .title-main,.top-bar .title-eyebrow{opacity:0!important;color:transparent!important;text-shadow:none!important}
 .lb-title{position:relative!important;min-width:12rem!important;min-height:2.75rem!important;background:#000!important}
 .lb-title:after{content:"";position:absolute;inset:-.25rem 0 -.25rem -.25rem;background:#000;z-index:1;pointer-events:none}
 #labeledBar .lb-back{position:relative;z-index:2}
 </style>`
 
-const ADBLOCK = `${TITLE_MASK_CSS}<script data-cf-vidrift-adblock="1">(function(){
-try{Object.defineProperty(window,"open",{configurable:!1,writable:!1,value:function(){return null}})}catch(e){try{window.open=function(){return null}}catch(e2){}}
+  const guard = `<script data-cf-play-guard="1">(function(){
+try{document.title="Chillflix"}catch(e){}
+var re=${AD_HOST_RE};
+function bad(u){try{u=String(u||"");if(!u)return!1;if(u.indexOf("${PREFIX}/")===0||u.indexOf("/cdn/")===0||u.indexOf("/api/")===0)return!1;return re.test(u)}catch(e){return!1}}
+function fixApi(u){try{u=String(u||"");if(!u)return u;if(u.indexOf("${PREFIX}/")===0)return u;if(u.indexOf("/api/")===0)return "${PREFIX}"+u;var x=new URL(u,location.href);if(x.pathname.indexOf("/api/")===0)return "${PREFIX}"+x.pathname+x.search+x.hash;return u}catch(e){return u}}
+try{
+  var _open=window.open?window.open.bind(window):null;
+  window.open=function(u,t,f){
+    try{if(bad(u))return null}catch(e){}
+    try{return _open?_open(u,t,f):null}catch(e2){return null}
+  };
+}catch(e){try{window.open=function(){return null}}catch(e2){}}
 try{window.showModalDialog=function(){return null}}catch(e){}
-/* Keep clearing partner title/year that paints under Back */
 function wipeTitle(){try{['lbName','lbMeta'].forEach(function(id){var el=document.getElementById(id);if(el){el.textContent='';el.innerHTML=''}});document.querySelectorAll('.title-main,.title-eyebrow').forEach(function(el){el.textContent=''})}catch(e){}}
 wipeTitle();document.addEventListener('DOMContentLoaded',wipeTitle);setInterval(wipeTitle,500);
-var re=${AD_HOST_RE};
-function bad(u){try{u=String(u||"");if(!u)return!1;if(u.indexOf("/vidrift-proxy/")===0||u.indexOf("/api/")===0)return!1;return re.test(u)}catch(e){return!1}}
-function fixApi(u){try{u=String(u||"");if(!u)return u;if(u.indexOf("/vidrift-proxy/")===0)return u;if(u.indexOf("/api/")===0)return "/vidrift-proxy"+u;var x=new URL(u,location.href);if(x.pathname.indexOf("/api/")===0)return "/vidrift-proxy"+x.pathname+x.search+x.hash;return u}catch(e){return u}}
 var F=window.fetch;window.fetch=function(i,n){try{if(typeof i==="string"){if(bad(i))return Promise.reject(new Error("ad-blocked"));i=fixApi(i)}else if(i&&typeof i.url==="string"){if(bad(i.url))return Promise.reject(new Error("ad-blocked"));var u=fixApi(i.url);if(u!==i.url)i=new Request(u,i)}}catch(e){}return F.apply(this,arguments)};
 var X=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){try{if(bad(u)){this.__cfBlocked=1;u="about:blank"}else{arguments[1]=fixApi(u)}}catch(e){}return X.apply(this,arguments)};
 var A=Element.prototype.appendChild;Element.prototype.appendChild=function(n){if(n&&(n.tagName==="SCRIPT"||n.tagName==="IFRAME"||n.tagName==="IMG")&&bad(n.src||n.href))return n;return A.apply(this,arguments)};
 var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if((n==="src"||n==="href")&&typeof v==="string"){if(bad(v))return;v=fixApi(v)}return sa.call(this,n,v)};
-document.addEventListener("click",function(e){var a=e.target&&e.target.closest&&e.target.closest("a");if(!a)return;if(a.target==="_blank"||bad(a.href)){e.preventDefault();e.stopPropagation()}},!0);
+document.addEventListener("click",function(e){var a=e.target&&e.target.closest&&e.target.closest("a");if(!a)return;if(bad(a.href)){e.preventDefault();e.stopPropagation()}},!0);
 new MutationObserver(function(muts){muts.forEach(function(m){m.addedNodes&&m.addedNodes.forEach(function(n){if(!n||!n.tagName)return;if((n.tagName==="SCRIPT"||n.tagName==="IFRAME")&&bad(n.src)){try{n.remove()}catch(e){}}})})}).observe(document.documentElement,{childList:!0,subtree:!0});
+/* Continue-watching resume: ?startAt= / ?t= / #t= */
+(function(){
+  var t=0;
+  try{
+    var q=new URLSearchParams(location.search||"");
+    t=Number(q.get("startAt")||q.get("t")||q.get("continue")||0)||0;
+    if(!(t>0.5)&&location.hash){var m=String(location.hash).match(/t=([\\d.]+)/);if(m)t=Number(m[1])||0}
+  }catch(e){}
+  if(!(t>0.5))return;
+  var tries=0;
+  var iv=setInterval(function(){
+    tries++;
+    var v=document.querySelector("video");
+    if(!v){if(tries>160)clearInterval(iv);return}
+    try{
+      if(v.readyState>=1&&isFinite(v.duration)&&v.duration>t){
+        v.currentTime=Math.min(t,Math.max(0,v.duration-0.5));
+        clearInterval(iv);
+      }else if(tries>160)clearInterval(iv);
+    }catch(e){if(tries>160)clearInterval(iv)}
+  },250);
+})();
 })();</script>`
+
+  let adcash = ""
+  if (ads.enabled && ads.lib && ads.boot) {
+    adcash =
+      `<script id="cf-xlib" type="text/javascript" data-cfasync="false" src="${ads.lib}"></script>` +
+      `<script id="cf-xboot" type="text/javascript" data-cfasync="false" src="${ads.boot}"></script>`
+  }
+
+  return titleMask + guard + adcash
+}
+
+function stripIncomingPrefix(reqPath) {
+  let p = reqPath || "/"
+  for (const pref of LEGACY_PREFIXES) {
+    if (p === pref) return "/"
+    if (p.startsWith(pref + "/")) return p.slice(pref.length) || "/"
+  }
+  return p
+}
 
 function patchPlayerJs(body) {
   let s = body
+  // Kill Vidrift's own window.open call sites (Adcash uses the global we wrap).
   s = s.replace(/window\.open\(/g, "(function(){return null;})(")
   s = s.replace(
     /function popupsAllowed\(\)\{[\s\S]*?\n  \}/,
@@ -88,34 +246,43 @@ function patchPlayerJs(body) {
     "popupGateOk=true;return true;",
   )
   s = s.replace(/if\(!popupGateOk\)/g, "if(false&&!popupGateOk)")
-  // Keep API calls on the proxy prefix.
   s = s.replace(/(['"`])\/api\//g, `$1${PREFIX}/api/`)
+  // Brand mask in player bundle
+  s = s.replace(/Vidrift/g, "Chillflix")
+  s = s.replace(/vidrift\.net/gi, "chillflix.pw")
+  s = s.replace(/embed\.vidrift\.net/gi, "chillflix.pw")
   return s
 }
 
 function rewriteHtml(html) {
   let s = html
-  // Drop partner ad/popunder scripts entirely (allowlist only).
   s = s.replace(/<script\b[^>]*\bsrc=["']([^"']+)["'][^>]*>\s*<\/script>/gi, (full, src) => {
     if (ALLOW_SCRIPT_RE.test(src) || src.startsWith("/") || src.startsWith(PREFIX)) return full
     if (AD_HOST_RE.test(src)) return "<!-- cf-stripped-ad-script -->"
-    // Unknown third-party script tags are treated as ads/popunders.
     if (/^https?:\/\//i.test(src)) return "<!-- cf-stripped-third-party-script -->"
     return full
   })
-  // Relative assets → proxy
-  s = s.replace(/(src|href)=(["'])\//g, `$1=$2${PREFIX}/`)
+  // Relative player assets → public prefix (do NOT rewrite /cdn/)
+  s = s.replace(/(src|href)=(["'])\/(?!cdn\/)/g, `$1=$2${PREFIX}/`)
   s = s.replace(/https:\/\/embed\.vidrift\.net\//g, `${PREFIX}/`)
-  // Adblock first in <head>
-  if (s.includes("<head>")) s = s.replace("<head>", `<head>${ADBLOCK}`)
-  else if (s.includes("<head ")) s = s.replace(/<head\b/, (m) => `${m}>${ADBLOCK}<X-cf-head`)
-  else s = ADBLOCK + s
+  s = s.replace(/<title>[^<]*<\/title>/i, "<title>Chillflix</title>")
+  s = s.replace(/Vidrift/g, "Chillflix")
+  s = s.replace(/vidrift\.net/gi, "chillflix.pw")
+  // Inspect / source: hide partner globals & postMessage types
+  s = s.replace(/__vidrift/g, "__cfplay")
+  s = s.replace(/vidrift:/g, "chillflix:")
+  s = s.replace(/vidriftCastAvailable/g, "cfplayCastAvailable")
+
+  const inject = buildHeadInject()
+  if (s.includes("<head>")) s = s.replace("<head>", `<head>${inject}`)
+  else if (s.includes("<head ")) s = s.replace(/<head\b/, (m) => `${m}>${inject}<X-cf-head`)
+  else s = inject + s
   return s
 }
 
-function rewriteJs(js, path) {
+function rewriteJs(js, reqPath) {
   let s = js
-  if (/\/p-[a-f0-9]+\.js$/i.test(path) || s.includes("gateBlock") || s.includes("popupsAllowed")) {
+  if (/\/p-[a-f0-9]+\.js$/i.test(reqPath) || s.includes("gateBlock") || s.includes("popupsAllowed")) {
     s = patchPlayerJs(s)
   }
   s = s.replace(/https:\/\/embed\.vidrift\.net/g, "")
@@ -261,9 +428,13 @@ async function chromiumFetch(reqPath, method, headers, body) {
 
 const server = http.createServer(async (req, res) => {
   try {
-    let path = req.url || "/"
-    if (path.startsWith(PREFIX)) path = path.slice(PREFIX.length) || "/"
-    if (!path.startsWith("/")) path = "/" + path
+    let rawUrl = req.url || "/"
+    const qIndex = rawUrl.indexOf("?")
+    const qs = qIndex >= 0 ? rawUrl.slice(qIndex) : ""
+    let pathOnly = qIndex >= 0 ? rawUrl.slice(0, qIndex) : rawUrl
+    pathOnly = stripIncomingPrefix(pathOnly)
+    if (!pathOnly.startsWith("/")) pathOnly = "/" + pathOnly
+    const path = pathOnly + qs
 
     const method = req.method || "GET"
     const chunks = []
@@ -273,11 +444,10 @@ const server = http.createServer(async (req, res) => {
     const body = chunks.length ? Buffer.concat(chunks) : undefined
 
     let up
-    if (path.startsWith("/api/") && chromiumMod) {
+    if (pathOnly.startsWith("/api/") && chromiumMod) {
       try {
         up = await chromiumFetch(path, method, req.headers, body)
-      } catch (err) {
-        // Fall back to socks; may 403 on CF.
+      } catch {
         up = await upstreamRequest(path, method, req.headers, body)
       }
     } else {
@@ -294,11 +464,18 @@ const server = http.createServer(async (req, res) => {
     }
 
     let out = up.body
-    if (ct.includes("text/html") || (path.includes("/embed/") && out.slice(0, 32).toString("utf8").includes("<!DOCTYPE"))) {
+    if (
+      ct.includes("text/html") ||
+      (pathOnly.includes("/embed/") && out.slice(0, 32).toString("utf8").includes("<!DOCTYPE"))
+    ) {
       out = Buffer.from(rewriteHtml(out.toString("utf8")), "utf8")
       outHeaders["content-type"] = "text/html; charset=utf-8"
-    } else if (ct.includes("javascript") || path.endsWith(".js") || /\/p-[a-f0-9]+\.js(?:\?|$)/i.test(path)) {
-      out = Buffer.from(rewriteJs(out.toString("utf8"), path), "utf8")
+    } else if (
+      ct.includes("javascript") ||
+      pathOnly.endsWith(".js") ||
+      /\/p-[a-f0-9]+\.js$/i.test(pathOnly)
+    ) {
+      out = Buffer.from(rewriteJs(out.toString("utf8"), pathOnly), "utf8")
       outHeaders["content-type"] = "application/javascript; charset=utf-8"
     }
 
@@ -308,12 +485,13 @@ const server = http.createServer(async (req, res) => {
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
     res.writeHead(502, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" })
-    res.end("vidrift-proxy error: " + msg)
+    res.end("play-proxy error: " + msg)
   }
 })
 
 server.listen(PORT, BIND, () => {
+  const ads = resolveAdcashConfig()
   console.log(
-    `[vidrift-adblock-proxy] ${BIND}:${PORT} socks=${SOCKS} chromium=${!!chromiumMod} upstream=${UPSTREAM}`,
+    `[play-proxy] ${BIND}:${PORT} prefix=${PREFIX} socks=${SOCKS} chromium=${!!chromiumMod} adcash=${ads.enabled ? ads.lib : "off"} upstream=${UPSTREAM}`,
   )
 })
