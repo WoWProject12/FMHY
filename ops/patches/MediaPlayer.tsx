@@ -4953,7 +4953,8 @@ export function MediaPlayer({
   }
 
   const handleQualityChange = (level: number) => {
-    // VidFast iframe: no local HLS — update Movy badge and ask partner to switch.
+    // VidFast iframe: no local HLS in parent — update badge + ask partner (/fast
+    // inject or same-origin) to lock the matching rendition height.
     if (source.videasyPlayerSurface) {
       let height = 0
       if (level === -2160) height = 2160
@@ -4963,9 +4964,11 @@ export function MediaPlayer({
         height = row?.height || 0
       }
       const nextIndex =
-        level === -2160
-          ? qualities.find((q) => (q.height || 0) >= 2160)?.index ?? 0
-          : level
+        level < 0 && level !== -2160
+          ? -1
+          : level === -2160
+            ? qualities.find((q) => (q.height || 0) >= 2160)?.index ?? 0
+            : level
       manualQualityRef.current = nextIndex
       setCurrentQuality(nextIndex)
       try {
@@ -4991,10 +4994,40 @@ export function MediaPlayer({
           { command: "setQuality", quality: label, height },
           "*",
         )
-        frame?.contentWindow?.postMessage(
-          { command: "quality", quality: label, height },
-          "*",
-        )
+        // Same-origin /fast: set HLS currentLevel by height when reachable.
+        try {
+          const w = frame?.contentWindow as
+            | (Window & {
+                __cfSetQualityHeight?: (h: number) => boolean
+              })
+            | null
+            | undefined
+          if (w && height > 0 && typeof w.__cfSetQualityHeight === "function") {
+            w.__cfSetQualityHeight(height)
+          } else if (w && height > 0) {
+            const doc = w.document
+            const video = doc?.querySelector("video") as
+              | (HTMLVideoElement & { hls?: { levels?: Array<{ height?: number }>; currentLevel?: number } })
+              | null
+            const hls = video?.hls
+            if (hls?.levels?.length) {
+              let best = -1
+              let bestDelta = Infinity
+              hls.levels.forEach((lvl, idx) => {
+                const lh = Number(lvl?.height) || 0
+                if (!lh) return
+                const d = Math.abs(lh - height)
+                if (d < bestDelta) {
+                  bestDelta = d
+                  best = idx
+                }
+              })
+              if (best >= 0) hls.currentLevel = best
+            }
+          }
+        } catch {
+          /* cross-origin direct embed — cfplay/proxy path only */
+        }
       } catch {
         /* ignore */
       }

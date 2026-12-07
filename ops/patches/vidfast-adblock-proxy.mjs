@@ -545,6 +545,58 @@ function switchServer(name){
     location.replace(u.toString());
   }catch(e){}
 }
+window.__cfWantHeight=0;
+try{
+  var _cfq=Number(new URLSearchParams(location.search).get("cfq")||0);
+  if(_cfq>0)window.__cfWantHeight=_cfq;
+}catch(_e){}
+window.__cfSetQualityHeight=function(h){
+  try{
+    h=Number(h)||0;
+    window.__cfWantHeight=h;
+    var v=vid();
+    var client=null;
+    if(v){
+      client=v.hls||v._hls||v.__hls||null;
+    }
+    if(!client){
+      try{
+        for(var k in window){
+          if(!Object.prototype.hasOwnProperty.call(window,k))continue;
+          if(k.length>48)continue;
+          var o=window[k];
+          if(!o||typeof o!=="object")continue;
+          if(o.levels&&(typeof o.currentLevel==="number"||"currentLevel" in o)){client=o;break}
+          if(o.current&&o.current.levels&&("currentLevel" in o.current)){client=o.current;break}
+        }
+      }catch(e){}
+    }
+    if(!client||!client.levels)return!1;
+    if(h<=0){
+      try{client.currentLevel=-1}catch(e){}
+      return!0;
+    }
+    var entries=[];
+    try{
+      if(typeof client.levels.entries==="function") entries=Array.from(client.levels.entries());
+      else if(Array.isArray(client.levels)) entries=client.levels.map(function(x,i){return [i,x]});
+      else entries=Object.keys(client.levels).map(function(k){return [k,client.levels[k]]});
+    }catch(e){return!1}
+    var best=-1,bd=1e9;
+    for(var i=0;i<entries.length;i++){
+      var idx=Number(entries[i][0]);
+      var meta=entries[i][1]||{};
+      var hh=Number(meta.height||meta.h||0);
+      if(!hh&&meta[1])hh=Number(meta[1].height||0);
+      if(!hh)continue;
+      var d=Math.abs(hh-h);
+      if(d<bd){bd=d;best=idx}
+    }
+    if(best<0)return!1;
+    try{client.currentLevel=best}catch(e){return!1}
+    return!0;
+  }catch(e){return!1}
+};
 function postState(){
   try{
     if(window.top===window.self)return;
@@ -582,6 +634,7 @@ window.addEventListener("message",function(ev){
         if(Number.isFinite(idx)&&srcs[idx])switchServer(srcs[idx].provider);
       }
       else if(d.action==="switchProvider"&&d.provider)switchServer(d.provider);
+      else if(d.action==="setQuality"){try{window.__cfSetQualityHeight(Number(d.height)||0)}catch(e){}}
       return;
     }
     /* Native VidFast command envelope (mostly stubbed upstream; we honor it same-origin) */
@@ -594,6 +647,9 @@ window.addEventListener("message",function(ev){
         if(Number.isFinite(t)){try{v2.currentTime=t}catch(e){}}
       }
       else if(d.command==="getStatus")postState();
+      else if(d.command==="setQuality"||d.command==="quality"){
+        try{window.__cfSetQualityHeight(Number(d.height)||0)}catch(e){}
+      }
     }
   }catch(e){}
 });

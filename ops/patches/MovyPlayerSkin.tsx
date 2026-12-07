@@ -67,6 +67,14 @@ const REAL_SOURCE_NAMES: Record<string, string> = {
   athena: "Athena",
   cine4k: "Cine4K",
   vidapi: "VidAPI",
+  alfa: "Alfa",
+  bravo: "Bravo",
+  charlie: "Charlie",
+  delta: "Delta",
+  echo: "Echo",
+  fox: "Fox",
+  golf: "Golf",
+  hotel: "Hotel",
   vidnest: "VidNest",
   peachify: "Peachify",
   vixsrc: "VixSrc",
@@ -809,6 +817,12 @@ export function MovyPlayerSkin(props: {
   const sources = props.sources || []
   const serverRows = useMemo(() => {
     const hidden = new Set((props.hiddenProviderIds || []).map(normId))
+    // VidFast partner sheet: always list their servers (alfa…hotel), never the
+    // Chillflix scanner/provider cache.
+    const partnerIds = sources
+      .filter((s) => String(s.id || "").startsWith("cfplay-"))
+      .map((s) => normId(s.providerId) || normId(s.provider) || "")
+      .filter((id) => id && !hidden.has(id))
     // Prefer the admin-enabled list from props, then the module cache from
     // /api/stream-sources. Falling back to only *resolved* playback sources
     // made the sheet show a lone FileSuN while VAPlayer/Videasy/Movy were
@@ -819,7 +833,11 @@ export function MovyPlayerSkin(props: {
     const fromCache = getEnabledProviderIds()
       .map(normId)
       .filter((id) => id && !hidden.has(id))
-    let ids = fromProps.length ? fromProps : fromCache
+    let ids = partnerIds.length
+      ? partnerIds
+      : fromProps.length
+        ? fromProps
+        : fromCache
     if (!ids.length) {
       ids = sources
         .map((s) => normId(s.providerId) || "")
