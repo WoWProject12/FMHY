@@ -77,6 +77,20 @@ def patch(s: str) -> tuple[str, list[str]]:
         s = s.replace(old_evt, new_evt, 1)
         notes.append("accept play/pause/seeked/status")
 
+    # VidFast uses player_progress / player_duration on some events.
+    old_time = (
+        "let s=Number(null===(r=a.data)||void 0===r?void 0:r.currentTime)||0,"
+        "o=Number(null===(n=a.data)||void 0===n?void 0:n.duration)||0;"
+    )
+    new_time = (
+        "let _pd=a.data||{},"
+        "s=Number(_pd.currentTime!=null?_pd.currentTime:_pd.player_progress)||0,"
+        "o=Number(_pd.duration!=null?_pd.duration:_pd.player_duration)||0;"
+    )
+    if old_time in s and "player_progress" not in s[s.find("PLAYER_EVENT") : s.find("PLAYER_EVENT") + 900]:
+        s = s.replace(old_time, new_time, 1)
+        notes.append("player_progress fields")
+
     # Replace paused-only isPlaying + auto-force-play with playing-aware sync
     old_playstate = (
         "o>0&&t7(o),t3(s),tF(!(null==a.data?void 0:a.data.paused)),"
@@ -87,7 +101,7 @@ def patch(s: str) -> tuple[str, list[str]]:
     )
     new_playstate = (
         "o>0&&t7(o);"
-        "if(s>0||_evt===\"seeked\"||_evt===\"playerstatus\")t3(s);"
+        "t3(s);"
         "var _hasPS=typeof (null==a.data?void 0:a.data.paused)===\"boolean\"||"
         "typeof (null==a.data?void 0:a.data.playing)===\"boolean\"||_evt===\"play\"||_evt===\"pause\";"
         "var _paused=typeof (null==a.data?void 0:a.data.paused)===\"boolean\"?(null==a.data?void 0:a.data.paused):"
@@ -127,17 +141,8 @@ def patch(s: str) -> tuple[str, list[str]]:
     if old_pe_none in s:
         s = s.replace(old_pe_none, new_pe_open, 1)
         notes.append("iframe pe-auto for partner center")
-    # Also collapse identical branches if already open.
-    if (
-        'videasyPlayerSurface?"h-full w-full border-0 bg-black":"h-full w-full border-0 bg-black"'
-        in s
-    ):
-        s = s.replace(
-            'videasyPlayerSurface?"h-full w-full border-0 bg-black":"h-full w-full border-0 bg-black"',
-            '"h-full w-full border-0 bg-black"',
-            1,
-        )
-        notes.append("iframe class simplified")
+    # Do NOT collapse to a bare string — that leaves a dangling `D.` (`D."h-full..."`)
+    # and blows up the whole chunk with Unexpected string.
 
     # pickSource / switchProvider retarget
     old_pick = (

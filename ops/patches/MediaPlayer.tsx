@@ -853,7 +853,16 @@ export function MediaPlayer({
           evt === "timeupdate" ||
           evt === "playerstatus"
         if (duration > 0) setDuration(duration)
-        if (currentTime > 0 || evt === "seeked" || evt === "playerstatus") {
+        // Always mirror partner clock — skipping zero left the scrubber stuck at 00:00
+        // when events were filtered; once origins are open, every tick must land.
+        if (
+          currentTime > 0 ||
+          evt === "timeupdate" ||
+          evt === "seeked" ||
+          evt === "playerstatus" ||
+          evt === "play" ||
+          evt === "pause"
+        ) {
           setCurrentTime(currentTime)
         }
         if (hasPlayState) setIsPlaying(!paused)
