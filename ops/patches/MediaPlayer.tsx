@@ -775,6 +775,20 @@ export function MediaPlayer({
             currentTime,
             bufferedSeconds: Math.max(1, currentTime + 1),
           })
+          if (paused) {
+            try {
+              const frame = containerRef.current?.querySelector("iframe") as
+                | HTMLIFrameElement
+                | null
+                | undefined
+              frame?.contentWindow?.postMessage(
+                { type: "cfplay", action: "play" },
+                "*",
+              )
+            } catch {
+              /* ignore */
+            }
+          }
         }
         const bridged = Array.isArray(msg.data?.sources) ? msg.data.sources : []
         if (bridged.length) {
@@ -799,7 +813,31 @@ export function MediaPlayer({
       } catch { /* ignore */ }
     }
     window.addEventListener("message", onMessage)
-    return () => window.removeEventListener("message", onMessage)
+    // If Titan/partner stalls, don't leave the user with a dead non-interactive shell.
+    const unstick = window.setTimeout(() => {
+      setPartnerPlaybackReady((prev) => {
+        if (prev) return prev
+        setIsLoading(false)
+        try {
+          const frame = containerRef.current?.querySelector("iframe") as
+            | HTMLIFrameElement
+            | null
+            | undefined
+          frame?.contentWindow?.postMessage({ type: "cfplay", action: "play" }, "*")
+          frame?.contentWindow?.postMessage(
+            { type: "cfplay", action: "getState" },
+            "*",
+          )
+        } catch {
+          /* ignore */
+        }
+        return true
+      })
+    }, 10000)
+    return () => {
+      window.removeEventListener("message", onMessage)
+      window.clearTimeout(unstick)
+    }
   }, [source.videasyPlayerSurface, source.id, source.url])
 
 

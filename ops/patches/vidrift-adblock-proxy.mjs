@@ -402,15 +402,38 @@ html.cf-framed #subtitlesPanel,html.cf-framed #episodesPanel,html.cf-framed #fla
 html.cf-framed #captionOverlay,html.cf-framed .preroll-brand,html.cf-framed .preroll-mark,
 html.cf-framed .preroll-title,html.cf-framed .preroll-meta,html.cf-framed .preroll-synopsis,
 html.cf-framed .preroll-card h1,html.cf-framed .preroll-card h2,
-html.cf-framed .status-text,html.cf-framed #statusText,html.cf-framed .loading-text{display:none!important}
+html.cf-framed .status-text,html.cf-framed #statusText,html.cf-framed .loading-text,
+html.cf-framed .preroll-card,html.cf-framed #preroll,html.cf-framed .preroll,
+html.cf-framed .load-bar,html.cf-framed #loadBar,html.cf-framed .loading-bar,
+html.cf-framed .spinner,html.cf-framed .loading-spinner,html.cf-framed #loading,
+html.cf-framed [class*="contact"],html.cf-framed [class*="Contacting"]{display:none!important}
 </style>
 <script data-cf-shell-bridge="1">(function(){
 try{if(window.top!==window.self)document.documentElement.classList.add("cf-framed")}catch(e){try{document.documentElement.classList.add("cf-framed")}catch(e2){}}
 function vid(){return document.getElementById("video")||document.querySelector("video")}
+function hidePartnerStatus(){
+  try{
+    var nodes=document.querySelectorAll("body *");
+    for(var i=0;i<nodes.length&&i<400;i++){
+      var el=nodes[i];
+      if(!el||el.childElementCount>2)continue;
+      var t=(el.textContent||"").trim();
+      if(!t||t.length>48)continue;
+      if(/^(Contacting|Loading|Connecting)\\b/i.test(t)){
+        el.style.setProperty("display","none","important");
+        if(el.parentElement)el.parentElement.style.setProperty("display","none","important");
+      }
+    }
+  }catch(e){}
+}
+hidePartnerStatus();
+setInterval(hidePartnerStatus,400);
 function postState(){
   try{
     if(window.top===window.self)return;
     var v=vid(), a=window.__cfPlay, st=a&&a.getState?a.getState():null;
+    // If video is flowing, force ready so parent chrome unlocks even when streamReady lags.
+    var flowing=!!(v&&!v.paused&&(Number(v.currentTime)>0.2||Number(v.readyState)>=3));
     parent.postMessage({
       type:"PLAYER_EVENT",
       data:{
@@ -421,7 +444,7 @@ function postState(){
         sources:st&&st.sources||[],
         providers:st&&st.providers||[],
         currentProvider:st&&st.currentProvider||"",
-        ready:!!(st&&st.ready)
+        ready:!!(st&&st.ready)||flowing
       }
     },"*");
   }catch(e){}
@@ -578,6 +601,10 @@ async function ensureChromium() {
   return bootPromise
 }
 
+const CHROMIUM_FETCH_TIMEOUT_MS = Number(
+  process.env.VIDRIFT_CHROMIUM_FETCH_MS || 25_000,
+)
+
 async function chromiumFetch(reqPath, method, headers, body) {
   const run = async () => {
     await ensureChromium()
@@ -624,8 +651,18 @@ async function chromiumFetch(reqPath, method, headers, body) {
         body: Buffer.from(fetched.html || "upstream_error", "utf8"),
       }
     }
-    const result = await apiPage.evaluate(
-      async ({ url, method, headers, bodyB64 }) => {
+    const fetchArgs = {
+      url,
+      method,
+      headers: {
+        accept: headers.accept || "*/*",
+        ...(headers["content-type"] ? { "content-type": headers["content-type"] } : {}),
+        "x-embed-parent": headers["x-embed-parent"] || "",
+      },
+      bodyB64: body && body.length ? body.toString("base64") : null,
+    }
+    const pageFetch = async () =>
+      apiPage.evaluate(async ({ url, method, headers, bodyB64 }) => {
         const init = {
           method,
           credentials: "include",
@@ -649,18 +686,30 @@ async function chromiumFetch(reqPath, method, headers, body) {
           contentType: r.headers.get("content-type") || "application/octet-stream",
           bodyB64: btoa(b64),
         }
-      },
-      {
-        url,
-        method,
-        headers: {
-          accept: headers.accept || "*/*",
-          ...(headers["content-type"] ? { "content-type": headers["content-type"] } : {}),
-          "x-embed-parent": headers["x-embed-parent"] || "",
-        },
-        bodyB64: body && body.length ? body.toString("base64") : null,
-      },
-    )
+      }, fetchArgs)
+
+    // Source API 403s when the Chromium jar is cold / on the wrong embed.
+    // Warm the matching title, then retry once before returning the failure.
+    let result = await pageFetch()
+    if (
+      (result.status === 403 || result.status === 429 || result.status === 0) &&
+      /\/api\/source\//i.test(pathOnly)
+    ) {
+      const m = pathOnly.match(/\/api\/source\/(movie|tv)\/(\d+)/i)
+      const warm =
+        m && m[1] === "tv"
+          ? `${UPSTREAM}/embed/tv/${m[2]}/1/1`
+          : m
+            ? `${UPSTREAM}/embed/movie/${m[2]}`
+            : `${UPSTREAM}/embed/movie/550`
+      try {
+        await apiPage.goto(warm, { waitUntil: "domcontentloaded", timeout: 60000 })
+        await apiPage.waitForTimeout(500).catch(() => {})
+        result = await pageFetch()
+      } catch {
+        /* keep first result */
+      }
+    }
     return {
       status: result.status,
       headers: { "content-type": result.contentType },
@@ -668,7 +717,28 @@ async function chromiumFetch(reqPath, method, headers, body) {
     }
   }
 
-  const queued = chromiumChain.then(run, run)
+  const runGuarded = () =>
+    Promise.race([
+      run(),
+      new Promise((resolve) => {
+        setTimeout(() => {
+          // Drop the stuck page so the next request can boot a fresh one.
+          try {
+            if (apiPage && !apiPage.isClosed()) apiPage.close().catch(() => {})
+          } catch {
+            /* ignore */
+          }
+          apiPage = null
+          resolve({
+            status: 504,
+            headers: { "content-type": "text/plain" },
+            body: Buffer.from("chromium_timeout"),
+          })
+        }, CHROMIUM_FETCH_TIMEOUT_MS)
+      }),
+    ])
+
+  const queued = chromiumChain.then(runGuarded, runGuarded)
   chromiumChain = queued.then(
     () => undefined,
     () => undefined,
