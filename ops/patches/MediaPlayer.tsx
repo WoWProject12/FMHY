@@ -1248,6 +1248,7 @@ export function MediaPlayer({
   }, [hideBufferingLabel, hideChangeSourceHint])
 
   // RESUME_TIME_INIT_CLOCK: avoid 00:00 flash while resume seek applies after remount.
+  const currentTimeRef = useRef(0)
   const [currentTime, setCurrentTime] = useState(() =>
     typeof resumeTime === "number" && resumeTime > 0.5 ? resumeTime : 0
   )
@@ -1977,7 +1978,11 @@ export function MediaPlayer({
     return out
   }, [subtitles, extraSubtitleTracks])
 
-  const selectedSubtitle = useMemo(
+  useEffect(() => {
+    currentTimeRef.current = currentTime
+  }, [currentTime])
+
+    const selectedSubtitle = useMemo(
     () => effectiveSubtitles.find((subtitle) => subtitle.id === selectedSubtitleId),
     [selectedSubtitleId, effectiveSubtitles]
   )
@@ -5568,10 +5573,13 @@ export function MediaPlayer({
           />
         )}
 
-        {selectedSubtitle && !isIframeEmbed ? (
+        {selectedSubtitle && (!isIframeEmbed || source.videasyPlayerSurface) ? (
           <CustomSubtitles
             url={selectedSubtitle.src}
-            videoRef={videoRef}
+            videoRef={source.videasyPlayerSurface ? undefined : videoRef}
+            getCurrentTime={
+              source.videasyPlayerSurface ? () => currentTimeRef.current : undefined
+            }
             delaySec={subtitleStyle.delaySec}
             fontScale={subtitleStyle.fontScale}
             backgroundOpacity={subtitleStyle.backgroundOpacity}
