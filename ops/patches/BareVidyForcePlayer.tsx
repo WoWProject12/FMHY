@@ -24,19 +24,35 @@ export function buildVidriftEmbedSrc(props: BareVidyForcePlayerProps): string {
 }
 
 /**
- * Vidrift refuses sandboxed / popup-blocked iframes for Chillflix
- * ("Remove sandboxing to enable playback"). Top-level navigation is
- * exempt from that gate — no iframe, no sandbox.
+ * Vidrift refuses Chillflix iframes ("Remove sandboxing…").
+ * Prefer nginx 302 on /movie|/tv|/embed/movie|/embed/tv.
+ * This component is a client fallback: navigate THIS frame immediately
+ * (location.replace), no iframe, no loading UI.
  */
 export function BareVidyForcePlayer(props: BareVidyForcePlayerProps) {
   const src = buildVidriftEmbedSrc(props)
 
+  if (typeof window !== "undefined") {
+    try {
+      window.location.replace(src)
+    } catch {
+      try {
+        ;(window.top || window).location.replace(src)
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
   useEffect(() => {
     try {
-      const w = window.top || window
-      w.location.replace(src)
-    } catch {
       window.location.replace(src)
+    } catch {
+      try {
+        ;(window.top || window).location.replace(src)
+      } catch {
+        /* ignore */
+      }
     }
   }, [src])
 
