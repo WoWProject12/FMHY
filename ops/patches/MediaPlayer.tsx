@@ -700,7 +700,7 @@ export function MediaPlayer({
     /\/vidy-proxy\//i.test(source.url) ||
     /(?:^|\.)vidy\.st\//i.test(source.url)
 
-  // Partner (/play) servers bridged via postMessage — never Chillflix scanners.
+  // Partner (/play|/fast|vidfast) servers bridged via postMessage — never Chillflix scanners.
   const [partnerFrameSources, setPartnerFrameSources] = useState<
     Array<{ id: string; label: string; provider?: string }>
   >([])
@@ -709,13 +709,49 @@ export function MediaPlayer({
   const [partnerPlaybackReady, setPartnerPlaybackReady] = useState(false)
   // Chillflix owns chrome over /play; do not treat as "iframe owns transport".
   const playerControlsIframeEmbed = isIframeEmbed && !source.videasyPlayerSurface
+  const isVidfastDirectEmbed =
+    isIframeEmbed &&
+    /vidfast\.(pro|vc|ac)/i.test(String(source.url || "")) &&
+    !/\/fast\//i.test(String(source.url || ""))
+  const isVidfastFastEmbed =
+    isIframeEmbed && /\/fast\//i.test(String(source.url || ""))
 
   useEffect(() => {
     if (!source.videasyPlayerSurface) return
     setPartnerPlaybackReady(false)
-    setPartnerFrameSources([])
-    setPartnerFrameProviders([])
-    setPartnerFrameSourceId(undefined)
+    // Direct VidFast: seed Sources immediately (inbound PLAYER_EVENT has no server list).
+    if (/vidfast\.(pro|vc|ac)/i.test(String(source.url || "")) || /\/fast\//i.test(String(source.url || ""))) {
+      const seeded = [
+        "alfa",
+        "bravo",
+        "charlie",
+        "delta",
+        "echo",
+        "fox",
+        "golf",
+        "hotel",
+      ].map((name, index) => ({
+        id: `cfplay-${index}`,
+        label: name.charAt(0).toUpperCase() + name.slice(1),
+        provider: name,
+      }))
+      let active = "alfa"
+      try {
+        active = new URL(String(source.url), window.location.origin).searchParams
+          .get("server")
+          ?.toLowerCase() || "alfa"
+      } catch {
+        /* ignore */
+      }
+      setPartnerFrameSources(seeded)
+      setPartnerFrameProviders(seeded.map((s) => s.provider))
+      const hit = seeded.find((s) => s.provider === active)
+      setPartnerFrameSourceId(hit?.id || seeded[0]?.id)
+    } else {
+      setPartnerFrameSources([])
+      setPartnerFrameProviders([])
+      setPartnerFrameSourceId(undefined)
+    }
     const onMessage = (event: MessageEvent) => {
       try {
         const originOk =
@@ -4201,6 +4237,41 @@ export function MediaPlayer({
         | null
         | undefined
       frame?.contentWindow?.postMessage({ type: "cfplay", ...payload }, "*")
+      // VidFast native envelope (often stubbed upstream; harmless if ignored)
+      if (payload.action === "playPause") {
+        frame?.contentWindow?.postMessage(
+          { command: isPlaying ? "pause" : "play" },
+          "*",
+        )
+      } else if (payload.action === "play" || payload.action === "pause") {
+        frame?.contentWindow?.postMessage({ command: payload.action }, "*")
+      } else if (payload.action === "seek" && typeof payload.time === "number") {
+        frame?.contentWindow?.postMessage(
+          { command: "seek", time: payload.time },
+          "*",
+        )
+      } else if (payload.action === "getState") {
+        frame?.contentWindow?.postMessage({ command: "getStatus" }, "*")
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+
+  const retargetVidfastServer = (server: string) => {
+    try {
+      const frame = containerRef.current?.querySelector("iframe") as
+        | HTMLIFrameElement
+        | null
+        | undefined
+      if (!frame?.src) return
+      const u = new URL(frame.src, window.location.origin)
+      u.searchParams.set("server", server)
+      // Keep continue position when flipping servers on direct embed.
+      if (currentTime > 0.5) u.searchParams.set("startAt", String(Math.floor(currentTime)))
+      frame.src = u.toString()
+      setPartnerPlaybackReady(false)
+      setIsLoading(true)
     } catch {
       /* ignore */
     }
@@ -4212,6 +4283,50 @@ export function MediaPlayer({
     if (isIframeEmbed && source.videasyPlayerSurface) {
       setAutoplayBlocked(false)
       setPendingAutoplayUnmute(false)
+
+      // Direct VidFast stubs inbound play/pause/seek postMessage — only getStatus
+      // works. Pause by unloading the iframe; resume with startAt + autoplay.
+      if (isVidfastDirectEmbed) {
+        try {
+          const frame = containerRef.current?.querySelector("iframe") as
+            | HTMLIFrameElement
+            | null
+            | undefined
+          if (!frame) return
+          if (isPlaying) {
+            const src = frame.src
+            if (src && src !== "about:blank") {
+              frame.dataset.cfResumeSrc = src
+              frame.dataset.cfResumeAt = String(
+                Math.max(0, Math.floor(currentTime || 0)),
+              )
+            }
+            frame.src = "about:blank"
+            setIsPlaying(false)
+            setIsLoading(false)
+          } else {
+            const resume = frame.dataset.cfResumeSrc || String(source.url || "")
+            const at = Number(
+              frame.dataset.cfResumeAt || currentTime || 0,
+            )
+            const u = new URL(resume, window.location.origin)
+            if (Number.isFinite(at) && at > 0.5) {
+              u.searchParams.set("startAt", String(Math.floor(at)))
+            }
+            u.searchParams.set("autoplay", "true")
+            u.searchParams.set("autoPlay", "true")
+            frame.src = u.toString()
+            setIsPlaying(true)
+            setIsLoading(true)
+            setPartnerPlaybackReady(false)
+          }
+        } catch {
+          /* ignore */
+        }
+        return
+      }
+
+      // Same-origin /fast inject owns <video> via cfplay.
       postToPlayFrame({ action: "playPause" })
       setIsPlaying((prev) => !prev)
       return
@@ -4251,6 +4366,17 @@ export function MediaPlayer({
             { type: "cfplay", action: "seek", time: target },
             "*",
           )
+          frame?.contentWindow?.postMessage(
+            { command: "seek", time: target },
+            "*",
+          )
+          // Direct VidFast stubs seek commands — retarget startAt as fallback.
+          if (isVidfastDirectEmbed && frame?.src) {
+            const u = new URL(frame.src, window.location.origin)
+            u.searchParams.set("startAt", String(Math.floor(target)))
+            u.searchParams.set("autoplay", "true")
+            frame.src = u.toString()
+          }
         } catch {
           /* ignore */
         }
@@ -4337,8 +4463,11 @@ export function MediaPlayer({
   // auto-hide controls while a status message is up or startup is still pending.
   // Partner /play surface: hide chrome until the stream is ready so we don't flash
   // play/seek/settings over "Loading Orion" / "Starting playback…".
+  // Direct VidFast: always keep Movy chrome (Sources + play) reachable — inbound
+  // transport is stubbed and we own pause via iframe unload/resume.
   const partnerChromePending =
     Boolean(source.videasyPlayerSurface) &&
+    !isVidfastDirectEmbed &&
     !partnerPlaybackReady &&
     !hasPlayedOnce &&
     currentTime < 0.5
@@ -5193,10 +5322,15 @@ export function MediaPlayer({
               title="Playback"
               src={source.url}
               className={
-                source.videasyPlayerSurface
-                  ? // Partner chrome is CSS-hidden in-frame; fill the stage and let Chillflix controls receive input.
+                source.videasyPlayerSurface && isVidfastFastEmbed
+                  ? // /fast inject: cfplay owns transport; ignore partner clicks.
                     "h-full w-full border-0 bg-black pointer-events-none"
-                  : "h-full w-full border-0 bg-black"
+                  : source.videasyPlayerSurface && isVidfastDirectEmbed
+                    ? // Direct VidFast stubs remote play/pause — keep iframe clickable under Movy chrome.
+                      "h-full w-full border-0 bg-black"
+                    : source.videasyPlayerSurface
+                      ? "h-full w-full border-0 bg-black pointer-events-none"
+                      : "h-full w-full border-0 bg-black"
               }
               allowFullScreen
               referrerPolicy="origin"
@@ -5412,7 +5546,9 @@ export function MediaPlayer({
         isLoading={isLoading}
         hideTransportControls={
           source.videasyPlayerSurface
-            ? !(partnerPlaybackReady || hasPlayedOnce || currentTime > 0.5)
+            ? // Always show Movy play/pause over partner embeds (direct needs the
+              // unload/resume toggle; /fast uses cfplay). Don't wait on ready.
+              false
             : Boolean(sources?.length) &&
               !(duration > 0.05 || currentTime > 0.5) &&
               (Boolean(sourcesLoadingMore) ||
@@ -5479,14 +5615,19 @@ export function MediaPlayer({
           if (source.videasyPlayerSurface && String(id).startsWith("cfplay-")) {
             const index = Number(String(id).slice("cfplay-".length))
             if (Number.isFinite(index)) {
+              const row = partnerFrameSources.find((s) => s.id === String(id))
               postToPlayFrame({ action: "pickSource", index })
+              if (row?.provider) retargetVidfastServer(row.provider)
               setPartnerFrameSourceId(String(id))
             }
             return
           }
-          // Provider row id may be "titan" / "lyra" when no cfplay source matched yet.
+          // Provider row id may be "titan" / "lyra" / "alfa" when listed as providerId.
           if (source.videasyPlayerSurface && partnerFrameProviders.includes(String(id))) {
             postToPlayFrame({ action: "switchProvider", provider: String(id) })
+            retargetVidfastServer(String(id))
+            const row = partnerFrameSources.find((s) => s.provider === String(id))
+            if (row) setPartnerFrameSourceId(row.id)
             return
           }
           void onSelectSource?.(id)
@@ -5495,6 +5636,7 @@ export function MediaPlayer({
           source.videasyPlayerSurface
             ? (providerId) => {
                 postToPlayFrame({ action: "switchProvider", provider: providerId })
+                retargetVidfastServer(providerId)
               }
             : onRequestProvider
         }

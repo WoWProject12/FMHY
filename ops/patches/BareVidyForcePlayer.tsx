@@ -12,26 +12,39 @@ type BareVidyForcePlayerProps = {
   startAt?: number
 }
 
+const VIDFAST_SERVERS = [
+  "alfa",
+  "bravo",
+  "charlie",
+  "delta",
+  "echo",
+  "fox",
+  "golf",
+  "hotel",
+] as const
+
 /**
- * Lightflix-style default: browser → www.vidfast.pro directly.
- * Movy overlays as parent skin (videasyPlayerSurface); no SOCKS proxy, so no
- * WARP/CF 401 on vm-key. Optional same-origin strip: NEXT_PUBLIC_VIDFAST_PROXY=1 → /fast.
+ * Default: direct www.vidfast.pro (viewer IP — survives WARP 401/429 on /fast).
+ * Movy synthesizes Sources and retargets ?server=; iframe stays clickable for play/pause
+ * (VidFast stubs inbound command postMessage). Optional: NEXT_PUBLIC_VIDFAST_PROXY=1 → /fast.
  */
-export function buildVidfastEmbedSrc(props: BareVidyForcePlayerProps): string {
+export function buildVidfastEmbedSrc(
+  props: BareVidyForcePlayerProps & { server?: string },
+): string {
   const id = encodeURIComponent(String(props.mediaId))
   const useProxy =
     typeof process !== "undefined" &&
     process.env.NEXT_PUBLIC_VIDFAST_PROXY === "1"
+  const server = (props.server || "alfa").toLowerCase()
 
   const params = new URLSearchParams()
   params.set("autoplay", "true")
   params.set("autoPlay", "true")
   params.set("autoNext", "true")
   params.set("theme", "8B5CF6")
-  params.set("server", "alfa")
+  params.set("server", server)
   params.set("title", "false")
   params.set("poster", "false")
-  // Ask VidFast to drop chrome; Movy covers the rest on the parent.
   params.set("hideServer", "true")
   params.set("fullscreenButton", "false")
   params.set("chromecast", "false")
@@ -54,14 +67,21 @@ export function buildVidfastEmbedSrc(props: BareVidyForcePlayerProps): string {
   return `https://www.vidfast.pro/movie/${id}${q}`
 }
 
+export function vidfastServerList() {
+  return VIDFAST_SERVERS.map((name, index) => ({
+    id: `cfplay-${index}`,
+    label: name.charAt(0).toUpperCase() + name.slice(1),
+    provider: name,
+  }))
+}
+
 /** @deprecated Use buildVidfastEmbedSrc — kept as alias for older imports. */
 export function buildVidriftEmbedSrc(props: BareVidyForcePlayerProps): string {
   return buildVidfastEmbedSrc(props)
 }
 
 /**
- * VidFast embed + Chillflix Movy chrome on top (pointer-events-none iframe).
- * Default is cross-origin vidfast.pro (Lightflix reliability).
+ * VidFast + Movy chrome. Direct pro by default; /fast when PROXY=1.
  */
 export function BareVidyForcePlayer(props: BareVidyForcePlayerProps) {
   const src = buildVidfastEmbedSrc(props)
@@ -78,7 +98,6 @@ export function BareVidyForcePlayer(props: BareVidyForcePlayerProps) {
           url: src,
           type: "embed",
           iframeEmbed: true,
-          // Movy owns chrome; iframe is video surface only.
           videasyPlayerSurface: true,
         }}
         parentHostedEmbed

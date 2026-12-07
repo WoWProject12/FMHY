@@ -361,11 +361,46 @@ if(_pm){
     return _pm(data, origin, transfer);
   };
 }
+function serverNames(){
+  var known=["alfa","bravo","charlie","delta","echo","fox","golf","hotel","india","juliet"];
+  var found=[];
+  try{
+    var nodes=document.querySelectorAll("button,[role=button],li,div,span,a");
+    for(var i=0;i<nodes.length&&found.length<12;i++){
+      var t=String(nodes[i].textContent||"").trim().toLowerCase();
+      if(!t||t.length>18)continue;
+      if(/^(alfa|bravo|charlie|delta|echo|fox|golf|hotel|india|juliet|kilo|lima|mike|server\\s*\\d+)$/.test(t)){
+        t=t.replace(/^server\\s*/,"")||t;
+        if(found.indexOf(t)<0)found.push(t);
+      }
+    }
+  }catch(e){}
+  if(!found.length)found=known.slice();
+  return found;
+}
+function listSources(){
+  var active="alfa";
+  try{active=String(new URLSearchParams(location.search).get("server")||"alfa").toLowerCase()}catch(e){}
+  return serverNames().map(function(name,i){
+    return {index:i,label:name.charAt(0).toUpperCase()+name.slice(1),provider:name,active:name===active};
+  });
+}
+function switchServer(name){
+  try{
+    name=String(name||"").toLowerCase().trim();
+    if(!name)return;
+    var u=new URL(location.href);
+    if(String(u.searchParams.get("server")||"").toLowerCase()===name)return;
+    u.searchParams.set("server",name);
+    location.replace(u.toString());
+  }catch(e){}
+}
 function postState(){
   try{
     if(window.top===window.self)return;
     var v=vid();
     var flowing=!!(v&&!v.paused&&(Number(v.currentTime)>0.2||Number(v.readyState)>=3));
+    var srcs=listSources();
     parent.postMessage({
       type:"PLAYER_EVENT",
       data:{
@@ -373,8 +408,8 @@ function postState(){
         currentTime:v?Number(v.currentTime)||0:0,
         duration:v?Number(v.duration)||0:0,
         paused:v?!!v.paused:true,
-        sources:[],
-        providers:[],
+        sources:srcs,
+        providers:srcs.map(function(s){return s.provider}),
         ready:flowing || !!(v&&v.readyState>=2&&Number(v.duration)>1)
       }
     },"*");
@@ -386,14 +421,20 @@ window.addEventListener("message",function(ev){
     /* cfplay from Chillflix Movy */
     if(d.type==="cfplay"){
       var v=vid();
-      if(d.action==="playPause"&&v){if(v.paused)v.play();else v.pause()}
+      if(d.action==="playPause"&&v){if(v.paused)v.play().catch(function(){});else v.pause()}
       else if(d.action==="play"&&v){v.play().catch(function(){})}
       else if(d.action==="pause"&&v){v.pause()}
       else if(d.action==="seek"&&v&&typeof d.time==="number"){try{v.currentTime=d.time}catch(e){}try{v.play()}catch(e2){}}
       else if(d.action==="getState")postState();
+      else if(d.action==="pickSource"){
+        var srcs=listSources();
+        var idx=Number(d.index);
+        if(Number.isFinite(idx)&&srcs[idx])switchServer(srcs[idx].provider);
+      }
+      else if(d.action==="switchProvider"&&d.provider)switchServer(d.provider);
       return;
     }
-    /* Native VidFast command envelope (if parent ever sends it) */
+    /* Native VidFast command envelope (mostly stubbed upstream; we honor it same-origin) */
     if(d.command){
       var v2=vid(); if(!v2)return;
       if(d.command==="play")v2.play().catch(function(){});
@@ -402,6 +443,7 @@ window.addEventListener("message",function(ev){
         var t=Number(d.time!=null?d.time:d.seekTo!=null?d.seekTo:d.currentTime);
         if(Number.isFinite(t)){try{v2.currentTime=t}catch(e){}}
       }
+      else if(d.command==="getStatus")postState();
     }
   }catch(e){}
 });
